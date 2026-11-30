@@ -54,6 +54,12 @@
     <CharacterSet>Unicode</CharacterSet>
   </PropertyGroup>
 
+  <!-- vcpkg (VS 번들) 매니페스트 모드: vcpkg.json 의 의존성을 빌드 시 자동 설치/링크 -->
+  <PropertyGroup Label="Vcpkg">
+    <VcpkgEnableManifest>true</VcpkgEnableManifest>
+    <_VisibonVcpkgMsbuildDir>$(VsInstallRoot)\VC\vcpkg\scripts\buildsystems\msbuild\</_VisibonVcpkgMsbuildDir>
+  </PropertyGroup>
+  <Import Project="$(_VisibonVcpkgMsbuildDir)vcpkg.props" Condition="'$(VcpkgPropsImported)' != 'true' And Exists('$(_VisibonVcpkgMsbuildDir)vcpkg.props')" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
   </ImportGroup>
@@ -143,8 +149,25 @@
     </Manifest>
   </ItemDefinitionGroup>
 
-  <ItemGroup></ItemGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <AdditionalIncludeDirectories>$(ProjectDir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="src\main.cpp" />
+    <ClCompile Include="src\Platform\StripWindow.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="src\Platform\StripWindow.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="vcpkg.json" />
+    <None Include="vcpkg-configuration.json" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <Import Project="$(_VisibonVcpkgMsbuildDir)vcpkg.targets" Condition="'$(VcpkgTargetsImported)' != 'true' And Exists('$(_VisibonVcpkgMsbuildDir)vcpkg.targets')" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
 </Project>

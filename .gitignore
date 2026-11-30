@@ -10,14 +10,9 @@ Saved/
 *.VC.db
 *.VC.opendb
 *.VC.VC.opendb
-*.sln
-*.slnx
 *.suo
 *.user
 *.userprefs
-*.vcxproj
-*.vcxproj.filters
-*.filters
 *.lastbuildstate
 
 # Rider
@@ -47,5 +42,4 @@ Desktop.ini
 *.bak
 
 # Other Generated Files
-*.json
 *.command

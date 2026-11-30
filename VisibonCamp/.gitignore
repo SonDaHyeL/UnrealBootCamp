@@ -1,0 +1,14 @@
+# Visibon Camp 프로젝트 전용 (이 폴더 아래에만 적용)
+
+# Visual Studio 캐시·사용자 설정
+.vs/
+*.user
+
+# 빌드 결과물
+x64/
+Win32/
+Debug/
+Release/
+
+# vcpkg 설치 결과 (vcpkg.json 으로 언제든 다시 만들 수 있음)
+vcpkg_installed/
