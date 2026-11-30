@@ -1,9 +1,6 @@
 ﻿// Visibon Camp — 기술 프로토타입 1단계
 // 메인 게임 루프, 화면 그리기 담당
 // 목표: 작업 표시줄 위에 투명 띠 창이 떠 있고, 가운데에 모닥불(임시 도형)이 타오른다.
-//
-// 임시 조작: 모닥불 띠를 클릭해 포커스를 준 뒤 ESC, 또는 우클릭 → 종료
-// (트레이 아이콘이 생기면 종료는 트레이 메뉴로 옮긴다)
 
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
@@ -12,6 +9,7 @@
 #include <cmath>
 
 #include "Platform/StripWindow.h"
+#include "Platform/TrayIcon.h"
 
 namespace
 {
@@ -53,6 +51,8 @@ namespace
         SDL_SetRenderDrawColor(r, 255, 226, 120, 255);  // 안쪽 (노랑)
         FillPixels(r, originX, originY, 14, 22 + flicker1, 4, 5 - flicker1);
     }
+    
+ 
 }
 
 //SDL_Init → StripWindow 생성 → 루프 순서
@@ -76,6 +76,10 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    vc::platform::TrayIcon tray;
+    tray.Create(strip);     // 실패해도 게임은 계속 돌게 (로그만)
+
+
     const Uint64 frameNs = SDL_NS_PER_SECOND / kTargetFps;
     const Uint64 startNs = SDL_GetTicksNS();
     bool running = true;
@@ -98,12 +102,6 @@ int main(int argc, char* argv[])
                     running = false;
                 }
                 break;
-            case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (e.button.button == SDL_BUTTON_RIGHT)
-                {
-                    running = false;
-                }
-                break;
             // 모니터 구성·해상도·작업 표시줄이 바뀌면 다시 하단에 붙인다
             case SDL_EVENT_DISPLAY_ADDED:
             case SDL_EVENT_DISPLAY_REMOVED:
@@ -116,6 +114,9 @@ int main(int argc, char* argv[])
                 break;
             }
         }
+
+
+        if (SDL_GetWindowFlags(strip.GetWindow()) & SDL_WINDOW_HIDDEN) { SDL_Delay(1000); continue; }
 
         // 모닥불 위치: 판정과 그리기가 같은 값을 써야 히트 박스가 그림과 겹친다
         const float fireCenterX = strip.GetWidth() * 0.5f;
@@ -159,6 +160,7 @@ int main(int argc, char* argv[])
         }
     }
 
+    tray.Destroy();
     strip.Destroy();
     SDL_Quit();
     return 0;
