@@ -1,4 +1,3 @@
-
 # Unreal Engine - Generated Folders
 Binaries/
 DerivedDataCache/
@@ -18,6 +17,7 @@ Saved/
 *.userprefs
 *.vcxproj
 *.vcxproj.filters
+*.filters
 *.lastbuildstate
 
 # Rider
@@ -32,6 +32,9 @@ Saved/
 *.exp
 *.dll
 *.exe
+*.idb
+*.recipe
+*.tlog
 
 # OS Generated Files
 .DS_Store
@@ -42,3 +45,7 @@ Desktop.ini
 *.tmp
 *.log
 *.bak
+
+# Other Generated Files
+*.json
+*.command
