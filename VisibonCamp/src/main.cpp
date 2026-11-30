@@ -1,4 +1,5 @@
-// Visibon Camp — 기술 프로토타입 1단계
+﻿// Visibon Camp — 기술 프로토타입 1단계
+// 메인 게임 루프, 화면 그리기 담당
 // 목표: 작업 표시줄 위에 투명 띠 창이 떠 있고, 가운데에 모닥불(임시 도형)이 타오른다.
 //
 // 임시 조작: 모닥불 띠를 클릭해 포커스를 준 뒤 ESC, 또는 우클릭 → 종료
@@ -54,6 +55,7 @@ namespace
     }
 }
 
+//SDL_Init → StripWindow 생성 → 루프 순서
 int main(int argc, char* argv[])
 {
     (void)argc;
@@ -115,12 +117,37 @@ int main(int argc, char* argv[])
             }
         }
 
+        // 모닥불 위치: 판정과 그리기가 같은 값을 써야 히트 박스가 그림과 겹친다
+        const float fireCenterX = strip.GetWidth() * 0.5f;
+        const float fireBottomY = static_cast<float>(strip.GetHeight());
+        const SDL_FRect campfireRect{
+            fireCenterX - 16.0f * kPixelScale,
+            fireBottomY - 32.0f * kPixelScale,
+            32.0f * kPixelScale,
+            32.0f * kPixelScale};
+
+        //전역 마우스 좌표를 읽음
+        float gx, gy;
+        SDL_GetGlobalMouseState(&gx, &gy);
+
+        //창 기준 좌표로 바꿈
+        int wx, wy;
+        SDL_GetWindowPosition(strip.GetWindow(), &wx, &wy);
+        const SDL_FPoint local{ gx - wx, gy - wy };
+
+        //그 좌표가 "무언가 있는 영역" 안인지 검사
+        const bool overSomething = SDL_PointInRectFloat(&local, &campfireRect);
+        strip.SetClickThrough(!overSomething);
+
+
+        //SDL_Renderer : SDL3에서 화면에 그림을 그리는 작업을 담당하는 렌더링 객체(구조체)
+        // 알파 0으로 화면을 지워 투명하게 만든 뒤 DrawPlaceholderCampfire()를 불러서 랜더링함.
         SDL_Renderer* r = strip.GetRenderer();
         SDL_SetRenderDrawColor(r, 0, 0, 0, 0);  // 완전 투명으로 지움
         SDL_RenderClear(r);
 
         const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
-        DrawPlaceholderCampfire(r, strip.GetWidth() * 0.5f, static_cast<float>(strip.GetHeight()), timeSec);
+        DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec);
 
         SDL_RenderPresent(r);
 

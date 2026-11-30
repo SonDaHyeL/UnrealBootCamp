@@ -1,4 +1,5 @@
-#pragma once
+﻿#pragma once
+// OS창을 다루는 플렛폼 계층.
 
 #include <SDL3/SDL.h>
 
@@ -33,10 +34,18 @@ namespace vc::platform
         int GetWidth() const { return m_width; }
         int GetHeight() const { return m_config.height; }
 
+        // true면 클릭이 창을 통과해 뒤쪽(바탕화면 등)으로 간다.
+        // 지금은 main에서 히트 영역(사각형) 밖일 때 켠다. 스프라이트가 생기면 알파 마스크로 정밀 판정 예정.
+        void SetClickThrough(bool enabled);
+
     private:
         Config m_config{};
         SDL_Window* m_window = nullptr;
         SDL_Renderer* m_renderer = nullptr;
         int m_width = 0;
+
+        //SetClickThrough(bool enabled)
+        void* m_hwnd = nullptr; //실제 타입은 HWND
+        bool m_clickThrough = false;
     };
 }

@@ -1,3 +1,7 @@
+﻿
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <Windows.h>
 #include "StripWindow.h"
 
 namespace vc::platform
@@ -7,7 +11,7 @@ namespace vc::platform
         Destroy();
     }
 
-    bool StripWindow::Create(const Config& config)
+    bool StripWindow::Create(const Config& config) //TRANSPARENT | BORDERLESS | UTILITY | ALWAYS_ON_TOP 옵션으로 윈도우 창을 만듦
     {
         m_config = config;
 
@@ -26,6 +30,24 @@ namespace vc::platform
         {
             SDL_Log("SDL_CreateWindow failed: %s", SDL_GetError());
             return false;
+        }
+
+        // ※ HWND는 창이 만들어진 "뒤"에만 얻을 수 있다 (m_window가 있어야 함).
+        //HWND는 Windows에서 윈도우를 식별하는 핸들 타입!
+        //SDL_GetWindowProperties(m_window): SDL 윈도우의 속성 목록을 가져옴.
+        //SDL_GetPointerProperty() : 속성 목록에서 포인터 형태의 값을 가져옴.
+        //SDL_PROP_WINDOW_WIN32_HWND_POINTER : Windows의 HWND를 가져오기 위한 속성 이름.
+        m_hwnd = SDL_GetPointerProperty(SDL_GetWindowProperties(m_window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+        if (m_hwnd) {
+            HWND hwnd = static_cast<HWND>(m_hwnd);
+            //GWL_STYLE: 일반 윈도우 스타일, GWL_EXSTYLE: 확장 윈도우 스타일 | WS_EX_LAYERED : 윈도우를 Layered Window로 설정
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL_EXSTYLE) | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(hwnd, 0, 255, LWA_ALPHA); // (대상 윈도우, 색상 키, 투명도, 알파값(투명도 설정))
+        }
+        else
+        {
+            // 로그는 영어로 (콘솔 코드페이지 때문에 한글이 깨짐)
+            SDL_Log("Failed to get HWND, click-through disabled: %s", SDL_GetError());
         }
 
         m_renderer = SDL_CreateRenderer(m_window, nullptr);
@@ -54,9 +76,14 @@ namespace vc::platform
             SDL_DestroyWindow(m_window);
             m_window = nullptr;
         }
+        // 창이 사라졌으니 옛 핸들을 쓰지 않도록 초기화
+        m_hwnd = nullptr;
+        m_clickThrough = false;
     }
 
-    void StripWindow::DockToWorkArea()
+    //SDL_GetDisplayUsableBounds로 작업 표시줄을 뺀 영역을 구함. 
+    //창을 화면 폭 × 96px 크기로 만들어 작업 표시줄 바로 위에 붙임
+    void StripWindow::DockToWorkArea()        
     {
         if (!m_window)
         {
@@ -80,5 +107,16 @@ namespace vc::platform
         m_width = area.w;
         SDL_SetWindowSize(m_window, area.w, m_config.height);
         SDL_SetWindowPosition(m_window, area.x, area.y + area.h - m_config.height);
+    }
+
+
+    void StripWindow::SetClickThrough(bool enabled) {
+        if (!m_hwnd || enabled == m_clickThrough) return; //바뀔 때만 호출
+
+        HWND hwnd = static_cast<HWND>(m_hwnd);
+        LONG_PTR ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+        ex = enabled ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
+        SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
+        m_clickThrough = enabled;
     }
 }
