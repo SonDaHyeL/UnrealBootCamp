@@ -1,0 +1,37 @@
+﻿#pragma once
+// 스프라이트 시트: 가로로 나란히 놓인 같은 크기의 프레임들을 한 장의 텍스처로 들고 있음.
+
+#include <SDL3/SDL.h>
+
+namespace vc::presentation
+{
+    class SpriteSheet
+    {
+    public:
+        SpriteSheet() = default;
+        ~SpriteSheet();
+
+        SpriteSheet(const SpriteSheet&) = delete;
+        SpriteSheet& operator=(const SpriteSheet&) = delete;
+
+        // PNG를 불러와 frameW x frameH 칸으로 나눈다. 프레임 수 = 이미지 폭 / frameW
+        bool Load(SDL_Renderer* renderer, const char* path, int frameW, int frameH);
+
+        // ※ 렌더러가 지워지기 "전에" 호출해야 한다
+        void Destroy();
+
+        // frame번째 칸을 (x, y)를 왼쪽 위로 하여 scale배로 그린다. flip이면 좌우 반전
+        void Draw(SDL_Renderer* renderer, int frame, float x, float y, float scale, bool flip) const;
+
+        bool IsLoaded() const { return m_texture != nullptr; }
+        int GetFrameCount() const { return m_frameCount; }
+        int GetFrameWidth() const { return m_frameW; }
+        int GetFrameHeight() const { return m_frameH; }
+
+    private:
+        SDL_Texture* m_texture = nullptr;
+        int m_frameW = 0;
+        int m_frameH = 0;
+        int m_frameCount = 0;
+    };
+}

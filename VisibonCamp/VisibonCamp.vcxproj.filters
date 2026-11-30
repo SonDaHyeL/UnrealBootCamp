@@ -7,6 +7,12 @@
     <Filter Include="src\Platform">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\Presentation">
+      <UniqueIdentifier>{B1E5C2A4-6D3F-4E8B-9A71-3C2D5F8E0A14}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="assets">
+      <UniqueIdentifier>{C7A9D3E1-2B4F-4A6C-8E15-9F0B1D2C3E47}</UniqueIdentifier>
+    </Filter>
     <Filter Include="config">
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
     </Filter>
@@ -18,11 +24,34 @@
     <ClCompile Include="src\Platform\StripWindow.cpp">
       <Filter>src\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="src\Platform\TrayIcon.cpp">
+      <Filter>src\Platform</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\SpriteSheet.cpp">
+      <Filter>src\Presentation</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Walker.cpp">
+      <Filter>src\Presentation</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
       <Filter>src\Platform</Filter>
     </ClInclude>
+    <ClInclude Include="src\Platform\TrayIcon.h">
+      <Filter>src\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\SpriteSheet.h">
+      <Filter>src\Presentation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Walker.h">
+      <Filter>src\Presentation</Filter>
+    </ClInclude>
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="assets\sprites\travel.png">
+      <Filter>assets</Filter>
+    </Image>
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

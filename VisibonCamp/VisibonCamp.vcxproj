@@ -154,10 +154,14 @@
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Platform\StripWindow.cpp" />
     <ClCompile Include="src\Platform\TrayIcon.cpp" />
+    <ClCompile Include="src\Presentation\SpriteSheet.cpp" />
+    <ClCompile Include="src\Presentation\Walker.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h" />
     <ClInclude Include="src\Platform\TrayIcon.h" />
+    <ClInclude Include="src\Presentation\SpriteSheet.h" />
+    <ClInclude Include="src\Presentation\Walker.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json" />

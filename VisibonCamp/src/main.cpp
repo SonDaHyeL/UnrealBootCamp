@@ -1,21 +1,32 @@
 ﻿// Visibon Camp — 기술 프로토타입 1단계
 // 메인 게임 루프, 화면 그리기 담당
-// 목표: 작업 표시줄 위에 투명 띠 창이 떠 있고, 가운데에 모닥불(임시 도형)이 타오른다.
+// 목표: 작업 표시줄 위 투명 띠에 모닥불이 타오르고, 모험가 한 명이 옆을 걸어 다닌다.
+// 종료: 트레이 메뉴 "종료" (개발 중에는 띠를 클릭해 포커스를 준 뒤 ESC도 가능)
 
 #define SDL_MAIN_HANDLED
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
 #include <cmath>
+#include <string>
 
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
+#include "Presentation/SpriteSheet.h"   
+#include "Presentation/Walker.h"
 
 namespace
 {
     constexpr int kStripHeight = 96;   // 기획서: 띠 높이 약 96px
     constexpr int kPixelScale = 3;     // 32x32 도트 x3 = 96px (미결정 — 띠 높이와 함께 조정)
     constexpr int kTargetFps = 15;     // 기획서: 애니메이션 12~15fps
+
+
+    constexpr int kSpriteSize = 32;            // [NEW] 도트 한 칸 크기
+    constexpr float kWalkRange = 200.0f;       // [NEW] 모닥불 중심에서 좌우로 걸어갈 거리(px)
+    constexpr double kMaxFrameDt = 0.1;        // [NEW] 숨김 후 복귀 등으로 dt가 튀는 것 방지
+
+
 
     // 32x32 그리드 좌표(px, py, w, h)를 화면에 kPixelScale 배율로 칠한다.
     void FillPixels(SDL_Renderer* r, float originX, float originY, int px, int py, int w, int h)
@@ -52,6 +63,14 @@ namespace
         FillPixels(r, originX, originY, 14, 22 + flicker1, 4, 5 - flicker1);
     }
     
+
+    // [NEW] exe 폴더 기준으로 리소스 경로를 만든다 (실행 위치와 상관없이 찾을 수 있게)
+    std::string AssetPath(const char* relative)
+    {
+        const char* base = SDL_GetBasePath();   // 끝에 '\'가 붙어 있음. SDL3에서는 free 하지 않음
+        return std::string(base ? base : "") + relative;
+    }
+
  
 }
 
@@ -79,9 +98,18 @@ int main(int argc, char* argv[])
     vc::platform::TrayIcon tray;
     tray.Create(strip);     // 실패해도 게임은 계속 돌게 (로그만)
 
+    //모험가 스프라이트 — 실패해도 모닥불은 계속 보이게 (로그만)
+    vc::presentation::SpriteSheet adventurerSheet;
+    const std::string walkPath = AssetPath("assets/sprites/travel.png");   // 128x32, 오른쪽을 보는 걷기 4프레임
+    adventurerSheet.Load(strip.GetRenderer(), walkPath.c_str(), kSpriteSize, kSpriteSize);
+
+    // 모닥불 왼쪽에서 출발
+    vc::presentation::Walker adventurer;
+    adventurer.centerX = strip.GetWidth() * 0.5f - kWalkRange * 0.5f;
 
     const Uint64 frameNs = SDL_NS_PER_SECOND / kTargetFps;
     const Uint64 startNs = SDL_GetTicksNS();
+    Uint64 prevNs = startNs;                  // dt 계산용 (지난 프레임 시각)
     bool running = true;
 
     while (running)
@@ -118,6 +146,11 @@ int main(int argc, char* argv[])
 
         if (SDL_GetWindowFlags(strip.GetWindow()) & SDL_WINDOW_HIDDEN) { SDL_Delay(1000); continue; }
 
+        // [NEW] dt: 지난 프레임부터 흐른 시간(초). 숨김 복귀 직후 순간이동하지 않게 상한을 둔다
+        const Uint64 nowNs = SDL_GetTicksNS();
+        const double dt = SDL_min(static_cast<double>(nowNs - prevNs) / SDL_NS_PER_SECOND, kMaxFrameDt);
+        prevNs = nowNs;
+
         // 모닥불 위치: 판정과 그리기가 같은 값을 써야 히트 박스가 그림과 겹친다
         const float fireCenterX = strip.GetWidth() * 0.5f;
         const float fireBottomY = static_cast<float>(strip.GetHeight());
@@ -126,6 +159,19 @@ int main(int argc, char* argv[])
             fireBottomY - 32.0f * kPixelScale,
             32.0f * kPixelScale,
             32.0f * kPixelScale};
+
+        // [NEW] 모험가 이동. 범위는 매 프레임 모닥불 기준으로 (띠 폭이 바뀌어도 따라가게)
+        adventurer.minX = fireCenterX - kWalkRange;
+        adventurer.maxX = fireCenterX + kWalkRange;
+        adventurer.Update(dt);
+
+        // 모험가가 차지하는 화면 영역: 히트 판정과 그리기가 같이 쓴다
+        const float spriteDrawSize = static_cast<float>(kSpriteSize * kPixelScale);
+        const SDL_FRect adventurerRect{
+            adventurer.centerX - spriteDrawSize * 0.5f,
+            fireBottomY - spriteDrawSize,
+            spriteDrawSize,
+            spriteDrawSize};
 
         //전역 마우스 좌표를 읽음
         float gx, gy;
@@ -136,19 +182,27 @@ int main(int argc, char* argv[])
         SDL_GetWindowPosition(strip.GetWindow(), &wx, &wy);
         const SDL_FPoint local{ gx - wx, gy - wy };
 
-        //그 좌표가 "무언가 있는 영역" 안인지 검사
-        const bool overSomething = SDL_PointInRectFloat(&local, &campfireRect);
+        //그 좌표가 "무언가 있는 영역" 안인지 검사 (모닥불 또는 모험가)
+        const bool overSomething =
+            SDL_PointInRectFloat(&local, &campfireRect) ||
+            (adventurerSheet.IsLoaded() && SDL_PointInRectFloat(&local, &adventurerRect));
         strip.SetClickThrough(!overSomething);
 
 
         //SDL_Renderer : SDL3에서 화면에 그림을 그리는 작업을 담당하는 렌더링 객체(구조체)
-        // 알파 0으로 화면을 지워 투명하게 만든 뒤 DrawPlaceholderCampfire()를 불러서 랜더링함.
+        // 알파 0으로 화면을 지워 투명하게 만든 뒤 모닥불 → 모험가 순서로 그림 (모험가가 불 앞에 보이게)
         SDL_Renderer* r = strip.GetRenderer();
         SDL_SetRenderDrawColor(r, 0, 0, 0, 0);  // 완전 투명으로 지움
         SDL_RenderClear(r);
 
         const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
         DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec);
+
+        adventurerSheet.Draw(r,
+                             adventurer.GetCurrentFrame(adventurerSheet.GetFrameCount()),
+                             adventurerRect.x, adventurerRect.y,
+                             static_cast<float>(kPixelScale),
+                             adventurer.IsFacingLeft());
 
         SDL_RenderPresent(r);
 
@@ -160,6 +214,8 @@ int main(int argc, char* argv[])
         }
     }
 
+    // 정리 순서: 텍스처 → 트레이 → 창(렌더러). 텍스처는 렌더러보다 먼저 지워야 한다
+    adventurerSheet.Destroy();
     tray.Destroy();
     strip.Destroy();
     SDL_Quit();

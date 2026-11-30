@@ -1,7 +1,11 @@
-{
+﻿{
   "name": "visibon-camp",
   "version-string": "0.1.0",
   "dependencies": [
-    "sdl3"
+    "sdl3",
+    {
+      "name": "sdl3-image",
+      "features": [ "png" ]
+    }
   ]
 }
