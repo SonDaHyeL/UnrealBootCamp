@@ -153,7 +153,10 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\Simulation\Events.cpp" />
+    <ClCompile Include="src\Simulation\Korean.cpp" />
     <ClInclude Include="src\Simulation\Camp.h" />
+    <ClInclude Include="src\Simulation\Events.h" />
     <ClInclude Include="src\Simulation\Expedition.h" />
     <ClCompile Include="src\Simulation\Camp.cpp" />
     <ClCompile Include="src\main.cpp" />
@@ -161,6 +164,8 @@
     <ClCompile Include="src\Platform\TrayIcon.cpp" />
     <ClCompile Include="src\Presentation\SpriteSheet.cpp" />
     <ClCompile Include="src\Presentation\Walker.cpp" />
+    <ClInclude Include="src\Simulation\KoreanText.h" />
+    <ClInclude Include="src\Simulation\Random.h" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Simulation\Adventurer.h" />

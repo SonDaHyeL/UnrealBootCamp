@@ -1,23 +1,45 @@
-﻿#include "Camp.h"
+﻿
+#include <random>
+
+#include "Camp.h"
+#include "KoreanText.h"
 
 namespace vc::sim
 {
+    namespace {
+        //각각의 원정마다 새 시드를 지정함. random_device = OS가 주는 랜덤값.(미리 결정할 필요 없는 지점)
+        std::uint64_t MakeSeed() {
+            std::random_device rd;
+            return (static_cast<std::uint64_t>(rd()) << 32) ^ rd();
+        }
+        
+
+        std::string FillNames(const std::string& tmpl, const Adventurer& a, const Region& r) {
+            return FillToken(FillToken(tmpl, "이름", a.name), "지역", r.name);
+        }
+
+
+    }
+    
     //프로토타입 용도의 모험가 / 지역 선언. 초기화!
     void Camp::InitForPrototype(TimeSec regionDurationSec)
     {
-        m_adventurers = { 
-            Adventurer{ "리나", Job::Ranger, Stats{ 2, 4, 1, 3 } },
+        m_adventurers = {
+            Adventurer{ "리베르티", Job::Ranger, Stats{ 2, 4, 1, 3 } },
         };
         m_regions = {
-            Region{ "안개 숲", regionDurationSec },
+            //지역 이름, 시역 탐험 시간, 난이도, 사건의 범위(n,n)
+            Region{ "안개 숲", regionDurationSec, 5, 3, 6 },
         };
         m_expedition.reset();
         m_journal.clear();
+        m_lastResults.clear();
     }
+
 
     bool Camp::StartExpedition(int adventurerIndex, int regionIndex, TimeSec now)
     {
-        if (m_expedition) return false;   // 이미 원정 중 (동시 원정 1개)
+        if (m_expedition) return false;   // 이미 원정 중 (동시 원정은 현재 최대 1개)
         if (adventurerIndex < 0 || adventurerIndex >= GetAdventurerCount()) return false;
         if (regionIndex < 0 || regionIndex >= static_cast<int>(m_regions.size())) return false;
 
@@ -26,9 +48,9 @@ namespace vc::sim
 
         const Region& region = m_regions[regionIndex];
         adventurer.state = AdventurerState::OnExpedition;
-        m_expedition = Expedition{ adventurerIndex, regionIndex, now, now + region.durationSec };
+        m_expedition = Expedition{ adventurerIndex, regionIndex, now, now + region.durationSec, MakeSeed()};
 
-        m_journal.push_back(adventurer.name + "이(가) " + region.name + "(으)로 떠났다.");
+        m_journal.push_back(FillNames("{이름이} {지역을} 향해 떠났다.",adventurer,region));
         return true;
     }
 
@@ -39,9 +61,25 @@ namespace vc::sim
         Adventurer& adventurer = m_adventurers[m_expedition->adventurerIndex];
         const Region& region = m_regions[m_expedition->regionIndex];
 
+
+
+        //출발 시 지정한 시드로 결과 판정. (늘 같은 결과가 나온다.)
+        m_lastResults = ResolveExpedition(adventurer, region, m_expedition->seed);
+        m_journal.push_back(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
+
+        int counts[3] = {};   // Success, Partial, Fail 순서 (enum 순서와 같음)
+        for (const EventResult& r : m_lastResults)
+        {
+            m_journal.push_back("  - " + DescribeEvent(r, adventurer, region));
+            ++counts[static_cast<int>(r.outcome)];
+        }
+        m_journal.push_back("  결과: 성공 " + std::to_string(counts[0]) +
+            " / 부분 성공 " + std::to_string(counts[1]) +
+            " / 실패 " + std::to_string(counts[2]));
+
+
         adventurer.state = AdventurerState::Returned;
-        m_journal.push_back(adventurer.name + "이(가) " + region.name + "에서 돌아왔다!");
-        m_expedition.reset();
+        m_expedition.reset();   //위에서 m_expedition->를 다 쓰고 나서 비움.
     }
 
     bool Camp::Collect(int adventurerIndex)
@@ -52,7 +90,7 @@ namespace vc::sim
         if (adventurer.state != AdventurerState::Returned) return false;
 
         adventurer.state = AdventurerState::Resting;
-        m_journal.push_back(adventurer.name + "의 전리품을 정리했다.");   //로그만 출력됨. 이후에 실제 아이템 획득 기능으로. 
+        m_journal.push_back(FillToken("{이름은} 전리품을 정리했다.", "이름", adventurer.name));  //로그만 출력됨. 이후에 실제 아이템 획득 기능으로. 
         return true;
     }
 }

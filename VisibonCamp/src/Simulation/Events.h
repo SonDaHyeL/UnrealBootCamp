@@ -1,0 +1,47 @@
+﻿#pragma once
+// 원정 중 사건: 정의(EventDef), 판정 결과(EventResult), 판정 함수.
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "Adventurer.h"
+#include "Expedition.h"
+
+namespace vc::sim
+{
+    enum class Outcome { Success, Partial, Fail };
+
+    // 사건 정의 (2-5에서 JSON으로 옮김)
+    struct EventDef
+    {
+        std::string id;
+        StatType stat = StatType::Might;   // 어떤 능력치로 판정하나
+        int difficultyBonus = 0;           // 지역 난이도에 더하는 값
+        std::string successText;           // 토큰: {이름이}, {이름은}, {지역} ...
+        std::string partialText;
+        std::string failText;
+    };
+
+    // 사건 하나의 판정 결과
+    struct EventResult
+    {
+        int eventIndex = -1;               // GetEventPool()에서의 위치
+        Outcome outcome = Outcome::Fail;
+        int roll = 0;                      // 능력치 + 주사위 (밸런스 확인용)
+        int target = 0;                    // 목표값
+    };
+
+    // 모든 사건 목록
+    const std::vector<EventDef>& GetEventPool();
+
+    // 같은 (모험가, 지역, 시드) → 항상 같은 결과. 상태를 바꾸지 않는 순수 함수.
+    std::vector<EventResult> ResolveExpedition(const Adventurer& adventurer,
+        const Region& region,
+        std::uint64_t seed);
+
+    // 결과 하나를 일지 문장으로
+    std::string DescribeEvent(const EventResult& result,
+        const Adventurer& adventurer,
+        const Region& region);
+}

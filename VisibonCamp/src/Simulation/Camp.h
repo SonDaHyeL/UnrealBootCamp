@@ -10,6 +10,7 @@
 #include "Adventurer.h"
 #include "Expedition.h"
 #include "GameTime.h"
+#include "Events.h"
 
 namespace vc::sim {
 	class Camp {
@@ -31,11 +32,13 @@ namespace vc::sim {
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
 		const std::optional<Expedition>& GetExpedition() const { return m_expedition; }
 		const std::vector<std::string>& GetJournal() const { return m_journal; }
+		const std::vector<EventResult>& GetLastResults() const { return m_lastResults; }
 
 	private:
 		std::vector<Adventurer> m_adventurers;
 		std::vector<Region> m_regions;
 		std::optional<Expedition> m_expedition;   // 동시에 가능한 원정의 최대 수
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언
+		std::vector<EventResult> m_lastResults; //원정 중 마지막 이벤트 결과(전리품 정산 용도)
 	};
 }

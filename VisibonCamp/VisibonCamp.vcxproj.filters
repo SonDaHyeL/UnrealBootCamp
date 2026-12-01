@@ -39,6 +39,8 @@
     <ClCompile Include="src\Simulation\Camp.cpp">
       <Filter>src\Simulation</Filter>
     </ClCompile>
+    <ClCompile Include="src\Simulation\Korean.cpp" />
+    <ClCompile Include="src\Simulation\Events.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -65,6 +67,9 @@
     <ClInclude Include="src\Simulation\Camp.h">
       <Filter>src\Simulation</Filter>
     </ClInclude>
+    <ClInclude Include="src\Simulation\Random.h" />
+    <ClInclude Include="src\Simulation\KoreanText.h" />
+    <ClInclude Include="src\Simulation\Events.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

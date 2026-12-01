@@ -1,7 +1,7 @@
 ﻿#pragma once
 
 //원정과 지역 관리
-
+#include <cstdint>
 #include <string>
 #include "GameTime.h"
 
@@ -9,6 +9,12 @@ namespace vc::sim {
 	struct Region {
 		std::string name;
 		TimeSec durationSec = 0; //원정 시 소모 시간
+
+		int difficulty = 5; //이벤트 판정 기본 목표 값
+		
+		//이벤트 횟수 범위(원정 1회장 3~6회) 
+		int minEvents = 3; 
+		int maxEvents = 6; 
 	};
 
 	struct Expedition
@@ -17,6 +23,8 @@ namespace vc::sim {
 		int regionIndex = -1;
 		TimeSec departAt = 0; //출발 시간(절대 시각)
 		TimeSec returnAt = 0; //귀환 시간(절대 시각)
+
+		std::uint64_t seed = 0; //출발 시 시드 지정
 
 		bool IsFinished(TimeSec now) const { return now >= returnAt; }
 
