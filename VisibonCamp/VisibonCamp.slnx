@@ -3,5 +3,5 @@
     <Platform Name="x64" />
     <Platform Name="x86" />
   </Configurations>
-  <Project Path="VisibonCamp.vcxproj" />
+  <Project Path="VisibonCamp.vcxproj" Id="7749fa42-f612-4867-927a-31d401863ba4" />
 </Solution>
