@@ -3,7 +3,9 @@
 //원정과 지역 관리
 #include <cstdint>
 #include <string>
+
 #include "GameTime.h"
+#include "Inventory.h"
 
 namespace vc::sim {
 	struct Region {
@@ -15,6 +17,10 @@ namespace vc::sim {
 		//이벤트 횟수 범위(원정 1회장 3~6회) 
 		int minEvents = 3; 
 		int maxEvents = 6; 
+
+		//지역 특산물 재료 지정
+		Resource specialty = Resource::Wood;
+		int baseGold = 5; //성공 실패 여부와 무관하게 기본적으로 받을 수 있는 보상 골드의 양
 	};
 
 	struct Expedition

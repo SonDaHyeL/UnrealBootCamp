@@ -28,12 +28,14 @@ namespace vc::sim
             Adventurer{ "리베르티", Job::Ranger, Stats{ 2, 4, 1, 3 } },
         };
         m_regions = {
-            //지역 이름, 시역 탐험 시간, 난이도, 사건의 범위(n,n)
-            Region{ "안개 숲", regionDurationSec, 5, 3, 6 },
+            //지역 이름, 시역 탐험 시간, 난이도, 사건의 범위(n,n), 특산물 재료, 기본 금화량
+            Region{ "안개 숲", regionDurationSec, 5, 3, 6 , Resource::Wood, 5},
         };
         m_expedition.reset();
         m_journal.clear();
         m_lastResults.clear();
+        m_inventory.Clear();   
+        m_pendingLoot.Clear(); 
     }
 
 
@@ -62,7 +64,6 @@ namespace vc::sim
         const Region& region = m_regions[m_expedition->regionIndex];
 
 
-
         //출발 시 지정한 시드로 결과 판정. (늘 같은 결과가 나온다.)
         m_lastResults = ResolveExpedition(adventurer, region, m_expedition->seed);
         m_journal.push_back(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
@@ -76,7 +77,10 @@ namespace vc::sim
         m_journal.push_back("  결과: 성공 " + std::to_string(counts[0]) +
             " / 부분 성공 " + std::to_string(counts[1]) +
             " / 실패 " + std::to_string(counts[2]));
+        
 
+        m_pendingLoot = RollLoot(m_lastResults, region, m_expedition->seed);
+        m_journal.push_back("  전리품 주머니: " + m_pendingLoot.Describe());
 
         adventurer.state = AdventurerState::Returned;
         m_expedition.reset();   //위에서 m_expedition->를 다 쓰고 나서 비움.
@@ -89,8 +93,14 @@ namespace vc::sim
         Adventurer& adventurer = m_adventurers[adventurerIndex];
         if (adventurer.state != AdventurerState::Returned) return false;
 
+        // 주머니를 열어 인벤토리에 더한다
+        m_inventory.Add(m_pendingLoot);
+        m_journal.push_back(FillToken("{이름은} 전리품을 정리했다. (", "이름", adventurer.name) +
+            m_pendingLoot.Describe(true) + ")");
+        m_journal.push_back("  보유: " + m_inventory.Describe());
+        m_pendingLoot.Clear();
+
         adventurer.state = AdventurerState::Resting;
-        m_journal.push_back(FillToken("{이름은} 전리품을 정리했다.", "이름", adventurer.name));  //로그만 출력됨. 이후에 실제 아이템 획득 기능으로. 
         return true;
     }
 }

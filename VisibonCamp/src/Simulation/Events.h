@@ -7,6 +7,7 @@
 
 #include "Adventurer.h"
 #include "Expedition.h"
+#include "Inventory.h"
 
 namespace vc::sim
 {
@@ -44,4 +45,7 @@ namespace vc::sim
     std::string DescribeEvent(const EventResult& result,
         const Adventurer& adventurer,
         const Region& region);
+
+    //사건 결과로 전리품 판정. 같은 조건(결과, 지역, 시드)이면 같은 전리품이 나오도록.
+    ResourceBag RollLoot(const std::vector<EventResult>& results, const Region& region, std::uint64_t seed);
 }

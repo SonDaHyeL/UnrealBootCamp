@@ -95,4 +95,32 @@ namespace vc::sim
 #endif
         return text;
     }
+
+    ResourceBag RollLoot(const std::vector<EventResult>& results,
+        const Region& region,
+        std::uint64_t seed)
+    {
+        // 판정과 "다른 난수 줄기" — 판정 쪽 주사위 수가 바뀌어도 전리품 굴림이 밀리지 않는다
+        Rng rng(seed ^ 0x4C4F4F54'4C4F4F54ull);   // 아무 상수나 OK ("LOOTLOOT" 아스키)
+
+        ResourceBag loot;
+        loot[Resource::Gold] += region.baseGold;
+
+        for (const EventResult& r : results)
+        {
+            switch (r.outcome)
+            {
+            case Outcome::Success:
+                loot[Resource::Gold] += rng.RangeInt(3, 6);
+                loot[region.specialty] += rng.RangeInt(1, 2);
+                break;
+            case Outcome::Partial:
+                loot[Resource::Gold] += rng.RangeInt(1, 3);
+                break;
+            case Outcome::Fail:
+                break;
+            }
+        }
+        return loot;
+    }
 }

@@ -41,6 +41,7 @@
     </ClCompile>
     <ClCompile Include="src\Simulation\Korean.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
+    <ClCompile Include="src\Simulation\Inventory.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -70,6 +71,7 @@
     <ClInclude Include="src\Simulation\Random.h" />
     <ClInclude Include="src\Simulation\KoreanText.h" />
     <ClInclude Include="src\Simulation\Events.h" />
+    <ClInclude Include="src\Simulation\Inventory.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

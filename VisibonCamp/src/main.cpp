@@ -337,7 +337,17 @@ int main(int argc, char* argv[])
         }
 
 
+        // 보유 금화 (임시: SDL 내장 8x8 디버그 글꼴, ASCII만 가능)
+        char goldText[32];
+        SDL_snprintf(goldText, sizeof(goldText), "Gold %d", camp.GetInventory()[vc::sim::Resource::Gold]);
+        const float textW = static_cast<float>(SDL_strlen(goldText) * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
+        const float textX = fireCenterX - textW * 0.5f;   // 모닥불 가운데 정렬
+        const float textY = 14.0f;                        // 진행 바(y 4~10) 아래, 불꽃(y≈45) 위
 
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 200);          // 그림자 (바탕화면 위에서도 읽히게)
+        SDL_RenderDebugText(r, textX + 1.0f, textY + 1.0f, goldText);
+        SDL_SetRenderDrawColor(r, 255, 220, 120, 255);    // 금색 글씨
+        SDL_RenderDebugText(r, textX, textY, goldText);
 
 
 

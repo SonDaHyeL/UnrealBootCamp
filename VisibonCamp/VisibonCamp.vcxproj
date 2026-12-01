@@ -154,6 +154,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\Simulation\Events.cpp" />
+    <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\Korean.cpp" />
     <ClInclude Include="src\Simulation\Camp.h" />
     <ClInclude Include="src\Simulation\Events.h" />
@@ -164,6 +165,7 @@
     <ClCompile Include="src\Platform\TrayIcon.cpp" />
     <ClCompile Include="src\Presentation\SpriteSheet.cpp" />
     <ClCompile Include="src\Presentation\Walker.cpp" />
+    <ClInclude Include="src\Simulation\Inventory.h" />
     <ClInclude Include="src\Simulation\KoreanText.h" />
     <ClInclude Include="src\Simulation\Random.h" />
   </ItemGroup>

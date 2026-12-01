@@ -34,11 +34,17 @@ namespace vc::sim {
 		const std::vector<std::string>& GetJournal() const { return m_journal; }
 		const std::vector<EventResult>& GetLastResults() const { return m_lastResults; }
 
+		const ResourceBag& GetInventory() const { return m_inventory; }
+		const ResourceBag& GetPendingLoot() const { return m_pendingLoot; }
+
 	private:
 		std::vector<Adventurer> m_adventurers;
 		std::vector<Region> m_regions;
 		std::optional<Expedition> m_expedition;   // 동시에 가능한 원정의 최대 수
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언
 		std::vector<EventResult> m_lastResults; //원정 중 마지막 이벤트 결과(전리품 정산 용도)
+
+		ResourceBag m_inventory;     // 캠프 내의 보유 자원
+		ResourceBag m_pendingLoot;   // 귀환했으나 아직 정리되지 않은 전리품
 	};
 }
