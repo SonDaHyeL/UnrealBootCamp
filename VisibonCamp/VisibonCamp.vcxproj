@@ -148,6 +148,8 @@
     <ClCompile>
       <AdditionalIncludeDirectories>$(ProjectDir)src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <!-- 개발 중에는 assets 원본을 바로 읽는다 (복사 없음). 배포 단계에서 exe 옆 복사 방식으로 바꿀 것 -->
+      <PreprocessorDefinitions>VC_ASSET_ROOT="$(ProjectDir.Replace('\','/'))assets/";%(PreprocessorDefinitions)</PreprocessorDefinitions>
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>

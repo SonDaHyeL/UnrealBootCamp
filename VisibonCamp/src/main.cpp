@@ -64,11 +64,13 @@ namespace
     }
     
 
-    // [NEW] exe 폴더 기준으로 리소스 경로를 만든다 (실행 위치와 상관없이 찾을 수 있게)
-    std::string AssetPath(const char* relative)
+    // 개발 중에는 프로젝트의 assets 원본을 바로 읽는다.
+    // → 그림을 고치면 빌드 없이 다시 실행만 하면 반영됨
+    // VC_ASSET_ROOT는 vcxproj의 전처리기 정의에서 "<프로젝트 폴더>/assets/"로 들어옴.
+    // (배포할 때가 되면 exe 옆으로 복사하는 방식으로 바꿀 것)
+    std::string AssetPath(const char* relative)   // 예: "sprites/travel.png"
     {
-        const char* base = SDL_GetBasePath();   // 끝에 '\'가 붙어 있음. SDL3에서는 free 하지 않음
-        return std::string(base ? base : "") + relative;
+        return std::string(VC_ASSET_ROOT) + relative;
     }
 
  
@@ -100,7 +102,7 @@ int main(int argc, char* argv[])
 
     //모험가 스프라이트 — 실패해도 모닥불은 계속 보이게 (로그만)
     vc::presentation::SpriteSheet adventurerSheet;
-    const std::string walkPath = AssetPath("assets/sprites/travel.png");   // 128x32, 오른쪽을 보는 걷기 4프레임
+    const std::string walkPath = AssetPath("sprites/travel.png");   // 128x32, 오른쪽을 보는 걷기 4프레임
     adventurerSheet.Load(strip.GetRenderer(), walkPath.c_str(), kSpriteSize, kSpriteSize);
 
     // 모닥불 왼쪽에서 출발
