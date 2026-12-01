@@ -153,6 +153,9 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClInclude Include="src\Simulation\Camp.h" />
+    <ClInclude Include="src\Simulation\Expedition.h" />
+    <ClCompile Include="src\Simulation\Camp.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Platform\StripWindow.cpp" />
     <ClCompile Include="src\Platform\TrayIcon.cpp" />
@@ -160,6 +163,8 @@
     <ClCompile Include="src\Presentation\Walker.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\Simulation\Adventurer.h" />
+    <ClInclude Include="src\Simulation\GameTime.h" />
     <ClInclude Include="src\Platform\StripWindow.h" />
     <ClInclude Include="src\Platform\TrayIcon.h" />
     <ClInclude Include="src\Presentation\SpriteSheet.h" />

@@ -16,6 +16,9 @@
     <Filter Include="config">
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\Simulation">
+      <UniqueIdentifier>{eb622633-3748-40de-bbe3-ebf1a9f60e33}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="src\main.cpp">
@@ -33,6 +36,9 @@
     <ClCompile Include="src\Presentation\Walker.cpp">
       <Filter>src\Presentation</Filter>
     </ClCompile>
+    <ClCompile Include="src\Simulation\Camp.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -47,11 +53,18 @@
     <ClInclude Include="src\Presentation\Walker.h">
       <Filter>src\Presentation</Filter>
     </ClInclude>
-  </ItemGroup>
-  <ItemGroup>
-    <Image Include="assets\sprites\travel.png">
-      <Filter>assets</Filter>
-    </Image>
+    <ClInclude Include="src\Simulation\GameTime.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Adventurer.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Expedition.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Camp.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

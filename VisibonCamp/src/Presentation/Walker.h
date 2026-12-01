@@ -14,6 +14,9 @@ namespace vc::presentation
         double animTime = 0.0;      // 걷기 시작부터 흐른 시간(초)
         float framesPerSecond = 8.0f;
 
+        bool hasTarget = false; //목표지점 여부 지정. True면 목표지점(targetX)로 걸어감
+        float targetX = 0.0f; //목표지점!
+
         // dt: 지난 프레임부터 흐른 시간(초)
         void Update(double dt);
 
@@ -21,5 +24,8 @@ namespace vc::presentation
 
         // 스프라이트가 오른쪽을 보고 그려졌다고 가정 → 왼쪽으로 갈 때 반전
         bool IsFacingLeft() const { return dir < 0; }
+
+        void WalkTo(float x) { hasTarget = true; targetX = x; } //모험가가 targetX까지 걸어가기 시작.
+        bool HasArrived() const { return !hasTarget; } //모험가가 목표까지 걸어갔늦지 검사함. 
     };
 }

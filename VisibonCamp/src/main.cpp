@@ -15,6 +15,8 @@
 #include "Presentation/SpriteSheet.h"   
 #include "Presentation/Walker.h"
 
+#include "Simulation/Camp.h"
+
 namespace
 {
     constexpr int kStripHeight = 96;   // 기획서: 띠 높이 약 96px
@@ -26,7 +28,14 @@ namespace
     constexpr float kWalkRange = 200.0f;       // [NEW] 모닥불 중심에서 좌우로 걸어갈 거리(px)
     constexpr double kMaxFrameDt = 0.1;        // [NEW] 숨김 후 복귀 등으로 dt가 튀는 것 방지
 
+#ifdef _DEBUG
+    constexpr vc::sim::TimeSec kForestDurationSec = 20;        // 개발 중엔 20초로 빠르게 확인
+#else
+    constexpr vc::sim::TimeSec kForestDurationSec = 15 * 60;   // 기획서: 안개 숲 15분
+#endif // _DEBUG
 
+    // 화면에서 모험가가 어떤 연출 중인지 (Simulation 상태와 별개의 enum)
+    enum class AdventurerVisual { Patrol, Leaving, Away, Arriving };
 
     // 32x32 그리드 좌표(px, py, w, h)를 화면에 kPixelScale 배율로 칠한다.
     void FillPixels(SDL_Renderer* r, float originX, float originY, int px, int py, int w, int h)
@@ -97,6 +106,19 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+
+
+    vc::sim::Camp camp;
+    camp.InitForPrototype(kForestDurationSec);
+    size_t printedJournal = 0; //일지 출력 길이 확인용
+
+    AdventurerVisual visual = AdventurerVisual::Patrol;
+    SDL_FRect lastAdventurerRect{}; //직전 지난 프레임의 모험가 영역. 클릭 판정용으로 넣어둠.
+
+    //**************************
+    //메인 루프 시작점
+    //**************************
+
     vc::platform::TrayIcon tray;
     tray.Create(strip);     // 실패해도 게임은 계속 돌게 (로그만)
 
@@ -114,9 +136,16 @@ int main(int argc, char* argv[])
     Uint64 prevNs = startNs;                  // dt 계산용 (지난 프레임 시각)
     bool running = true;
 
+
+
     while (running)
     {
         const Uint64 frameStartNs = SDL_GetTicksNS();
+
+
+        //**************************
+        //    !!!이벤트 영역!!!
+        //**************************
 
         SDL_Event e;
         while (SDL_PollEvent(&e))
@@ -140,6 +169,21 @@ int main(int argc, char* argv[])
             case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
                 strip.DockToWorkArea();
                 break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                if (e.button.button == SDL_BUTTON_LEFT && visual == AdventurerVisual::Patrol)
+                {
+                    const SDL_FPoint p{ e.button.x, e.button.y };
+                    if (SDL_PointInRectFloat(&p, &lastAdventurerRect))
+                    {
+                        const vc::sim::TimeSec now = vc::sim::NowSec();
+                        // 쉬는 중이면 출발, 돌아와 있으면 전리품 정리
+                        if (!camp.StartExpedition(0, 0, now))
+                        {
+                            camp.Collect(0);
+                        }
+                    }
+                }
+                break;
             default:
                 break;
             }
@@ -148,10 +192,25 @@ int main(int argc, char* argv[])
 
         if (SDL_GetWindowFlags(strip.GetWindow()) & SDL_WINDOW_HIDDEN) { SDL_Delay(1000); continue; }
 
-        // [NEW] dt: 지난 프레임부터 흐른 시간(초). 숨김 복귀 직후 순간이동하지 않게 상한을 둔다
+        // dt: 지난 프레임부터 흐른 시간(초). 숨김 복귀 직후 순간이동하지 않게 상한을 둔다
         const Uint64 nowNs = SDL_GetTicksNS();
         const double dt = SDL_min(static_cast<double>(nowNs - prevNs) / SDL_NS_PER_SECOND, kMaxFrameDt);
         prevNs = nowNs;
+
+
+
+        // Simulation: 실제 시각 기준으로 진행
+        const vc::sim::TimeSec nowSec = vc::sim::NowSec();
+        camp.Update(nowSec);
+
+        // 새 일지 줄을 로그로 출력 (패널 UI가 생기기 전까지 임시)
+        const auto& journal = camp.GetJournal();
+        for (; printedJournal < journal.size(); ++printedJournal)
+        {
+            SDL_Log("[일지] %s", journal[printedJournal].c_str());
+        }
+
+
 
         // 모닥불 위치: 판정과 그리기가 같은 값을 써야 히트 박스가 그림과 겹친다
         const float fireCenterX = strip.GetWidth() * 0.5f;
@@ -162,18 +221,58 @@ int main(int argc, char* argv[])
             32.0f * kPixelScale,
             32.0f * kPixelScale};
 
-        // [NEW] 모험가 이동. 범위는 매 프레임 모닥불 기준으로 (띠 폭이 바뀌어도 따라가게)
+
+
+        // 모험가 이동. 범위는 매 프레임 모닥불 기준으로 (띠 폭이 바뀌어도 따라가게)
+        // Simulation 상태를 보고 화면 연출을 정한다
+        // 모험가가 차지하는 화면 영역(히트 판정&그리기) 기능도 해당 코드로 대체됨
+        const vc::sim::AdventurerState simState = camp.GetAdventurer(0).state;
+        const float spriteDrawSize = static_cast<float>(kSpriteSize * kPixelScale);
+        const float offscreenX = static_cast<float>(strip.GetWidth()) + spriteDrawSize;   // 오른쪽 화면 밖
+
         adventurer.minX = fireCenterX - kWalkRange;
         adventurer.maxX = fireCenterX + kWalkRange;
-        adventurer.Update(dt);
 
-        // 모험가가 차지하는 화면 영역: 히트 판정과 그리기가 같이 쓴다
-        const float spriteDrawSize = static_cast<float>(kSpriteSize * kPixelScale);
+        switch (visual)
+        {
+        case AdventurerVisual::Patrol:
+            if (simState == vc::sim::AdventurerState::OnExpedition)
+            {
+                visual = AdventurerVisual::Leaving;
+                adventurer.WalkTo(offscreenX);          // 오른쪽 끝으로 걸어 나감
+            }
+            break;
+        case AdventurerVisual::Leaving:
+            if (adventurer.HasArrived()) visual = AdventurerVisual::Away;
+            break;
+        case AdventurerVisual::Away:
+            if (simState != vc::sim::AdventurerState::OnExpedition)
+            {
+                visual = AdventurerVisual::Arriving;
+                adventurer.centerX = offscreenX;        // 오른쪽 밖에서 등장
+                adventurer.WalkTo(fireCenterX + 80.0f); // 모닥불 옆까지 걸어옴
+            }
+            break;
+        case AdventurerVisual::Arriving:
+            if (adventurer.HasArrived()) visual = AdventurerVisual::Patrol;
+            break;
+        }
+
+        if (visual != AdventurerVisual::Away)
+        {
+            adventurer.Update(dt);
+        }
+
         const SDL_FRect adventurerRect{
             adventurer.centerX - spriteDrawSize * 0.5f,
             fireBottomY - spriteDrawSize,
             spriteDrawSize,
-            spriteDrawSize};
+            spriteDrawSize };
+        lastAdventurerRect = adventurerRect;
+
+
+
+
 
         //전역 마우스 좌표를 읽음
         float gx, gy;
@@ -184,12 +283,14 @@ int main(int argc, char* argv[])
         SDL_GetWindowPosition(strip.GetWindow(), &wx, &wy);
         const SDL_FPoint local{ gx - wx, gy - wy };
 
-        //그 좌표가 "무언가 있는 영역" 안인지 검사 (모닥불 또는 모험가)
+       //히트 판정. 화면 외부에 있을 경우는 판정에서 제외된다.
+        const bool adventurerVisible = adventurerSheet.IsLoaded() && visual != AdventurerVisual::Away;
         const bool overSomething =
             SDL_PointInRectFloat(&local, &campfireRect) ||
-            (adventurerSheet.IsLoaded() && SDL_PointInRectFloat(&local, &adventurerRect));
-        strip.SetClickThrough(!overSomething);
+            (adventurerVisible && SDL_PointInRectFloat(&local, &adventurerRect));
 
+        // 모닥불·모험가 위가 아니면 클릭을 뒤(바탕화면)로 통과시킨다
+        strip.SetClickThrough(!overSomething);
 
         //SDL_Renderer : SDL3에서 화면에 그림을 그리는 작업을 담당하는 렌더링 객체(구조체)
         // 알파 0으로 화면을 지워 투명하게 만든 뒤 모닥불 → 모험가 순서로 그림 (모험가가 불 앞에 보이게)
@@ -200,11 +301,45 @@ int main(int argc, char* argv[])
         const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
         DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec);
 
-        adventurerSheet.Draw(r,
-                             adventurer.GetCurrentFrame(adventurerSheet.GetFrameCount()),
-                             adventurerRect.x, adventurerRect.y,
-                             static_cast<float>(kPixelScale),
-                             adventurer.IsFacingLeft());
+
+        //**********************
+        //  실제 그리는 부분! 
+        //**********************
+        if (adventurerVisible)
+        {
+            adventurerSheet.Draw(r,
+                adventurer.GetCurrentFrame(adventurerSheet.GetFrameCount()),
+                adventurerRect.x, adventurerRect.y,
+                static_cast<float>(kPixelScale),
+                adventurer.IsFacingLeft());
+        }
+
+        // 돌아와서 정리 대기 중이면 발밑에 전리품 가방 (임시 도형)
+        if (visual == AdventurerVisual::Patrol && simState == vc::sim::AdventurerState::Returned)
+        {
+            const SDL_FRect bag{ adventurerRect.x + adventurerRect.w - 6.0f * kPixelScale,
+                                 fireBottomY - 7.0f * kPixelScale,
+                                 6.0f * kPixelScale, 6.0f * kPixelScale };
+            SDL_SetRenderDrawColor(r, 196, 150, 60, 255);
+            SDL_RenderFillRect(r, &bag);
+        }
+
+        // 원정 중이면 모닥불 위에 진행 바 (기획서: 띠에 원정 진행 바)
+        if (const auto& exp = camp.GetExpedition())
+        {
+            const float barW = 32.0f * kPixelScale;
+            const SDL_FRect back{ fireCenterX - barW * 0.5f, 4.0f, barW, 6.0f };
+            const SDL_FRect fill{ back.x, back.y, barW * exp->GetProgress(nowSec), back.h };
+            SDL_SetRenderDrawColor(r, 40, 30, 20, 180);
+            SDL_RenderFillRect(r, &back);
+            SDL_SetRenderDrawColor(r, 240, 190, 80, 255);
+            SDL_RenderFillRect(r, &fill);
+        }
+
+
+
+
+
 
         SDL_RenderPresent(r);
 

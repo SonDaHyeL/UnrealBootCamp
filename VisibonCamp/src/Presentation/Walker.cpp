@@ -4,10 +4,27 @@ namespace vc::presentation
 {
     void Walker::Update(double dt)
     {
-        // 시간 기반 이동: fps가 바뀌어도 같은 속도로 걷는다
-        centerX += speed * static_cast<float>(dir) * static_cast<float>(dt);
+        animTime += dt;
+        const float travelSpeed = 200.0f; //프로토타입용 여행 속도. 테스트 용도로 여행 시에만 빠르게 함.
+        const float step = (hasTarget ? travelSpeed : speed)* static_cast<float>(dt);
+       
 
+        //목표 지점이 있다면 목표 지점으로 이동한다.
+        if (hasTarget) {
+            dir = (targetX >= centerX) ? 1 : -1;
+            centerX += step * static_cast<float>(dir);
+
+            //목표 지점을 지나치면 도착 처리!
+            if ((dir > 0 && centerX >= targetX) || (dir < 0 && centerX <= targetX)) {
+                centerX = targetX;
+                hasTarget = false;
+            }
+            return;
+        }
+
+        // 따로 목표 지점이 없다면 범위 안에서 왕복한다. 
         // 범위 끝에 닿으면 방향 전환 (범위 밖으로 나간 만큼은 잘라냄)
+        centerX += step * static_cast<float>(dir);
         if (centerX > maxX)
         {
             centerX = maxX;
@@ -18,8 +35,6 @@ namespace vc::presentation
             centerX = minX;
             dir = 1;
         }
-
-        animTime += dt;
     }
 
     int Walker::GetCurrentFrame(int frameCount) const
