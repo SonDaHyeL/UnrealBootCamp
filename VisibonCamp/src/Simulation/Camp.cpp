@@ -58,6 +58,10 @@ namespace vc::sim
 
     void Camp::Update(TimeSec now)
     {
+        //시간 조작 방지 : OS의 시간이 마지막으로 본 시각(세이브 시각)보다 이전이라면 진행을 멈춤.
+        if (now < m_lastSeenTime) return;
+        m_lastSeenTime = now;
+
         if (!m_expedition || !m_expedition->IsFinished(now)) return;
 
         Adventurer& adventurer = m_adventurers[m_expedition->adventurerIndex];

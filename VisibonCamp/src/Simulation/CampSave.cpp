@@ -1,0 +1,150 @@
+﻿
+// Camp의 세이브/로드 기능을 정의함. 
+// 멤버 함수지만 파일을 분리해 Camp.cpp를 게임 규칙에만 집중하기 위해 분리됨.
+
+#include <nlohmann/json.hpp>
+
+#include "Camp.h"
+
+
+namespace vc::sim
+{
+    namespace
+    {
+        using json = nlohmann::json;
+
+        constexpr int kSaveVersion = 1;              // 세이브 형식이 바뀌면 올리고, 로드에서 변환(마이그레이션)
+        constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
+
+        // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마나 조각] 배열
+        json BagToJson(const ResourceBag& bag)
+        {
+            return json(bag.amounts);   // std::array는 json 배열로 자동 변환
+        }
+
+        ResourceBag BagFromJson(const json& j)
+        {
+            ResourceBag bag;
+            for (int i = 0; i < kResourceCount && i < static_cast<int>(j.size()); ++i)
+            {
+                bag.amounts[i] = j.at(i).get<int>();
+            }
+            return bag;
+        }
+    }
+
+    json Camp::ToJson() const
+    {
+        json j;
+        j["version"] = kSaveVersion;
+        j["savedAt"] = m_lastSeenTime;
+
+        // 모험가 (enum은 정수로 저장 → ※ enum 순서를 바꾸면 옛 세이브가 엉뚱하게 읽힌다. 뒤에만 추가할 것)
+        json adventurers = json::array();
+        for (const Adventurer& a : m_adventurers)
+        {
+            json aj;
+            aj["name"] = a.name;
+            aj["job"] = static_cast<int>(a.job);
+            aj["state"] = static_cast<int>(a.state);
+            aj["stats"] = { a.stats.might, a.stats.cunning, a.stats.intellect, a.stats.vitality };
+            adventurers.push_back(aj);
+        }
+        j["adventurers"] = adventurers;
+
+        // 진행 중인 원정 (없으면 null)
+        if (m_expedition)
+        {
+            const Expedition& e = *m_expedition;
+            json ej;
+            ej["adventurer"] = e.adventurerIndex;
+            ej["region"] = e.regionIndex;
+            ej["departAt"] = e.departAt;
+            ej["returnAt"] = e.returnAt;
+            ej["seed"] = e.seed;          // 시드만 있으면 결과를 그대로 재현할 수 있다
+            j["expedition"] = ej;
+        }
+        else
+        {
+            j["expedition"] = nullptr;
+        }
+
+        j["inventory"] = BagToJson(m_inventory);
+        j["pendingLoot"] = BagToJson(m_pendingLoot);
+
+        // 일지: 최근 kMaxSavedJournal줄만
+        const size_t start = m_journal.size() > kMaxSavedJournal ? m_journal.size() - kMaxSavedJournal : 0;
+        j["journal"] = std::vector<std::string>(m_journal.begin() + static_cast<std::ptrdiff_t>(start),
+            m_journal.end());
+        return j;
+    }
+
+    bool Camp::LoadFromJson(const json& j)
+    {
+        try
+        {
+            const int version = j.value("version", 0);   // 없으면 0
+            if (version < 1 || version > kSaveVersion) return false;   // 더 새 버전의 세이브는 읽지 않음
+
+            // ── 1) 전부 지역 변수로 읽는다 ──
+            std::vector<Adventurer> adventurers;
+            for (const json& aj : j.at("adventurers"))
+            {
+                Adventurer a;
+                a.name = aj.at("name").get<std::string>();
+                a.job = static_cast<Job>(aj.at("job").get<int>());
+                a.state = static_cast<AdventurerState>(aj.at("state").get<int>());
+                const json& s = aj.at("stats");
+                a.stats = Stats{ s.at(0).get<int>(), s.at(1).get<int>(), s.at(2).get<int>(), s.at(3).get<int>() };
+                adventurers.push_back(a);
+            }
+            if (adventurers.empty()) return false;
+
+            std::optional<Expedition> expedition;
+            if (j.contains("expedition") && !j.at("expedition").is_null())
+            {
+                const json& ej = j.at("expedition");
+                Expedition e;
+                e.adventurerIndex = ej.at("adventurer").get<int>();
+                e.regionIndex = ej.at("region").get<int>();
+                e.departAt = ej.at("departAt").get<TimeSec>();
+                e.returnAt = ej.at("returnAt").get<TimeSec>();
+                e.seed = ej.at("seed").get<std::uint64_t>();
+
+                // 지역이 줄어드는 등 인덱스가 범위를 벗어나면 이 원정은 버린다
+                const bool validAdventurer = e.adventurerIndex >= 0 && e.adventurerIndex < static_cast<int>(adventurers.size());
+                const bool validRegion = e.regionIndex >= 0 && e.regionIndex < static_cast<int>(m_regions.size());
+                if (validAdventurer && validRegion) expedition = e;
+            }
+
+            const ResourceBag inventory = BagFromJson(j.at("inventory"));
+            const ResourceBag pendingLoot = BagFromJson(j.at("pendingLoot"));
+            std::vector<std::string> journal = j.value("journal", std::vector<std::string>{});
+            const TimeSec savedAt = j.value("savedAt", TimeSec{ 0 });
+
+            // ── 2) 여기까지 예외 없이 왔을 때만 실제 상태에 반영 (전부 아니면 전무) ──
+            m_adventurers = std::move(adventurers);
+            m_expedition = expedition;
+            m_inventory = inventory;
+            m_pendingLoot = pendingLoot;
+            m_journal = std::move(journal);
+            m_lastResults.clear();
+            m_lastSeenTime = savedAt;   // 이보다 이른 시각이 들어오면 Update가 멈춘다
+
+            // 정합성: 원정이 버려졌는데 "원정 중"으로 남은 모험가는 쉬게 한다
+            for (int i = 0; i < GetAdventurerCount(); ++i)
+            {
+                const bool onThisExpedition = m_expedition && m_expedition->adventurerIndex == i;
+                if (m_adventurers[i].state == AdventurerState::OnExpedition && !onThisExpedition)
+                {
+                    m_adventurers[i].state = AdventurerState::Resting;
+                }
+            }
+            return true;
+        }
+        catch (const json::exception&)   // 필드가 없거나(at) 타입이 다르면(get) 여기로
+        {
+            return false;
+        }
+    }
+}

@@ -12,6 +12,8 @@
 #include "GameTime.h"
 #include "Events.h"
 
+#include <nlohmann/json_fwd.hpp>
+
 namespace vc::sim {
 	class Camp {
 	public:
@@ -37,6 +39,15 @@ namespace vc::sim {
 		const ResourceBag& GetInventory() const { return m_inventory; }
 		const ResourceBag& GetPendingLoot() const { return m_pendingLoot; }
 
+
+		//파일 세이브
+		nlohmann::json ToJson() const;
+		//지역 목록은 세이브에 없으므로 반드시 초기화 뒤에 호출.
+		//실패 시 상태를 변경하지 않고 false 값만 반환한다.
+		bool LoadFromJson(const nlohmann::json& j);
+
+		TimeSec GetLastSeenTime() const { return m_lastSeenTime; }
+
 	private:
 		std::vector<Adventurer> m_adventurers;
 		std::vector<Region> m_regions;
@@ -46,5 +57,7 @@ namespace vc::sim {
 
 		ResourceBag m_inventory;     // 캠프 내의 보유 자원
 		ResourceBag m_pendingLoot;   // 귀환했으나 아직 정리되지 않은 전리품
+
+		TimeSec m_lastSeenTime = 0; //Update가 마지막으로 작동한 시각(세이브 시간)
 	};
 }

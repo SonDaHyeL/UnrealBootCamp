@@ -9,6 +9,7 @@
 
 #include <cmath>
 #include <string>
+#include <filesystem>
 
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
@@ -16,6 +17,8 @@
 #include "Presentation/Walker.h"
 
 #include "Simulation/Camp.h"
+
+#include "Core/SaveFile.h"
 
 namespace
 {
@@ -27,6 +30,34 @@ namespace
     constexpr int kSpriteSize = 32;            // [NEW] 도트 한 칸 크기
     constexpr float kWalkRange = 200.0f;       // [NEW] 모닥불 중심에서 좌우로 걸어갈 거리(px)
     constexpr double kMaxFrameDt = 0.1;        // [NEW] 숨김 후 복귀 등으로 dt가 튀는 것 방지
+
+    constexpr Uint64 kAutoSaveIntervalNs = 60 * SDL_NS_PER_SECOND;   // 기획서: 60초마다 저장
+
+    // ======= 세이브&로드 ======= 
+    // %APPDATA%\Visibon\VisibonCamp\save.json (폴더는 SDL이 만들어 줌!)
+    std::filesystem::path GetSavePath()
+    {
+        char* pref = SDL_GetPrefPath("Visibon", "VisibonCamp");
+        if (!pref)
+        {
+            SDL_Log("SDL_GetPrefPath failed: %s", SDL_GetError());
+            return "save.json";   // 실패 시 현재 폴더
+        }
+        // SDL은 UTF-8 문자열을 준다 → char8_t로 넘겨야 한글 경로도 안전하게 변환됨
+        std::filesystem::path path(reinterpret_cast<const char8_t*>(pref));
+        SDL_free(pref);   // SDL이 할당한 메모리는 SDL_free로
+        return path / "save.json";
+    }
+
+    void SaveCamp(const vc::sim::Camp& camp, const std::filesystem::path& path)
+    {
+        if (!vc::core::WriteJsonAtomic(path, camp.ToJson()))
+        {
+            SDL_Log("[세이브] 저장 실패: %s", path.string().c_str());
+        }
+    }
+
+    // ======= 여기까지 세이브 로드 도움용 함수 =======
 
 #ifdef _DEBUG
     constexpr vc::sim::TimeSec kForestDurationSec = 20;        // 개발 중엔 20초로 빠르게 확인
@@ -110,9 +141,37 @@ int main(int argc, char* argv[])
 
     vc::sim::Camp camp;
     camp.InitForPrototype(kForestDurationSec);
-    size_t printedJournal = 0; //일지 출력 길이 확인용
 
-    AdventurerVisual visual = AdventurerVisual::Patrol;
+    //기존 size_t printedJournal = 0;와 AdventurerVisual visual = .. 코드 대체
+    // 세이브 불러오기 -> 이후 첫 Update에서 오프라인 동안 끝난 원정이 정산된다
+    const std::filesystem::path savePath = GetSavePath();
+    if (std::filesystem::exists(savePath))
+    {
+        const auto loaded = vc::core::ReadJson(savePath);
+        if (loaded && camp.LoadFromJson(*loaded))
+        {
+            const long long awaySec = static_cast<long long>(vc::sim::NowSec() - camp.GetLastSeenTime());
+            SDL_Log("[세이브] 불러옴 (자리 비운 시간 %lld초)", awaySec);
+        }
+        else
+        {
+            // 깨진 세이브는 덮어쓰기 전에 따로 보관 (자동 저장이 곧 덮어쓰므로)
+            std::filesystem::path broken = savePath;
+            broken += ".broken";
+            std::error_code ec;
+            std::filesystem::copy_file(savePath, broken, std::filesystem::copy_options::overwrite_existing, ec);
+            SDL_Log("[세이브] 불러오기 실패 → 새로 시작 (save.json.broken에 보관)");
+        }
+    }
+
+    size_t printedJournal = camp.GetJournal().size();   // 불러온 옛 일지는 다시 출력하지 않음
+
+    // 원정 중에 껐다 켰으면 처음부터 "화면 밖" 상태로 시작
+    AdventurerVisual visual =
+        (camp.GetAdventurer(0).state == vc::sim::AdventurerState::OnExpedition)
+        ? AdventurerVisual::Away
+        : AdventurerVisual::Patrol;
+
     SDL_FRect lastAdventurerRect{}; //직전 지난 프레임의 모험가 영역. 클릭 판정용으로 넣어둠.
 
     //**************************
@@ -135,7 +194,8 @@ int main(int argc, char* argv[])
     const Uint64 startNs = SDL_GetTicksNS();
     Uint64 prevNs = startNs;                  // dt 계산용 (지난 프레임 시각)
     bool running = true;
-
+    
+    Uint64 lastSaveNs = SDL_GetTicksNS(); //자동 저장 타이머 추가
 
 
     while (running)
@@ -181,6 +241,7 @@ int main(int argc, char* argv[])
                         {
                             camp.Collect(0);
                         }
+                        SaveCamp(camp, savePath); //클릭 시(원정 출발&전리품 정리 직후) 저장됨. 
                     }
                 }
                 break;
@@ -202,6 +263,14 @@ int main(int argc, char* argv[])
         // Simulation: 실제 시각 기준으로 진행
         const vc::sim::TimeSec nowSec = vc::sim::NowSec();
         camp.Update(nowSec);
+
+        // 60초마다 자동 저장 (콘솔 창 X 버튼처럼 정상 종료가 안 되는 경우 대비)
+        if (nowNs - lastSaveNs >= kAutoSaveIntervalNs)
+        {
+            SaveCamp(camp, savePath);
+            lastSaveNs = nowNs;
+        }
+
 
         // 새 일지 줄을 로그로 출력 (패널 UI가 생기기 전까지 임시)
         const auto& journal = camp.GetJournal();
@@ -360,6 +429,9 @@ int main(int argc, char* argv[])
             SDL_DelayNS(frameNs - elapsedNs);
         }
     }
+
+
+    SaveCamp(camp, savePath);   // 종료 시 저장 (트레이 "종료"·ESC)
 
     // 정리 순서: 텍스처 → 트레이 → 창(렌더러). 텍스처는 렌더러보다 먼저 지워야 한다
     adventurerSheet.Destroy();

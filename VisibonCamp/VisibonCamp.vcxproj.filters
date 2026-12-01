@@ -72,6 +72,7 @@
     <ClInclude Include="src\Simulation\KoreanText.h" />
     <ClInclude Include="src\Simulation\Events.h" />
     <ClInclude Include="src\Simulation\Inventory.h" />
+    <ClInclude Include="src\Core\SaveFile.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

@@ -38,7 +38,7 @@ namespace vc::sim {
 		std::string out;
 		for (int i = 0; i < kResourceCount; ++i) {
 			if (amounts[i] == 0) continue;
-			if (!out.empty()) out += " ";
+			if (!out.empty()) out += ", ";
 			out += GetResourceName(static_cast<Resource>(i));
 			out += withSign ? "+ " : " ";
 			out += std::to_string(amounts[i]);
