@@ -32,6 +32,9 @@ namespace vc::sim {
 		TimeSec returnAt = 0; //귀환 시간(절대 시각)
 
 		std::uint64_t seed = 0; //출발 시 시드 지정
+		
+		int rollBonus = 0;
+		int goldBonusPercent = 0;
 
 		bool IsFinished(TimeSec now) const { return now >= returnAt; }
 

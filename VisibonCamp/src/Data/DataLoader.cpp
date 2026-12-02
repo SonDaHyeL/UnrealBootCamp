@@ -29,6 +29,12 @@ namespace vc::data
             { "leather", Resource::Leather },{ "mana_shard", Resource::ManaShard },
         };
 
+        const std::pair<const char*, FacilityEffect> kEffectTable[] = {
+            { "roll_bonus",                 FacilityEffect::RollBonus },
+            { "duration_reduction_percent", FacilityEffect::DurationReductionPercent },
+            { "gold_bonus_percent",         FacilityEffect::GoldBonusPercent },
+        };
+
         // 어떤 표든 받는 템플릿: T = enum 타입, N = 표의 칸 수 (컴파일러가 알아서 채움)
         template <typename T, size_t N>
         T LookUp(const std::pair<const char*, T>(&table)[N], const std::string& key, const char* what)
@@ -50,7 +56,7 @@ namespace vc::data
 
     bool LoadGameData(const std::filesystem::path& dataDir, GameData& out, std::string& error)
     {
-        GameData data;   // 다 읽을 때까지는 지역 변수에 (2-4와 같은 "전부 아니면 전무")
+        GameData data;   // 다 읽을 때까지는 지역 변수에
         try
         {
             // ── 직업 ──
@@ -85,12 +91,12 @@ namespace vc::data
 
                 if (r.minEvents < 1 || r.maxEvents < r.minEvents)
                 {
-                    throw std::runtime_error("사건 수 범위가 이상함: " + r.id);
+                    throw std::runtime_error("이벤트 수 범위가 이상함: " + r.id);
                 }
                 data.regions.push_back(r);
             }
 
-            // ── 사건 ──
+            // ── 이벤트 ──
             const json events = ReadOrThrow(dataDir / "events.json");
             for (const json& ej : events.at("events"))
             {
@@ -104,19 +110,41 @@ namespace vc::data
                 def.partialText = text.at("partial").get<std::string>();
                 def.failText = text.at("fail").get<std::string>();
 
-                // 오타 방지: 사건이 가리키는 지역 id가 실제로 있는지 확인
+                // 오타 방지: 이벤트가 가리키는 지역 id가 실제로 있는지 확인
                 for (const std::string& regionId : def.regions)
                 {
                     if (data.FindRegionIndex(regionId) < 0)
                     {
-                        throw std::runtime_error("사건 " + def.id + "의 지역 id가 없음: " + regionId);
+                        throw std::runtime_error("이벤트 " + def.id + "의 지역 id가 없음: " + regionId);
                     }
                 }
                 data.events.push_back(def);
             }
 
+            // ── 시설 ──
+            const json facilities = ReadOrThrow(dataDir / "facilities.json");
+            for (const json& fj : facilities.at("facilities"))
+            {
+                FacilityDef def;
+                def.id = fj.at("id").get<std::string>();
+                def.name = fj.at("name").get<std::string>();
+                def.description = fj.value("description", std::string{});
+
+                // "cost": { "gold": 60, "wood": 10 } → 키(자원 이름)마다 하나씩
+                for (const auto& item : fj.at("cost").items())
+                {
+                    def.cost[LookUp(kResourceTable, item.key(), "자원")] = item.value().get<int>();
+                }
+
+                const json& effect = fj.at("effect");
+                def.effect = LookUp(kEffectTable, effect.at("type").get<std::string>(), "시설 효과");
+                def.value = effect.at("value").get<int>();
+
+                data.facilities.push_back(def);   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
+            }
+
             if (data.regions.empty()) throw std::runtime_error("지역이 하나도 없음");
-            if (data.events.empty()) throw std::runtime_error("사건이 하나도 없음");
+            if (data.events.empty()) throw std::runtime_error("이벤트가 하나도 없음");
         }
         catch (const std::exception& e)   // json::exception도 std::exception을 상속하므로 함께 잡힌다
         {

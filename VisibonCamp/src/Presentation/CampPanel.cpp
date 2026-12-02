@@ -11,8 +11,8 @@ namespace vc::presentation
     {
         using namespace vc::sim;
 
-        // 900 → "15분", 3725 → "1시간 2분", 42 → "42초"
-        std::string FormatDuration(TimeSec sec)
+        // 42 > 42초, 900 > 15분, 3725 > 1시간 2분
+        std::string FormatDuration(TimeSec sec) //원정 효과 감소 버프 반영을 위해 변경
         {
             if (sec < 0) sec = 0;
             const TimeSec h = sec / 3600;
@@ -55,7 +55,7 @@ namespace vc::presentation
             }
             return out.empty() ? "특별히 없음" : out;
         }
-
+        // ---원정 탭 표시---
         void DrawExpeditionTab(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
         {
             // 선택 번호가 범위를 벗어나면 0번으로 (안전장치)
@@ -98,7 +98,7 @@ namespace vc::presentation
             for (int i = 0; i < camp.GetRegionCount(); ++i)
             {
                 const Region& region = camp.GetRegion(i);
-                const std::string label = region.name + "   (" + FormatDuration(region.durationSec) +
+                const std::string label = region.name + "   (" + FormatDuration(camp.GetExpeditionDuration(i)) +
                     ", 난이도 " + std::to_string(region.difficulty) +
                     ", 특산: " + GetResourceName(region.specialty) + ")";
                 ImGui::PushID(i);
@@ -146,6 +146,48 @@ namespace vc::presentation
                 break;
             }
         }
+        // --- 건설 탭 표시---
+        void DrawBuildTab(const Camp& camp, PanelAction& action)
+        {
+            ImGui::Text("현재 효과: 판정 +%d · 원정 시간 -%d%% · 금화 +%d%%",
+                camp.GetFacilityBonus(FacilityEffect::RollBonus),
+                camp.GetFacilityBonus(FacilityEffect::DurationReductionPercent),
+                camp.GetFacilityBonus(FacilityEffect::GoldBonusPercent));
+            ImGui::Separator();
+
+            const std::vector<FacilityDef>& facilities = camp.GetData().facilities;
+            for (int i = 0; i < static_cast<int>(facilities.size()); ++i)
+            {
+                const FacilityDef& def = facilities[i];
+                ImGui::PushID(i);
+
+                ImGui::TextUnformatted(def.name.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("— %s", def.description.c_str());
+
+                if (camp.IsBuilt(i))
+                {
+                    ImGui::TextColored(ImVec4(0.55f, 0.9f, 0.55f, 1.0f), "  지음");
+                }
+                else
+                {
+                    ImGui::Text("  비용: %s", def.cost.Describe().c_str());
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(!camp.CanBuild(i));   // 자원이 모자라면 회색
+                    if (ImGui::Button("짓기"))
+                    {
+                        action.buildFacility = i;
+                    }
+                    ImGui::EndDisabled();
+                }
+
+                ImGui::Spacing();
+                ImGui::PopID();
+            }
+        }
+
+      
+        // ---인벤토리 표시---
         void DrawInventoryTab(const Camp& camp)
         {
             const ResourceBag& inventory = camp.GetInventory();
@@ -164,7 +206,7 @@ namespace vc::presentation
                 ImGui::EndTable();
             }
         }
-
+        // ---일지 탭 표시---
         void DrawJournalTab(const Camp& camp, CampPanelState& state)
         {
             const std::vector<std::string>& journal = camp.GetJournal();
@@ -193,6 +235,11 @@ namespace vc::presentation
             if (ImGui::BeginTabItem("원정"))
             {
                 DrawExpeditionTab(camp, state, now, action);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("건설"))
+            {
+                DrawBuildTab(camp, action);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("인벤토리"))

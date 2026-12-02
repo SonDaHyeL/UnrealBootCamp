@@ -15,6 +15,7 @@ namespace vc::presentation
         int adventurerIndex = 0; //선택할 모험가
         int regionIndex = 0;
         bool collect = false;
+        int buildFacility = -1; //지을 시설 번호 (-1이면 없음)
     };
 
     // 프레임을 넘어 기억해야 하는 패널 상태

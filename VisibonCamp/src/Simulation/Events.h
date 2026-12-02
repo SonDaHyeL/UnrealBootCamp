@@ -45,6 +45,7 @@ namespace vc::sim
     std::vector<EventResult> ResolveExpedition(const Adventurer& adventurer,
         const Region& region,
         const std::vector<EventDef>& pool,
+        int rollBonus,
         std::uint64_t seed);
 
     // 결과 하나를 일지 문장으로

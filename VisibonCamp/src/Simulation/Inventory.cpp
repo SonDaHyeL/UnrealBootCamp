@@ -45,4 +45,21 @@ namespace vc::sim {
 		}
 		return out.empty() ? "없음" : out;
 	}
+
+	bool ResourceBag::Covers(const ResourceBag& cost) const
+	{
+		for (int i = 0; i < kResourceCount; ++i)
+		{
+			if (amounts[i] < cost.amounts[i]) return false;
+		}
+		return true;
+	}
+
+	void ResourceBag::Subtract(const ResourceBag& cost)
+	{
+		for (int i = 0; i < kResourceCount; ++i)
+		{
+			amounts[i] -= cost.amounts[i];
+		}
+	}
 }

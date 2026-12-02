@@ -23,8 +23,12 @@ namespace vc::sim {
 
 		bool IsEmpty() const;
 		void Add(const ResourceBag& other);
+		bool Covers(const ResourceBag& cost) const;   // cost를 낼 만큼 있는가
+		void Subtract(const ResourceBag& cost);       // cost만큼 뺀다
 		void Clear() { amounts.fill(0); }
 
 		std::string Describe(bool withSign = false) const;
+
+		
 	};
 }

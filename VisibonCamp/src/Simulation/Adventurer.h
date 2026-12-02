@@ -31,6 +31,7 @@ namespace vc::sim {
 			case StatType::Intellect: return intellect;
 			case StatType::Vitality: return vitality;
 			}
+			return 0;
 		}
 	};
 

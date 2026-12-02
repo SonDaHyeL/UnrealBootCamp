@@ -193,6 +193,26 @@ namespace
             SDL_Log("Korean font not found: %s (Korean text will show as ?)", kFontPath);
         }
     }
+
+
+    // 임시 건물: 32x32 칸에 벽 + 계단식 지붕 + 문. 시설 스프라이트가 생기면 교체
+    void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        static const SDL_Color kWalls[] = { { 150, 110, 70, 255 },{ 120, 120, 140, 255 },{ 140, 100, 60, 255 } };
+        const SDL_Color wall = kWalls[variant % 3];
+
+        SDL_SetRenderDrawColor(r, wall.r, wall.g, wall.b, 255);   // 벽
+        FillPixels(r, originX, originY, 6, 16, 20, 14);
+        SDL_SetRenderDrawColor(r, 150, 50, 40, 255);              // 지붕 (아래 → 위로 좁아짐)
+        FillPixels(r, originX, originY, 4, 13, 24, 3);
+        FillPixels(r, originX, originY, 7, 10, 18, 3);
+        FillPixels(r, originX, originY, 10, 7, 12, 3);
+        SDL_SetRenderDrawColor(r, 60, 40, 25, 255);               // 문
+        FillPixels(r, originX, originY, 14, 22, 4, 8);
+    }
  
 }
 
@@ -529,7 +549,16 @@ int main(int argc, char* argv[])
         const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
         DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec);
 
+        
 
+        // 지은 시설: 모닥불 왼쪽으로 늘어선다 (기획서: 캠프는 옆으로 넓어진다)
+        int builtSlot = 0;
+        for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
+        {
+            if (!camp.IsBuilt(i)) continue;
+            DrawPlaceholderBuilding(r, fireCenterX - 300.0f - 110.0f * builtSlot, fireBottomY, i);
+            ++builtSlot;
+        }
 
         // ── ImGui 프레임: 패널 UI 만들기 ──
         ImGui_ImplSDLRenderer3_NewFrame();
@@ -555,6 +584,10 @@ int main(int argc, char* argv[])
                     SaveCamp(camp, savePath);
                 }
                 if (action.collect && camp.Collect(action.adventurerIndex))                      // 고른 모험가 정리
+                {
+                    SaveCamp(camp, savePath);
+                }
+                if (action.buildFacility >= 0 && camp.Build(action.buildFacility))
                 {
                     SaveCamp(camp, savePath);
                 }

@@ -33,6 +33,13 @@ namespace vc::sim {
 		bool Collect(int adventurerIndex);
 
 
+		// 시설 관리
+		bool Build(int facilityIndex);                 // 자원을 내고 짓는다. 이미 있거나 자원 부족이면 false
+		bool IsBuilt(int facilityIndex) const;
+		bool CanBuild(int facilityIndex) const;        // 아직 안 지었고 자원이 충분한가
+		int GetFacilityBonus(FacilityEffect effect) const;   // 지은 시설들의 효과 합계
+		TimeSec GetExpeditionDuration(int regionIndex) const; // 시설 효과가 반영된 실제 원정 시간
+
 		// ======== GETTER ========
 		int GetAdventurerCount() const { return static_cast<int>(m_adventurers.size()); }
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
@@ -65,6 +72,8 @@ namespace vc::sim {
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언
 		std::vector<EventResult> m_lastResults; //원정 중 마지막 이벤트 결과(전리품 정산 용도)
 
+		std::vector<bool> m_built;   // 시설별로 지었는가 (m_data.facilities와 같은 순서임.)
+
 		ResourceBag m_inventory;     // 캠프 내의 보유 자원
 		ResourceBag m_pendingLoot;   // 귀환했으나 아직 정리되지 않은 전리품
 
@@ -72,5 +81,6 @@ namespace vc::sim {
 		
 		//아직 없는 직업의 시작 모험가를 목록 끝에 추가 (새 게임,옛 세이브 보충)
 		void AddMissingStarters();
+		
 	};
 }

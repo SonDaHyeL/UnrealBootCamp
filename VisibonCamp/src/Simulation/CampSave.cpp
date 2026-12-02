@@ -64,6 +64,8 @@ namespace vc::sim
             ej["departAt"] = e.departAt;
             ej["returnAt"] = e.returnAt;
             ej["seed"] = e.seed;          // 시드만 있으면 결과를 그대로 재현할 수 있다
+            ej["rollBonus"] = e.rollBonus;
+            ej["goldBonusPercent"] = e.goldBonusPercent;
             j["expedition"] = ej;
         }
         else
@@ -78,6 +80,14 @@ namespace vc::sim
         const size_t start = m_journal.size() > kMaxSavedJournal ? m_journal.size() - kMaxSavedJournal : 0;
         j["journal"] = std::vector<std::string>(m_journal.begin() + static_cast<std::ptrdiff_t>(start),
             m_journal.end());
+
+        // 지은 시설은 id 목록으로 저장
+        json built = json::array();
+        for (int i = 0; i < static_cast<int>(m_built.size()); ++i)
+        {
+            if (m_built[i]) built.push_back(m_data.facilities[i].id);
+        }
+        j["facilities"] = built;
         return j;
     }
 
@@ -121,6 +131,9 @@ namespace vc::sim
                 e.returnAt = ej.at("returnAt").get<TimeSec>();
                 e.seed = ej.at("seed").get<std::uint64_t>();
 
+                e.rollBonus = ej.value("rollBonus", 0);               // 옛 세이브 호환용.(0으로 초기화)
+                e.goldBonusPercent = ej.value("goldBonusPercent", 0);
+
                 // 지역이 줄어드는 등 인덱스가 범위를 벗어나면 이 원정은 버린다
                 const bool validAdventurer = e.adventurerIndex >= 0 && e.adventurerIndex < static_cast<int>(adventurers.size());
                 const bool validRegion = e.regionIndex >= 0 && e.regionIndex < static_cast<int>(m_regions.size());
@@ -132,6 +145,14 @@ namespace vc::sim
             std::vector<std::string> journal = j.value("journal", std::vector<std::string>{});
             const TimeSec savedAt = j.value("savedAt", TimeSec{ 0 });
 
+            std::vector<bool> built(m_data.facilities.size(), false);
+            for (const std::string& id : j.value("facilities", std::vector<std::string>{}))
+            {
+                const int index = m_data.FindFacilityIndex(id);
+                if (index >= 0) built[index] = true;   // 데이터에서 사라진 시설은 무시
+            }
+
+
             // ── 2) 여기까지 예외 없이 왔을 때만 실제 상태에 반영 (전부 아니면 전무) ──
             m_adventurers = std::move(adventurers);
             m_expedition = expedition;
@@ -140,6 +161,7 @@ namespace vc::sim
             m_journal = std::move(journal);
             m_lastResults.clear();
             m_lastSeenTime = savedAt;   // 이보다 이른 시각이 들어오면 Update가 멈춘다
+            m_built = std::move(built);
 
             // 정합성: 원정이 버려졌는데 "원정 중"으로 남은 모험가는 쉬게 한다
             for (int i = 0; i < GetAdventurerCount(); ++i)

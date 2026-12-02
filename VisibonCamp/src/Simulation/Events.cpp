@@ -21,6 +21,7 @@ namespace vc::sim
     std::vector<EventResult> ResolveExpedition(const Adventurer& adventurer,
         const Region& region,
         const std::vector<EventDef>& pool,
+        int rollBonus,
         std::uint64_t seed)
     {
 
@@ -55,7 +56,7 @@ namespace vc::sim
             EventResult r;
             r.eventIndex = index;
             r.target = region.difficulty + def.difficultyBonus;
-            r.roll = adventurer.stats.Get(def.stat) + rng.RangeInt(1, 6);
+            r.roll = adventurer.stats.Get(def.stat) + rng.RangeInt(1, 6) + rollBonus;
 
             if (r.roll >= r.target)          r.outcome = Outcome::Success;
             else if (r.roll >= r.target - 2) r.outcome = Outcome::Partial;

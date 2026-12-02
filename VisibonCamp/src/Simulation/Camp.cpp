@@ -40,6 +40,7 @@ namespace vc::sim
         m_data = data;
         m_adventurers.clear();
         AddMissingStarters();   // [CHANGED] 4직업 모두 채운다!
+        m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
 
         m_expedition.reset();
         m_journal.clear();
@@ -61,7 +62,12 @@ namespace vc::sim
 
         const Region& region = m_data.regions[regionIndex];
         adventurer.state = AdventurerState::OnExpedition;
-        m_expedition = Expedition{ adventurerIndex, regionIndex, now, now + region.durationSec, MakeSeed()};
+        Expedition expedition{ adventurerIndex, regionIndex, now,
+                               now + GetExpeditionDuration(regionIndex), MakeSeed() };
+        expedition.rollBonus = GetFacilityBonus(FacilityEffect::RollBonus); //스냅샷
+
+        expedition.goldBonusPercent = GetFacilityBonus(FacilityEffect::GoldBonusPercent); // 스냅샷
+        m_expedition = expedition;
 
         m_journal.push_back(FillNames("{이름이} {지역을} 향해 떠났다.",adventurer,region));
         return true;
@@ -80,7 +86,7 @@ namespace vc::sim
 
 
         //출발 시 지정한 시드로 결과 판정. (늘 같은 결과가 나온다.)
-        m_lastResults = ResolveExpedition(adventurer, region, m_data.events, m_expedition->seed);
+        m_lastResults = ResolveExpedition(adventurer, region, m_data.events, m_expedition->rollBonus, m_expedition->seed);
         m_journal.push_back(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
 
         int counts[3] = {};   // Success, Partial, Fail 순서 (enum 순서와 같음)
@@ -95,6 +101,9 @@ namespace vc::sim
         
 
         m_pendingLoot = RollLoot(m_lastResults, region, m_expedition->seed);
+        if (m_expedition->goldBonusPercent > 0) {
+            m_pendingLoot[Resource::Gold] += m_pendingLoot[Resource::Gold] * m_expedition->goldBonusPercent / 100;
+        }
         m_journal.push_back("  전리품 주머니: " + m_pendingLoot.Describe());
 
         adventurer.state = AdventurerState::Returned;
@@ -132,6 +141,50 @@ namespace vc::sim
             const JobDef* def = m_data.FindJob(starter.job);
             m_adventurers.push_back(Adventurer{ starter.name, starter.job, def ? def->baseStats : Stats{} });
         }
+    }
+
+    bool Camp::IsBuilt(int facilityIndex) const
+    {
+        return facilityIndex >= 0 && facilityIndex < static_cast<int>(m_built.size()) && m_built[facilityIndex];
+    }
+
+    bool Camp::CanBuild(int facilityIndex) const
+    {
+        if (facilityIndex < 0 || facilityIndex >= static_cast<int>(m_data.facilities.size())) return false;
+        return !IsBuilt(facilityIndex) && m_inventory.Covers(m_data.facilities[facilityIndex].cost);
+    }
+
+    bool Camp::Build(int facilityIndex)
+    {
+        if (!CanBuild(facilityIndex)) return false;
+
+        const FacilityDef& def = m_data.facilities[facilityIndex];
+        m_inventory.Subtract(def.cost);
+        m_built[facilityIndex] = true;
+
+        m_journal.push_back(FillToken("캠프에 {시설을} 지었다!", "시설", def.name));
+        m_journal.push_back("  사용: " + def.cost.Describe() + " / 효과: " + def.description);
+        return true;
+    }
+
+    int Camp::GetFacilityBonus(FacilityEffect effect) const
+    {
+        int total = 0;
+        for (int i = 0; i < static_cast<int>(m_data.facilities.size()); ++i)
+        {
+            if (IsBuilt(i) && m_data.facilities[i].effect == effect)
+            {
+                total += m_data.facilities[i].value;
+            }
+        }
+        return total;
+    }
+
+    TimeSec Camp::GetExpeditionDuration(int regionIndex) const
+    {
+        const TimeSec base = m_data.regions[regionIndex].durationSec;
+        const int reduction = std::min(GetFacilityBonus(FacilityEffect::DurationReductionPercent), 90);   // 최대 90%
+        return std::max<TimeSec>(1, base * (100 - reduction) / 100);
     }
 
 }

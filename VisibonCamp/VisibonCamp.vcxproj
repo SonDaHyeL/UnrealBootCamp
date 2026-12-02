@@ -187,6 +187,7 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\data\events.json" />
+    <None Include="assets\data\facilities.json" />
     <None Include="assets\data\jobs.json" />
     <None Include="assets\data\regions.json" />
     <None Include="vcpkg.json" />
