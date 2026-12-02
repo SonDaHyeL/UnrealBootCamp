@@ -634,16 +634,25 @@ int main(int argc, char* argv[])
             }
         }
 
-        // 원정 중이면 모닥불 위에 진행 바 (기획서: 띠에 원정 진행 바)
-        if (const auto& exp = camp.GetExpedition())
+        // 원정 진행 바: 원정 수만큼 모닥불 위에 나란히 (귀환이 빠른 순)
+        const std::vector<vc::sim::Expedition>& expeditions = camp.GetExpeditions();
+        if (!expeditions.empty())
         {
             const float barW = 32.0f * kPixelScale;
-            const SDL_FRect back{ fireCenterX - barW * 0.5f, stripTop + 4.0f, barW, 6.0f };
-            const SDL_FRect fill{ back.x, back.y, barW * exp->GetProgress(nowSec), back.h };
-            SDL_SetRenderDrawColor(r, 40, 30, 20, 180);
-            SDL_RenderFillRect(r, &back);
-            SDL_SetRenderDrawColor(r, 240, 190, 80, 255);
-            SDL_RenderFillRect(r, &fill);
+            const float gap = 6.0f;
+            const float count = static_cast<float>(expeditions.size());
+            const float totalW = count * barW + (count - 1.0f) * gap;
+
+            for (size_t k = 0; k < expeditions.size(); ++k)
+            {
+                const float x = fireCenterX - totalW * 0.5f + static_cast<float>(k) * (barW + gap);
+                const SDL_FRect back{ x, stripTop + 4.0f, barW, 6.0f };
+                const SDL_FRect fill{ x, back.y, barW * expeditions[k].GetProgress(nowSec), back.h };
+                SDL_SetRenderDrawColor(r, 40, 30, 20, 180);
+                SDL_RenderFillRect(r, &back);
+                SDL_SetRenderDrawColor(r, 240, 190, 80, 255);
+                SDL_RenderFillRect(r, &fill);
+            }
         }
 
 

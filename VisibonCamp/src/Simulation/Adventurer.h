@@ -2,6 +2,7 @@
 // 모험가 한 명의 데이터. (특성·관계·장비는 이후 단계에서 추가)
 
 #include <string>
+#include "Inventory.h"
 
 namespace vc::sim {
 	//직업 4종
@@ -22,6 +23,7 @@ namespace vc::sim {
 		int cunning = 1; //요령 (탐색 및 함정 회피)
 		int intellect = 1; // 지능 (마법 및 전리품 감정)
 		int vitality = 1; //활력 (체력)
+		
 
 		int Get(StatType type) const {
 			switch (type)
@@ -40,6 +42,7 @@ namespace vc::sim {
 		Job job = Job::Warrior;
 		Stats stats;
 		AdventurerState state = AdventurerState::Resting;
+		ResourceBag pendingLoot; //정리 되지 않은 전리품
 	};
 
 }

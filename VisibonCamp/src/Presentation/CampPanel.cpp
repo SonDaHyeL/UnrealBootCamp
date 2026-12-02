@@ -58,20 +58,26 @@ namespace vc::presentation
         // ---원정 탭 표시---
         void DrawExpeditionTab(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
         {
-            // 선택 번호가 범위를 벗어나면 0번으로 (안전장치)
             if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
             {
                 state.selectedAdventurer = 0;
             }
 
+            const int activeCount = static_cast<int>(camp.GetExpeditions().size());
+            const int maxCount = camp.GetMaxExpeditions();
+            const bool slotsFull = activeCount >= maxCount;
+
             // ── 모험가 목록 ──
-            ImGui::TextUnformatted("모험가");
+            ImGui::Text("모험가   (원정 중 %d / %d)", activeCount, maxCount);
             for (int i = 0; i < camp.GetAdventurerCount(); ++i)
             {
                 const Adventurer& a = camp.GetAdventurer(i);
                 const JobDef* job = camp.GetData().FindJob(a.job);
-                const std::string label = a.name + " (" + (job ? job->name : std::string("?")) + ") — " +
-                    StateText(a.state);
+                std::string label = a.name + " (" + (job ? job->name : std::string("?")) + ") — " + StateText(a.state);
+                if (const Expedition* e = camp.GetExpeditionFor(i))
+                {
+                    label += " · 남은 " + FormatDuration(e->returnAt - now);
+                }
                 ImGui::PushID(i);
                 if (ImGui::Selectable(label.c_str(), state.selectedAdventurer == i))
                 {
@@ -89,10 +95,7 @@ namespace vc::presentation
             ImGui::Spacing();
 
             // ── 원정지 선택 ──
-            const auto& expedition = camp.GetExpedition();
-            const bool expeditionBusy = expedition.has_value();   // 동시 원정은 1개
-            const bool canDepart = adventurer.state == AdventurerState::Resting && !expeditionBusy;
-
+            const bool canDepart = adventurer.state == AdventurerState::Resting && !slotsFull;
             ImGui::TextUnformatted("원정지");
             ImGui::BeginDisabled(!canDepart);
             for (int i = 0; i < camp.GetRegionCount(); ++i)
@@ -113,10 +116,10 @@ namespace vc::presentation
             switch (adventurer.state)
             {
             case AdventurerState::Resting:
-                if (expeditionBusy)
+                if (slotsFull)
                 {
-                    const std::string& who = camp.GetAdventurer(expedition->adventurerIndex).name;
-                    ImGui::TextDisabled("%s 원정 중이라 출발할 수 없어요. (동시 원정은 1개)", who.c_str());
+                    ImGui::TextDisabled("원정 슬롯이 가득 찼어요. (%d / %d) 작전 회의실로 늘릴 수 있어요.",
+                        activeCount, maxCount);
                 }
                 else if (ImGui::Button("출발!", ImVec2(120.0f, 0.0f)))
                 {
@@ -127,7 +130,7 @@ namespace vc::presentation
                 break;
 
             case AdventurerState::OnExpedition:
-                if (expedition)
+                if (const Expedition* expedition = camp.GetExpeditionFor(selected))
                 {
                     const Region& region = camp.GetRegion(expedition->regionIndex);
                     const std::string overlay = region.name + " — 남은 시간 " +
@@ -137,7 +140,7 @@ namespace vc::presentation
                 break;
 
             case AdventurerState::Returned:
-                ImGui::Text("전리품 주머니: %s", camp.GetPendingLoot().Describe().c_str());
+                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());   // [CHANGED] 모험가별
                 if (ImGui::Button("전리품 정리", ImVec2(120.0f, 0.0f)))
                 {
                     action.collect = true;
@@ -149,10 +152,11 @@ namespace vc::presentation
         // --- 건설 탭 표시---
         void DrawBuildTab(const Camp& camp, PanelAction& action)
         {
-            ImGui::Text("현재 효과: 판정 +%d · 원정 시간 -%d%% · 금화 +%d%%",
+            ImGui::Text("현재 효과: 판정 +%d · 원정 시간 -%d%% · 금화 +%d%% · 동시 원정 %d",
                 camp.GetFacilityBonus(FacilityEffect::RollBonus),
                 camp.GetFacilityBonus(FacilityEffect::DurationReductionPercent),
-                camp.GetFacilityBonus(FacilityEffect::GoldBonusPercent));
+                camp.GetFacilityBonus(FacilityEffect::GoldBonusPercent),
+                camp.GetMaxExpeditions());
             ImGui::Separator();
 
             const std::vector<FacilityDef>& facilities = camp.GetData().facilities;
@@ -186,7 +190,6 @@ namespace vc::presentation
             }
         }
 
-      
         // ---인벤토리 표시---
         void DrawInventoryTab(const Camp& camp)
         {

@@ -25,6 +25,7 @@ namespace vc::sim
         RollBonus,                  // 사건 판정 +value
         DurationReductionPercent,   // 원정 시간 -value%
         GoldBonusPercent,           // 원정 금화 +value%
+        ExpeditionSlots,            // 동시 원정 +value
     };
 
     //건물 정의

@@ -31,7 +31,7 @@ namespace vc::sim
             return FillToken(FillToken(tmpl, "이름", a.name), "지역", r.name);
         }
 
-
+        constexpr int kMaxExpeditionSlots = 3;
     }
     
     //프로토타입 용도의 모험가 / 지역 선언. 초기화!
@@ -42,18 +42,17 @@ namespace vc::sim
         AddMissingStarters();   // [CHANGED] 4직업 모두 채운다!
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
 
-        m_expedition.reset();
+        m_expeditions.clear();
         m_journal.clear();
         m_lastResults.clear();
         m_inventory.Clear();
-        m_pendingLoot.Clear();
         m_lastSeenTime = 0;
     }
 
 
     bool Camp::StartExpedition(int adventurerIndex, int regionIndex, TimeSec now)
     {
-        if (m_expedition) return false;   // 이미 원정 중 (동시 원정은 현재 최대 1개)
+        if (static_cast<int>(m_expeditions.size()) >= GetMaxExpeditions()) return false;   // 슬롯이 꽉 참
         if (adventurerIndex < 0 || adventurerIndex >= GetAdventurerCount()) return false;
         if (regionIndex < 0 || regionIndex >= static_cast<int>(m_data.regions.size())) return false;
 
@@ -67,29 +66,40 @@ namespace vc::sim
         expedition.rollBonus = GetFacilityBonus(FacilityEffect::RollBonus); //스냅샷
 
         expedition.goldBonusPercent = GetFacilityBonus(FacilityEffect::GoldBonusPercent); // 스냅샷
-        m_expedition = expedition;
+        m_expeditions.push_back(expedition);
 
         m_journal.push_back(FillNames("{이름이} {지역을} 향해 떠났다.",adventurer,region));
         return true;
     }
 
+    // ---- 원정 관리 ----
     void Camp::Update(TimeSec now)
     {
-        //시간 조작 방지 : OS의 시간이 마지막으로 본 시각(세이브 시각)보다 이전이라면 진행을 멈춤.
-        if (now < m_lastSeenTime) return;
+        if (now < m_lastSeenTime) return;   // 시간 조작 방지
         m_lastSeenTime = now;
 
-        if (!m_expedition || !m_expedition->IsFinished(now)) return;
+        // 귀환 시각 순서로 정렬 → 앞에서부터 끝난 것을 처리 (오프라인에서 여러 개가 끝나도 일지 순서가 자연스럽게)
+        std::sort(m_expeditions.begin(), m_expeditions.end(),
+            [](const Expedition& a, const Expedition& b) { return a.returnAt < b.returnAt; });
 
-        Adventurer& adventurer = m_adventurers[m_expedition->adventurerIndex];
-        const Region& region = m_data.regions[m_expedition->regionIndex];
+        while (!m_expeditions.empty() && m_expeditions.front().IsFinished(now))
+        {
+            const Expedition finished = m_expeditions.front();   // 복사! 아래 erase 뒤엔 front()가 사라진다
+            m_expeditions.erase(m_expeditions.begin());
+            FinishExpedition(finished);
+        }
+    }
+    void Camp::FinishExpedition(const Expedition& expedition)
+    {
+        Adventurer& adventurer = m_adventurers[expedition.adventurerIndex];
+        const Region& region = m_data.regions[expedition.regionIndex];
 
-
-        //출발 시 지정한 시드로 결과 판정. (늘 같은 결과가 나온다.)
-        m_lastResults = ResolveExpedition(adventurer, region, m_data.events, m_expedition->rollBonus, m_expedition->seed);
+        // 출발 때 정한 시드 + 스냅샷으로 판정
+        m_lastResults = ResolveExpedition(adventurer, region, m_data.events,
+            expedition.rollBonus, expedition.seed);
         m_journal.push_back(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
 
-        int counts[3] = {};   // Success, Partial, Fail 순서 (enum 순서와 같음)
+        int counts[3] = {};
         for (const EventResult& r : m_lastResults)
         {
             m_journal.push_back("  - " + DescribeEvent(r, adventurer, region, m_data.events));
@@ -98,17 +108,19 @@ namespace vc::sim
         m_journal.push_back("  결과: 성공 " + std::to_string(counts[0]) +
             " / 부분 성공 " + std::to_string(counts[1]) +
             " / 실패 " + std::to_string(counts[2]));
-        
 
-        m_pendingLoot = RollLoot(m_lastResults, region, m_expedition->seed);
-        if (m_expedition->goldBonusPercent > 0) {
-            m_pendingLoot[Resource::Gold] += m_pendingLoot[Resource::Gold] * m_expedition->goldBonusPercent / 100;
+        // 전리품은 이 모험가의 주머니에
+        ResourceBag loot = RollLoot(m_lastResults, region, expedition.seed);
+        if (expedition.goldBonusPercent > 0)
+        {
+            loot[Resource::Gold] += loot[Resource::Gold] * expedition.goldBonusPercent / 100;
         }
-        m_journal.push_back("  전리품 주머니: " + m_pendingLoot.Describe());
+        adventurer.pendingLoot = loot;
+        m_journal.push_back("  전리품 주머니: " + loot.Describe());
 
         adventurer.state = AdventurerState::Returned;
-        m_expedition.reset();   //위에서 m_expedition->를 다 쓰고 나서 비움.
     }
+
 
     bool Camp::Collect(int adventurerIndex)
     {
@@ -117,12 +129,12 @@ namespace vc::sim
         Adventurer& adventurer = m_adventurers[adventurerIndex];
         if (adventurer.state != AdventurerState::Returned) return false;
 
-        // 주머니를 열어 인벤토리에 더한다
-        m_inventory.Add(m_pendingLoot);
+        // 모험가 주머니를 열어 캠프 인벤토리에 더한다
+        m_inventory.Add(adventurer.pendingLoot);
         m_journal.push_back(FillToken("{이름은} 전리품을 정리했다. (", "이름", adventurer.name) +
-            m_pendingLoot.Describe(true) + ")");
+            adventurer.pendingLoot.Describe(true) + ")");
         m_journal.push_back("  보유: " + m_inventory.Describe());
-        m_pendingLoot.Clear();
+        adventurer.pendingLoot.Clear();
 
         adventurer.state = AdventurerState::Resting;
         return true;
@@ -187,4 +199,17 @@ namespace vc::sim
         return std::max<TimeSec>(1, base * (100 - reduction) / 100);
     }
 
+    const Expedition* Camp::GetExpeditionFor(int adventurerIndex) const
+    {
+        for (const Expedition& e : m_expeditions)
+        {
+            if (e.adventurerIndex == adventurerIndex) return &e;
+        }
+        return nullptr;
+    }
+
+    int Camp::GetMaxExpeditions() const
+    {
+        return std::clamp(1 + GetFacilityBonus(FacilityEffect::ExpeditionSlots), 1, kMaxExpeditionSlots);
+    }
 }

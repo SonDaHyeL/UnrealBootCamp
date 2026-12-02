@@ -40,6 +40,20 @@
         "type": "gold_bonus_percent",
         "value": 25
       }
+    },
+
+    {
+      "id": "war_room",
+      "name": "작전 회의실",
+      "description": "동시 원정 +1",
+      "cost": {
+        "gold": 150,
+        "wood": 30
+      },
+      "effect": {
+        "type": "expedition_slots",
+        "value": 1
+      }
     }
   ]
 }

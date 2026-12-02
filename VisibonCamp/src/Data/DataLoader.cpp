@@ -33,6 +33,7 @@ namespace vc::data
             { "roll_bonus",                 FacilityEffect::RollBonus },
             { "duration_reduction_percent", FacilityEffect::DurationReductionPercent },
             { "gold_bonus_percent",         FacilityEffect::GoldBonusPercent },
+            { "expedition_slots",           FacilityEffect::ExpeditionSlots },
         };
 
         // 어떤 표든 받는 템플릿: T = enum 타입, N = 표의 칸 수 (컴파일러가 알아서 채움)
