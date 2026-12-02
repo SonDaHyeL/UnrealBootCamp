@@ -17,7 +17,7 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 3;   // [CHANGED] v3: 원정 여러 개 + 모험가별 전리품 주머니
+        constexpr int kSaveVersion = 3;   // v3: 원정 여러 개 + 모험가별 전리품 주머니
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
         // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마나 조각] 배열
@@ -218,7 +218,7 @@ namespace vc::sim
                 if (index >= 0) built[index] = true;
             }
 
-            std::vector<int> stock(m_data.equipment.size(), 0);   // [NEW]
+            std::vector<int> stock(m_data.equipment.size(), 0);   // 장비별 창고 보유 수
             if (j.contains("equipmentStock"))
             {
                 for (const auto& item : j.at("equipmentStock").items())
@@ -231,9 +231,9 @@ namespace vc::sim
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──
             m_adventurers = std::move(adventurers);
             m_expeditions = std::move(expeditions);
+            SortExpeditions();
             m_inventory = inventory;
             m_journal = std::move(journal);
-            m_lastResults.clear();
             m_lastSeenTime = savedAt;
             m_built = std::move(built);
             m_equipmentStock = std::move(stock);

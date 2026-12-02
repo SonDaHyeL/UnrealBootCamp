@@ -43,8 +43,6 @@ namespace
     constexpr float kWalkRange = 200.0f;       // 모닥불 중심에서 좌우로 걸어갈 거리(px)
     constexpr double kMaxFrameDt = 0.1;        // 숨김 후 복귀 등으로 dt가 튀는 것 방지
 
-    constexpr Uint64 kAutoSaveIntervalNs = 60 * SDL_NS_PER_SECOND;   //60초마다 저장
-
     // ======= 세이브&로드 ======= 
     // %APPDATA%\Visibon\VisibonCamp\save.json (폴더는 SDL이 만들어 줌!)
     std::filesystem::path GetSavePath()
@@ -295,7 +293,6 @@ int main(int argc, char* argv[])
     vc::sim::Camp camp;
     camp.Init(gameData);
 
-    //기존 size_t printedJournal = 0;와 AdventurerVisual visual = .. 코드 대체
     // 세이브 불러오기 -> 이후 첫 Update에서 오프라인 동안 끝난 원정이 정산된다
     const std::filesystem::path savePath = GetSavePath();
     if (std::filesystem::exists(savePath))
@@ -317,9 +314,7 @@ int main(int argc, char* argv[])
         }
     }
 
-    size_t printedJournal = camp.GetJournal().size();   // 불러온 옛 일지는 다시 출력하지 않음
-
-       //**************************
+    //**************************
     //메인 루프 시작점
     //**************************
 
@@ -388,7 +383,6 @@ int main(int argc, char* argv[])
     Uint64 prevNs = startNs;                  // dt 계산용 (지난 프레임 시각)
     bool running = true;
     
-    Uint64 lastSaveNs = SDL_GetTicksNS(); //자동 저장 타이머 추가
     double flareUntil = 0.0;   // 모닥불 타오름이 끝나는 시각 
 
     while (running)
@@ -442,11 +436,7 @@ int main(int argc, char* argv[])
                         if (!SDL_PointInRectFloat(&p, &view.lastRect)) continue;
 
                         // 돌아온 모험가 = 주머니 정리, 쉬는 모험가 = 그 모험가를 고른 채 패널 열기
-                        if (camp.Collect(i))
-                        {
-                            SaveCamp(camp, savePath);
-                        }
-                        else
+                        if (!camp.Collect(i))
                         {
                             panelOpen = true;
                             panelState.selectedAdventurer = i;
@@ -492,23 +482,6 @@ int main(int argc, char* argv[])
                 views[index].pendingBubble = true;   // 걸어 들어와 자리에 서면 말풍선
             }
         }
-
-        // 60초마다 자동 저장 (콘솔 창 X 버튼처럼 정상 종료가 안 되는 경우 대비)
-        if (nowNs - lastSaveNs >= kAutoSaveIntervalNs)
-        {
-            SaveCamp(camp, savePath);
-            lastSaveNs = nowNs;
-        }
-
-
-        // 새 일지 줄을 로그로 출력 (패널 UI가 생기기 전까지 임시)
-        const auto& journal = camp.GetJournal();
-        for (; printedJournal < journal.size(); ++printedJournal)
-        {
-            SDL_Log("[일지] %s", journal[printedJournal].c_str());
-        }
-
-
 
         // 모닥불 위치: 판정과 그리기가 같은 값을 써야 히트 박스가 그림과 겹친다
         const float stripTop = static_cast<float>(strip.GetPanelHeight());
@@ -589,11 +562,10 @@ int main(int argc, char* argv[])
         SDL_SetRenderDrawColor(r, 0, 0, 0, 0);  // 완전 투명으로 지움
         SDL_RenderClear(r);
 
-        const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
         const float flare = (flareUntil > appTime)
             ? static_cast<float>((flareUntil - appTime) / kFlareSec)   // 1 → 0으로 줄어듦
             : 0.0f;
-        DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec, flare);
+        DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, appTime, flare);
 
         
 
@@ -638,35 +610,19 @@ int main(int argc, char* argv[])
                 const vc::presentation::PanelAction action =
                     vc::presentation::DrawCampPanel(camp, panelState, nowSec);
 
-                if (action.startExpedition &&
-                    camp.StartExpedition(action.adventurerIndex, action.regionIndex, nowSec))   // 고른 모험가 출발
-                {
-                    SaveCamp(camp, savePath);
-                }
-                if (action.collect && camp.Collect(action.adventurerIndex))                      // 고른 모험가 정리
-                {
-                    SaveCamp(camp, savePath);
-                }
-                if (action.buildFacility >= 0 && camp.Build(action.buildFacility))
-                {
-                    SaveCamp(camp, savePath);
-                }
-                if (action.craftEquipment >= 0 && camp.Craft(action.craftEquipment))
-                {
-                    SaveCamp(camp, savePath);
-                }
-                if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment))
-                {
-                    SaveCamp(camp, savePath);
-                }
-                if (action.unequipSlot >= 0 && camp.Unequip(action.adventurerIndex, action.unequipSlot))
-                {
-                    SaveCamp(camp, savePath);
-                }
+                if (action.startExpedition) camp.StartExpedition(action.adventurerIndex, action.regionIndex, nowSec);
+                if (action.collect)         camp.Collect(action.adventurerIndex);
+                if (action.buildFacility >= 0)  camp.Build(action.buildFacility);
+                if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);
+                if (action.equipEquipment >= 0) camp.Equip(action.adventurerIndex, action.equipEquipment);
+                if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             }
             ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
         }
 
+        //저장은 여기 한 곳 + 종료 시에만 저장함.
+        if (camp.ConsumeDirty()) { SaveCamp(camp, savePath); }
+        
         ImGui::Render();   // 그릴 데이터 확정 (실제로 화면에 그리는 건 아래에서)
 
 

@@ -181,7 +181,7 @@ namespace vc::presentation
                 break;
 
             case AdventurerState::Returned:
-                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());   // [CHANGED] 모험가별
+                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());   // 모험가별 주머니
                 if (ImGui::Button("전리품 정리", ImVec2(120.0f, 0.0f)))
                 {
                     action.collect = true;
