@@ -44,6 +44,15 @@ namespace vc::sim {
 		TimeSec GetExpeditionDuration(int regionIndex) const; // 시설 효과가 반영된 실제 원정 시간
 	
 
+		//장비 관리
+		bool CanCraft(int equipmentIndex) const;                 // 자원이 충분한가
+		bool Craft(int equipmentIndex);                          // 만들어서 창고에
+		bool Equip(int adventurerIndex, int equipmentIndex);     // 창고 > 장착 (끼던 것은 창고로)
+		bool Unequip(int adventurerIndex, int slotIndex);        // 장착 > 창고
+		int GetEquipmentStock(int equipmentIndex) const;         // 창고에 몇 개
+		Stats GetEffectiveStats(int adventurerIndex) const;      // 기본 + 장비
+
+
 		// ======== GETTER ========
 		int GetAdventurerCount() const { return static_cast<int>(m_adventurers.size()); }
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
@@ -75,7 +84,8 @@ namespace vc::sim {
 		std::vector<bool> m_built;   // 시설별로 지었는가 (m_data.facilities와 같은 순서임.)
 
 		ResourceBag m_inventory;     // 캠프 내의 보유 자원
-		
+		std::vector<int> m_equipmentStock;   // 장비별 창고 보유 수 
+
 		TimeSec m_lastSeenTime = 0; //Update가 마지막으로 작동한 시각(세이브 시간)
 		
 		//아직 없는 직업의 시작 모험가를 목록 끝에 추가 (새 게임,옛 세이브 보충)

@@ -53,6 +53,10 @@ namespace vc::sim
             aj["state"] = static_cast<int>(a.state);
             aj["stats"] = { a.stats.might, a.stats.cunning, a.stats.intellect, a.stats.vitality };
             aj["pendingLoot"] = BagToJson(a.pendingLoot);   // 모험가별 주머니
+            json equipment = json::array();   //부위 순서대로 id ("" = 비어 있음)
+            for (int index : a.equipment)
+            { equipment.push_back(index >= 0 ? m_data.equipment[index].id : std::string{}); }
+            aj["equipment"] = equipment;
             adventurers.push_back(aj);
         }
         j["adventurers"] = adventurers;
@@ -69,6 +73,7 @@ namespace vc::sim
             ej["seed"] = e.seed;
             ej["rollBonus"] = e.rollBonus;
             ej["goldBonusPercent"] = e.goldBonusPercent;
+            ej["stats"] = { e.stats.might, e.stats.cunning, e.stats.intellect, e.stats.vitality };
             expeditions.push_back(ej);
         }
         j["expeditions"] = expeditions;
@@ -86,6 +91,14 @@ namespace vc::sim
             if (m_built[i]) built.push_back(m_data.facilities[i].id);
         }
         j["facilities"] = built;
+
+        json stock = json::object();   // { "iron_sword": 1, ... } — 0개는 안 적음
+        for (int i = 0; i < static_cast<int>(m_equipmentStock.size()); ++i)
+        {
+            if (m_equipmentStock[i] > 0) stock[m_data.equipment[i].id] = m_equipmentStock[i];
+        }
+        j["equipmentStock"] = stock;
+
         return j;
     }
 
@@ -107,6 +120,19 @@ namespace vc::sim
                 const json& s = aj.at("stats");
                 a.stats = Stats{ s.at(0).get<int>(), s.at(1).get<int>(), s.at(2).get<int>(), s.at(3).get<int>() };
                 if (aj.contains("pendingLoot")) a.pendingLoot = BagFromJson(aj.at("pendingLoot"));   // v3~
+                if (aj.contains("equipment"))
+                {
+                    const json& eq = aj.at("equipment");
+                    for (int s = 0; s < kEquipSlotCount && s < static_cast<int>(eq.size()); ++s)
+                    {
+                        const int index = m_data.FindEquipmentIndex(eq.at(s).get<std::string>());   // ""이면 -1
+                        // 데이터에서 사라졌거나 부위가 바뀐 장비는 무시
+                        if (index >= 0 && static_cast<int>(m_data.equipment[index].slot) == s)
+                        {
+                            a.equipment[s] = index;
+                        }
+                    }
+                }
                 adventurers.push_back(a);
             }
             if (adventurers.empty()) return false;
@@ -131,8 +157,19 @@ namespace vc::sim
                     e.goldBonusPercent = ej.value("goldBonusPercent", 0);
 
                     const bool validAdventurer = e.adventurerIndex >= 0 && e.adventurerIndex < static_cast<int>(adventurers.size());
-                    const bool validRegion = e.regionIndex >= 0 && e.regionIndex < static_cast<int>(m_data.regions.size());   // [FIX] m_regions → m_data.regions
+                    const bool validRegion = e.regionIndex >= 0 && e.regionIndex < static_cast<int>(m_data.regions.size());
                     if (!validAdventurer || !validRegion) return std::nullopt;
+
+                    //능력치 스냅샷 (옛 세이브엔 없음 > 모험가의 기본 능력치로)
+                    if (ej.contains("stats"))
+                    {
+                        const json& s = ej.at("stats");
+                        e.stats = Stats{ s.at(0).get<int>(), s.at(1).get<int>(), s.at(2).get<int>(), s.at(3).get<int>() };
+                    }
+                    else
+                    {
+                        e.stats = adventurers[e.adventurerIndex].stats;
+                    }
                     return e;
                 };
 
@@ -158,7 +195,7 @@ namespace vc::sim
                 addExpedition(j.at("expedition"));
             }
 
-            // v1·v2: 캠프에 하나 있던 주머니 → 돌아와 있던 모험가에게
+            //캠프에 하나 있던 주머니 → 돌아와 있던 모험가에게
             if (version < 3 && j.contains("pendingLoot"))
             {
                 const ResourceBag oldLoot = BagFromJson(j.at("pendingLoot"));
@@ -167,6 +204,8 @@ namespace vc::sim
                     if (a.state == AdventurerState::Returned) { a.pendingLoot = oldLoot; break; }
                 }
             }
+
+
 
             const ResourceBag inventory = BagFromJson(j.at("inventory"));
             std::vector<std::string> journal = j.value("journal", std::vector<std::string>{});
@@ -179,6 +218,16 @@ namespace vc::sim
                 if (index >= 0) built[index] = true;
             }
 
+            std::vector<int> stock(m_data.equipment.size(), 0);   // [NEW]
+            if (j.contains("equipmentStock"))
+            {
+                for (const auto& item : j.at("equipmentStock").items())
+                {
+                    const int index = m_data.FindEquipmentIndex(item.key());
+                    if (index >= 0) stock[index] = item.value().get<int>();
+                }
+            }
+
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──
             m_adventurers = std::move(adventurers);
             m_expeditions = std::move(expeditions);
@@ -187,6 +236,7 @@ namespace vc::sim
             m_lastResults.clear();
             m_lastSeenTime = savedAt;
             m_built = std::move(built);
+            m_equipmentStock = std::move(stock);
 
             // 정합성: 원정 목록에 없는데 "원정 중"인 모험가는 쉬게 한다
             for (int i = 0; i < GetAdventurerCount(); ++i)

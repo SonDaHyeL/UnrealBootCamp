@@ -1,5 +1,5 @@
 ﻿#pragma once
-// 원정 중 사건: 정의(EventDef), 판정 결과(EventResult), 판정 함수.
+// 원정 중 이벤트: 정의(EventDef), 판정 결과(EventResult), 판정 함수.
 
 #include <cstdint>
 #include <string>
@@ -13,7 +13,7 @@ namespace vc::sim
 {
     enum class Outcome { Success, Partial, Fail };
 
-    // 사건 정의 (2-5에서 JSON으로 옮김)
+    // 이벤트 정의
     struct EventDef
     {
        
@@ -21,16 +21,14 @@ namespace vc::sim
         StatType stat = StatType::Might;   // 어떤 능력치로 판정하나
         int difficultyBonus = 0;           // 지역 난이도에 더하는 값
         
-
         std::vector<std::string> regions;
+        ResourceBag bonusLoot;
         std::string successText;           // 토큰: {이름이}, {이름은}, {지역} ...
         std::string partialText;
         std::string failText;
-
-
     };
 
-    // 사건 하나의 판정 결과
+    // 이벤트 하나의 판정 결과
     struct EventResult
     {
         int eventIndex = -1;               // GetEventPool()에서의 위치
@@ -42,7 +40,7 @@ namespace vc::sim
    
 
     // 같은 (모험가, 지역, 시드) → 항상 같은 결과. 상태를 바꾸지 않는 순수 함수.
-    std::vector<EventResult> ResolveExpedition(const Adventurer& adventurer,
+    std::vector<EventResult> ResolveExpedition(const Stats& stats,
         const Region& region,
         const std::vector<EventDef>& pool,
         int rollBonus,
@@ -54,6 +52,9 @@ namespace vc::sim
         const Region& region,
         const std::vector<EventDef>& pool);
 
-    //사건 결과로 전리품 판정. 같은 조건(결과, 지역, 시드)이면 같은 전리품이 나오도록.
-    ResourceBag RollLoot(const std::vector<EventResult>& results, const Region& region, std::uint64_t seed);
+    //이벤트 결과로 전리품 판정. 같은 조건(결과, 지역, 시드)이면 같은 전리품이 나오도록.
+    ResourceBag RollLoot(const std::vector<EventResult>& results,
+        const Region& region,
+        const std::vector<EventDef>& pool,
+        std::uint64_t seed);
 }

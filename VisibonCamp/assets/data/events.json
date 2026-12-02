@@ -41,6 +41,7 @@
       "stat": "might",
       "difficultyBonus": 1,
       "regions": [ "forest" ],
+      "bonusLoot": { "leather": 2 },
       "text": {
         "success": "{이름이} 늑대 무리를 쫓아냈다.",
         "partial": "{이름이} 늑대에게 물렸지만 끝까지 버텼다.",
@@ -89,6 +90,7 @@
       "stat": "intellect",
       "difficultyBonus": 1,
       "regions": [ "castle" ],
+      "bonusLoot": { "mana_shard": 1 },
       "text": {
         "success": "{이름이} 성채를 떠도는 유령을 주문으로 잠재웠다.",
         "partial": "{이름이} 유령의 속삭임을 반쯤 알아들었다.",

@@ -6,6 +6,7 @@
 
 #include "GameTime.h"
 #include "Inventory.h"
+#include "Adventurer.h"
 
 namespace vc::sim {
 	struct Region {
@@ -35,6 +36,8 @@ namespace vc::sim {
 		
 		int rollBonus = 0;
 		int goldBonusPercent = 0;
+
+		Stats stats; // 스냅샷 : 원정 출발 시점 능력치.(기본+장비값)
 
 		bool IsFinished(TimeSec now) const { return now >= returnAt; }
 

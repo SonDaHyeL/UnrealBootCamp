@@ -2,6 +2,7 @@
 // 모험가 한 명의 데이터. (특성·관계·장비는 이후 단계에서 추가)
 
 #include <string>
+#include <array>
 #include "Inventory.h"
 
 namespace vc::sim {
@@ -9,6 +10,10 @@ namespace vc::sim {
 	enum class Job { Warrior, Ranger, Mage, Cleric };
 	constexpr int kJobCount = 4;
 	enum class StatType { Might, Cunning, Intellect, Vitality };
+
+	//장비 아이템 슬롯 추가
+	enum class EquipSlot { Weapon, Armor, Accessory };
+	constexpr int kEquipSlotCount = 3;
 
 	//모험가 상태. 이후 추가 예정(출빌 준비, 부상/피로 등)
 	enum class AdventurerState {
@@ -35,6 +40,16 @@ namespace vc::sim {
 			}
 			return 0;
 		}
+
+		//능력치 추가
+		Stats& operator+=(const Stats& other)
+		{
+			might += other.might;
+			cunning += other.cunning;
+			intellect += other.intellect;
+			vitality += other.vitality;
+			return *this; 
+		}
 	};
 
 	struct Adventurer {
@@ -43,6 +58,9 @@ namespace vc::sim {
 		Stats stats;
 		AdventurerState state = AdventurerState::Resting;
 		ResourceBag pendingLoot; //정리 되지 않은 전리품
+
+		//장비 슬롯 장착 상태
+		std::array<int, kEquipSlotCount> equipment = {-1, -1, -1};
 	};
 
 }

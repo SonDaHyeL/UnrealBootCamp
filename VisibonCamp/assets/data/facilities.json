@@ -3,7 +3,7 @@
     {
       "id": "training_ground",
       "name": "훈련장",
-      "description": "모든 사건 판정 +1",
+      "description": "모든 이벤트 판정 +1",
       "cost": {
         "gold": 60,
         "wood": 10

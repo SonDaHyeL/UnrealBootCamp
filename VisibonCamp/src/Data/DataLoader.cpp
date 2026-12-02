@@ -47,6 +47,21 @@ namespace vc::data
             throw std::runtime_error(std::string("알 수 없는 ") + what + ": " + key);
         }
 
+        const std::pair<const char*, EquipSlot> kSlotTable[] = {
+            { "weapon", EquipSlot::Weapon },{ "armor", EquipSlot::Armor },{ "accessory", EquipSlot::Accessory },
+        };
+
+        // { "gold": 60, "wood": 10 } → ResourceBag (시설 비용, 장비 비용, 보너스 전리품에 공통 사용)
+        ResourceBag ParseBag(const json& j)
+        {
+            ResourceBag bag;
+            for (const auto& item : j.items())
+            {
+                bag[LookUp(kResourceTable, item.key(), "자원")] = item.value().get<int>();
+            }
+            return bag;
+        }
+
         json ReadOrThrow(const std::filesystem::path& path)
         {
             auto j = vc::core::ReadJson(path);
@@ -111,6 +126,8 @@ namespace vc::data
                 def.partialText = text.at("partial").get<std::string>();
                 def.failText = text.at("fail").get<std::string>();
 
+                if (ej.contains("bonusLoot")) def.bonusLoot = ParseBag(ej.at("bonusLoot"));
+
                 // 오타 방지: 이벤트가 가리키는 지역 id가 실제로 있는지 확인
                 for (const std::string& regionId : def.regions)
                 {
@@ -131,17 +148,30 @@ namespace vc::data
                 def.name = fj.at("name").get<std::string>();
                 def.description = fj.value("description", std::string{});
 
-                // "cost": { "gold": 60, "wood": 10 } → 키(자원 이름)마다 하나씩
-                for (const auto& item : fj.at("cost").items())
-                {
-                    def.cost[LookUp(kResourceTable, item.key(), "자원")] = item.value().get<int>();
-                }
-
+                def.cost = ParseBag(fj.at("cost"));
                 const json& effect = fj.at("effect");
+                
                 def.effect = LookUp(kEffectTable, effect.at("type").get<std::string>(), "시설 효과");
                 def.value = effect.at("value").get<int>();
 
                 data.facilities.push_back(def);   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
+            }
+
+
+            // ── 장비 ──
+            const json equipment = ReadOrThrow(dataDir / "equipment.json");
+            for (const json& qj : equipment.at("equipment"))
+            {
+                EquipmentDef def;
+                def.id = qj.at("id").get<std::string>();
+                def.name = qj.at("name").get<std::string>();
+                def.slot = LookUp(kSlotTable, qj.at("slot").get<std::string>(), "장비 부위");
+                def.tier = qj.value("tier", 1);
+                def.cost = ParseBag(qj.at("cost"));
+                const json& b = qj.at("bonus");
+                def.bonus = Stats{ b.value("might", 0), b.value("cunning", 0),
+                                   b.value("intellect", 0), b.value("vitality", 0) };
+                data.equipment.push_back(def);   // 다 채운 뒤에 마지막으로
             }
 
             if (data.regions.empty()) throw std::runtime_error("지역이 하나도 없음");

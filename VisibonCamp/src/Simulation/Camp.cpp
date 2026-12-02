@@ -39,8 +39,9 @@ namespace vc::sim
     {
         m_data = data;
         m_adventurers.clear();
-        AddMissingStarters();   // [CHANGED] 4직업 모두 채운다!
+        AddMissingStarters(); 
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
+        m_equipmentStock.assign(m_data.equipment.size(), 0); //창고 텅 빔
 
         m_expeditions.clear();
         m_journal.clear();
@@ -67,6 +68,8 @@ namespace vc::sim
 
         expedition.goldBonusPercent = GetFacilityBonus(FacilityEffect::GoldBonusPercent); // 스냅샷
         m_expeditions.push_back(expedition);
+
+        expedition.stats = GetEffectiveStats(adventurerIndex);   //장비 포함 능력치 스냅샷
 
         m_journal.push_back(FillNames("{이름이} {지역을} 향해 떠났다.",adventurer,region));
         return true;
@@ -95,7 +98,7 @@ namespace vc::sim
         const Region& region = m_data.regions[expedition.regionIndex];
 
         // 출발 때 정한 시드 + 스냅샷으로 판정
-        m_lastResults = ResolveExpedition(adventurer, region, m_data.events,
+        m_lastResults = ResolveExpedition(expedition.stats, region, m_data.events,
             expedition.rollBonus, expedition.seed);
         m_journal.push_back(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
 
@@ -110,7 +113,7 @@ namespace vc::sim
             " / 실패 " + std::to_string(counts[2]));
 
         // 전리품은 이 모험가의 주머니에
-        ResourceBag loot = RollLoot(m_lastResults, region, expedition.seed);
+        ResourceBag loot = RollLoot(m_lastResults, region, m_data.events, expedition.seed);
         if (expedition.goldBonusPercent > 0)
         {
             loot[Resource::Gold] += loot[Resource::Gold] * expedition.goldBonusPercent / 100;
@@ -155,17 +158,18 @@ namespace vc::sim
         }
     }
 
+
+
+    // ========= 건물 관리 =========
     bool Camp::IsBuilt(int facilityIndex) const
     {
         return facilityIndex >= 0 && facilityIndex < static_cast<int>(m_built.size()) && m_built[facilityIndex];
     }
-
     bool Camp::CanBuild(int facilityIndex) const
     {
         if (facilityIndex < 0 || facilityIndex >= static_cast<int>(m_data.facilities.size())) return false;
         return !IsBuilt(facilityIndex) && m_inventory.Covers(m_data.facilities[facilityIndex].cost);
     }
-
     bool Camp::Build(int facilityIndex)
     {
         if (!CanBuild(facilityIndex)) return false;
@@ -178,7 +182,6 @@ namespace vc::sim
         m_journal.push_back("  사용: " + def.cost.Describe() + " / 효과: " + def.description);
         return true;
     }
-
     int Camp::GetFacilityBonus(FacilityEffect effect) const
     {
         int total = 0;
@@ -192,13 +195,14 @@ namespace vc::sim
         return total;
     }
 
+
+    // ========= 원정 관리 =========
     TimeSec Camp::GetExpeditionDuration(int regionIndex) const
     {
         const TimeSec base = m_data.regions[regionIndex].durationSec;
         const int reduction = std::min(GetFacilityBonus(FacilityEffect::DurationReductionPercent), 90);   // 최대 90%
         return std::max<TimeSec>(1, base * (100 - reduction) / 100);
     }
-
     const Expedition* Camp::GetExpeditionFor(int adventurerIndex) const
     {
         for (const Expedition& e : m_expeditions)
@@ -211,5 +215,79 @@ namespace vc::sim
     int Camp::GetMaxExpeditions() const
     {
         return std::clamp(1 + GetFacilityBonus(FacilityEffect::ExpeditionSlots), 1, kMaxExpeditionSlots);
+    }
+
+    // ========= 장비 관리 =========
+    Stats Camp::GetEffectiveStats(int adventurerIndex) const
+    {
+        const Adventurer& adventurer = m_adventurers[adventurerIndex];
+        Stats total = adventurer.stats;
+        for (int index : adventurer.equipment)
+        {
+            if (index >= 0 && index < static_cast<int>(m_data.equipment.size()))
+            {
+                total += m_data.equipment[index].bonus;   // operator+= 덕분에 한 줄
+            }
+        }
+        return total;
+    }
+    int Camp::GetEquipmentStock(int equipmentIndex) const
+    {
+        if (equipmentIndex < 0 || equipmentIndex >= static_cast<int>(m_equipmentStock.size())) return 0;
+        return m_equipmentStock[equipmentIndex];
+    }
+   
+    bool Camp::CanCraft(int equipmentIndex) const
+    {
+        if (equipmentIndex < 0 || equipmentIndex >= static_cast<int>(m_data.equipment.size())) return false;
+        return m_inventory.Covers(m_data.equipment[equipmentIndex].cost);
+    }
+    bool Camp::Craft(int equipmentIndex)
+    {
+        if (!CanCraft(equipmentIndex)) return false;
+
+        const EquipmentDef& def = m_data.equipment[equipmentIndex];
+        m_inventory.Subtract(def.cost);
+        ++m_equipmentStock[equipmentIndex];
+
+        m_journal.push_back(FillToken("캠프에서 {장비를} 만들었다.", "장비", def.name));
+        m_journal.push_back("  사용: " + def.cost.Describe());
+        return true;
+    }
+
+    bool Camp::Equip(int adventurerIndex, int equipmentIndex)
+    {
+        if (adventurerIndex < 0 || adventurerIndex >= GetAdventurerCount()) return false;
+        if (GetEquipmentStock(equipmentIndex) <= 0) return false;
+
+        Adventurer& adventurer = m_adventurers[adventurerIndex];
+        if (adventurer.state == AdventurerState::OnExpedition) return false;   // 원정 중엔 못 바꾼다
+
+        const EquipmentDef& def = m_data.equipment[equipmentIndex];
+        int& slot = adventurer.equipment[static_cast<int>(def.slot)];   // 참조: slot을 바꾸면 모험가의 칸이 바뀐다
+        if (slot >= 0) ++m_equipmentStock[slot];                        // 끼고 있던 것은 창고로
+        slot = equipmentIndex;
+        --m_equipmentStock[equipmentIndex];
+
+        m_journal.push_back(FillToken(FillToken("{이름이} {장비를} 장착했다.", "이름", adventurer.name),
+            "장비", def.name));
+        return true;
+    }
+    bool Camp::Unequip(int adventurerIndex, int slotIndex)
+    {
+        if (adventurerIndex < 0 || adventurerIndex >= GetAdventurerCount()) return false;
+        if (slotIndex < 0 || slotIndex >= kEquipSlotCount) return false;
+
+        Adventurer& adventurer = m_adventurers[adventurerIndex];
+        if (adventurer.state == AdventurerState::OnExpedition) return false;
+
+        int& slot = adventurer.equipment[slotIndex];
+        if (slot < 0) return false;   // 이미 비어 있음
+
+        m_journal.push_back(FillToken(FillToken("{이름이} {장비를} 벗었다.", "이름", adventurer.name),
+            "장비", m_data.equipment[slot].name));
+        ++m_equipmentStock[slot];
+        slot = -1;
+        return true;
     }
 }

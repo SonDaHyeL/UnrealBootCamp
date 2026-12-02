@@ -33,7 +33,48 @@ namespace vc::presentation
             }
             return "?";
         }
+        const char* SlotName(EquipSlot slot)
+        {
+            switch (slot)
+            {
+            case EquipSlot::Weapon:    return "무기";
+            case EquipSlot::Armor:     return "방어구";
+            case EquipSlot::Accessory: return "장신구";
+            }
+            return "?";
+        }
 
+        const char* TierName(int tier)
+        {
+            switch (tier)
+            {
+            case 1: return "일반";
+            case 2: return "고급";
+            case 3: return "희귀";
+            case 4: return "전설";
+            }
+            return "?";
+        }
+
+        // Stats{0, 2, 0, 1} → "요령+2 활력+1"
+        std::string BonusText(const Stats& bonus)
+        {
+            std::string out;
+            auto add = [&](const char* name, int value)
+                {
+                    if (value == 0) return;
+                    if (!out.empty()) out += " · ";
+                    out += name;
+                    out += (value > 0 ? "+" : "");
+                    out += std::to_string(value);
+                };
+            add("힘", bonus.might);
+            add("요령", bonus.cunning);
+            add("지능", bonus.intellect);
+            add("활력", bonus.vitality);
+            return out.empty() ? "효과 없음" : out;
+        }
+    
         // 이 지역 "전용" 이벤트들이 요구하는 능력치 (예: "힘,활력") — 누구를 보낼지 고를 때 참고
         std::string RegionFocusText(const GameData& data, const Region& region)
         {
@@ -89,9 +130,9 @@ namespace vc::presentation
 
             const int selected = state.selectedAdventurer;
             const Adventurer& adventurer = camp.GetAdventurer(selected);
+            const Stats stats = camp.GetEffectiveStats(selected);   // 기본 + 장비
             ImGui::Text("%s — 힘 %d · 요령 %d · 지능 %d · 활력 %d", adventurer.name.c_str(),
-                adventurer.stats.might, adventurer.stats.cunning,
-                adventurer.stats.intellect, adventurer.stats.vitality);
+                stats.might, stats.cunning, stats.intellect, stats.vitality);
             ImGui::Spacing();
 
             // ── 원정지 선택 ──
@@ -149,6 +190,110 @@ namespace vc::presentation
                 break;
             }
         }
+        // -- 장비 관리 --
+        void DrawEquipmentTab(const Camp& camp, CampPanelState& state, PanelAction& action)
+        {
+            if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
+            {
+                state.selectedAdventurer = 0;
+            }
+
+            // ── 모험가 고르기 (콤보 박스: 원정 탭과 선택을 공유) ──
+            if (ImGui::BeginCombo("모험가", camp.GetAdventurer(state.selectedAdventurer).name.c_str()))
+            {
+                for (int i = 0; i < camp.GetAdventurerCount(); ++i)
+                {
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable(camp.GetAdventurer(i).name.c_str(), state.selectedAdventurer == i))
+                    {
+                        state.selectedAdventurer = i;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+
+            const int selected = state.selectedAdventurer;
+            const Adventurer& adventurer = camp.GetAdventurer(selected);
+            const bool away = adventurer.state == AdventurerState::OnExpedition;
+            const Stats stats = camp.GetEffectiveStats(selected);
+            ImGui::Text("능력치: 힘 %d · 요령 %d · 지능 %d · 활력 %d",
+                stats.might, stats.cunning, stats.intellect, stats.vitality);
+            if (away) ImGui::TextDisabled("원정 중이라 장비를 바꿀 수 없어요.");
+            ImGui::Separator();
+
+            // ── 장착 칸 ──
+            const std::vector<EquipmentDef>& defs = camp.GetData().equipment;
+            for (int s = 0; s < kEquipSlotCount; ++s)
+            {
+                ImGui::PushID(s);
+                const int index = adventurer.equipment[s];
+                const char* slotName = SlotName(static_cast<EquipSlot>(s));
+                if (index >= 0)
+                {
+                    const EquipmentDef& def = defs[index];
+                    ImGui::Text("%s: %s (%s)", slotName, def.name.c_str(), BonusText(def.bonus).c_str());
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(away);
+                    if (ImGui::SmallButton("해제"))
+                    {
+                        action.unequipSlot = s;
+                        action.adventurerIndex = selected;
+                    }
+                    ImGui::EndDisabled();
+                }
+                else
+                {
+                    ImGui::TextDisabled("%s: 없음", slotName);
+                }
+                ImGui::PopID();
+            }
+            ImGui::Separator();
+
+            // ── 제작 , 창고 표 ──
+            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
+            if (ImGui::BeginTable("equipment", 5, flags, ImVec2(0.0f, 0.0f)))   // (0,0) = 남은 공간을 채움
+            {
+                ImGui::TableSetupColumn("장비");
+                ImGui::TableSetupColumn("효과");
+                ImGui::TableSetupColumn("비용");
+                ImGui::TableSetupColumn("보유");
+                ImGui::TableSetupColumn("");
+                ImGui::TableHeadersRow();
+
+                for (int i = 0; i < static_cast<int>(defs.size()); ++i)
+                {
+                    const EquipmentDef& def = defs[i];
+                    ImGui::PushID(i);
+                    ImGui::TableNextRow();
+
+                    ImGui::TableNextColumn();
+                    ImGui::Text("[%s] %s (%s)", TierName(def.tier), def.name.c_str(), SlotName(def.slot));
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(BonusText(def.bonus).c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(def.cost.Describe().c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%d", camp.GetEquipmentStock(i));
+
+                    ImGui::TableNextColumn();
+                    ImGui::BeginDisabled(!camp.CanCraft(i));
+                    if (ImGui::SmallButton("제작")) action.craftEquipment = i;
+                    ImGui::EndDisabled();
+                    ImGui::SameLine();
+                    ImGui::BeginDisabled(away || camp.GetEquipmentStock(i) <= 0);
+                    if (ImGui::SmallButton("장착"))
+                    {
+                        action.equipEquipment = i;
+                        action.adventurerIndex = selected;
+                    }
+                    ImGui::EndDisabled();
+
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+        }
         // --- 건설 탭 표시---
         void DrawBuildTab(const Camp& camp, PanelAction& action)
         {
@@ -189,7 +334,6 @@ namespace vc::presentation
                 ImGui::PopID();
             }
         }
-
         // ---인벤토리 표시---
         void DrawInventoryTab(const Camp& camp)
         {
@@ -228,6 +372,8 @@ namespace vc::presentation
             }
             ImGui::EndChild();
         }
+
+      
     }
 
     PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now)
@@ -238,6 +384,11 @@ namespace vc::presentation
             if (ImGui::BeginTabItem("원정"))
             {
                 DrawExpeditionTab(camp, state, now, action);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("장비"))
+            {
+                DrawEquipmentTab(camp, state, action);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("건설"))

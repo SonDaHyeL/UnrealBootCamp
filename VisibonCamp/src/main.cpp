@@ -591,6 +591,18 @@ int main(int argc, char* argv[])
                 {
                     SaveCamp(camp, savePath);
                 }
+                if (action.craftEquipment >= 0 && camp.Craft(action.craftEquipment))
+                {
+                    SaveCamp(camp, savePath);
+                }
+                if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment))
+                {
+                    SaveCamp(camp, savePath);
+                }
+                if (action.unequipSlot >= 0 && camp.Unequip(action.adventurerIndex, action.unequipSlot))
+                {
+                    SaveCamp(camp, savePath);
+                }
             }
             ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
         }

@@ -1,0 +1,110 @@
+﻿{
+  "equipment": [
+    {
+      "id": "wooden_club",
+      "name": "나무 몽둥이",
+      "slot": "weapon",
+      "tier": 1,
+      "cost": {
+        "gold": 30,
+        "wood": 8
+      },
+      "bonus": { "might": 1 }
+    },
+    {
+      "id": "hunting_bow",
+      "name": "사냥 활",
+      "slot": "weapon",
+      "tier": 1,
+      "cost": {
+        "gold": 40,
+        "wood": 10,
+        "leather": 2
+      },
+      "bonus": { "cunning": 1 }
+    },
+    {
+      "id": "apprentice_staff",
+      "name": "견습 지팡이",
+      "slot": "weapon",
+      "tier": 1,
+      "cost": {
+        "gold": 40,
+        "wood": 6,
+        "mana_shard": 1
+      },
+      "bonus": { "intellect": 1 }
+    },
+    {
+      "id": "iron_sword",
+      "name": "철검",
+      "slot": "weapon",
+      "tier": 2,
+      "cost": {
+        "gold": 80,
+        "ore": 6
+      },
+      "bonus": { "might": 2 }
+    },
+    {
+      "id": "rune_staff",
+      "name": "룬 지팡이",
+      "slot": "weapon",
+      "tier": 2,
+      "cost": {
+        "gold": 100,
+        "mana_shard": 3
+      },
+      "bonus": { "intellect": 2 }
+    },
+
+    {
+      "id": "leather_armor",
+      "name": "가죽 갑옷",
+      "slot": "armor",
+      "tier": 1,
+      "cost": {
+        "gold": 40,
+        "leather": 4
+      },
+      "bonus": { "vitality": 1 }
+    },
+    {
+      "id": "chain_mail",
+      "name": "사슬 갑옷",
+      "slot": "armor",
+      "tier": 2,
+      "cost": {
+        "gold": 120,
+        "ore": 8
+      },
+      "bonus": { "vitality": 2 }
+    },
+
+    {
+      "id": "lucky_charm",
+      "name": "행운의 부적",
+      "slot": "accessory",
+      "tier": 1,
+      "cost": {
+        "gold": 50,
+        "wood": 5
+      },
+      "bonus": { "cunning": 1 }
+    },
+    {
+      "id": "mana_ring",
+      "name": "마나 반지",
+      "slot": "accessory",
+      "tier": 2,
+      "cost": {
+        "gold": 90,
+        "mana_shard": 2
+      },
+      "bonus": {
+        "intellect": 1,
+        "vitality": 1
+      }
+    }
+  ]
+}

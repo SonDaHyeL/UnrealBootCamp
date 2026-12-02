@@ -16,6 +16,10 @@ namespace vc::presentation
         int regionIndex = 0;
         bool collect = false;
         int buildFacility = -1; //지을 시설 번호 (-1이면 없음)
+
+        int craftEquipment = -1;   //만들 장비
+        int equipEquipment = -1;   //adventurerIndex에게 장착할 장비
+        int unequipSlot = -1;
     };
 
     // 프레임을 넘어 기억해야 하는 패널 상태

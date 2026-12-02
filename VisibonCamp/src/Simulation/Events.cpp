@@ -18,7 +18,7 @@ namespace vc::sim
         }
     }
 
-    std::vector<EventResult> ResolveExpedition(const Adventurer& adventurer,
+    std::vector<EventResult> ResolveExpedition(const Stats& stats,
         const Region& region,
         const std::vector<EventDef>& pool,
         int rollBonus,
@@ -47,7 +47,7 @@ namespace vc::sim
         for (int i = 0; i < count; ++i)
         {
             int pick = rng.RangeInt(0, candidateCount - 1);
-            if (pick == prevPick) pick = (pick+ 1) % candidateCount;   // 같은 사건 연속 방지
+            if (pick == prevPick) pick = (pick+ 1) % candidateCount;   // 같은 이벤트 연속 방지
             prevPick = pick;
 
             const int index = candidates[pick];
@@ -56,7 +56,7 @@ namespace vc::sim
             EventResult r;
             r.eventIndex = index;
             r.target = region.difficulty + def.difficultyBonus;
-            r.roll = adventurer.stats.Get(def.stat) + rng.RangeInt(1, 6) + rollBonus;
+            r.roll = stats.Get(def.stat) + rng.RangeInt(1, 6) + rollBonus;
 
             if (r.roll >= r.target)          r.outcome = Outcome::Success;
             else if (r.roll >= r.target - 2) r.outcome = Outcome::Partial;
@@ -74,7 +74,7 @@ namespace vc::sim
     {
         if (result.eventIndex < 0 || result.eventIndex >= static_cast<int>(pool.size()))
         {
-            return "(알 수 없는 사건)";
+            return "(알 수 없는 이벤트)";
         }
 
         const EventDef& def = pool[result.eventIndex];
@@ -89,6 +89,7 @@ namespace vc::sim
 
     ResourceBag RollLoot(const std::vector<EventResult>& results,
         const Region& region,
+        const std::vector<EventDef>& pool,
         std::uint64_t seed)
     {
         // 판정과 "다른 난수 줄기" — 판정 쪽 주사위 수가 바뀌어도 전리품 굴림이 밀리지 않는다
@@ -104,6 +105,10 @@ namespace vc::sim
             case Outcome::Success:
                 loot[Resource::Gold] += rng.RangeInt(3, 6);
                 loot[region.specialty] += rng.RangeInt(1, 2);
+                if (r.eventIndex >= 0 && r.eventIndex < static_cast<int>(pool.size()))
+                {
+                    loot.Add(pool[r.eventIndex].bonusLoot);   // [NEW] 사건 전용 보너스 (늑대 → 가죽)
+                }
                 break;
             case Outcome::Partial:
                 loot[Resource::Gold] += rng.RangeInt(1, 3);
