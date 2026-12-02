@@ -153,16 +153,23 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\Platform\AppPaths.cpp" />
+    <ClCompile Include="src\Core\Paths.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
     <ClCompile Include="src\Data\DataLoader.cpp" />
     <ClCompile Include="src\Presentation\CampPanel.cpp" />
+    <ClCompile Include="src\Presentation\PlaceholderArt.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\Korean.cpp" />
+    <ClInclude Include="src\Platform\AppPaths.h" />
+    <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Core\SaveFile.h" />
     <ClInclude Include="src\Data\DataLoader.h" />
     <ClInclude Include="src\Presentation\CampPanel.h" />
+    <ClInclude Include="src\Presentation\PlaceholderArt.h" />
+    <ClInclude Include="src\Presentation\RenderConstants.h" />
     <ClInclude Include="src\Simulation\Camp.h" />
     <ClInclude Include="src\Simulation\Events.h" />
     <ClInclude Include="src\Simulation\Expedition.h" />

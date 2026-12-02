@@ -1,0 +1,18 @@
+﻿#pragma once
+// 임시 그림 모음 (진짜 스프라이트가 생기기 전까지 도형으로 그린다)
+
+#include <SDL3/SDL.h>
+
+struct ImDrawList;   // 전방 선언: 포인터로만 받으니 imgui.h 전체가 필요 없다
+
+namespace vc::presentation
+{
+    // 모닥불. flare(0~1)가 클수록 크게 타오른다 (귀환 알림)
+    void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float flare);
+
+    // 건물: 벽 + 계단식 지붕 + 문. variant로 벽 색이 바뀐다
+    void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant);
+
+    // 말풍선: (x, y)가 왼쪽 위. alpha(0~1)로 흐려짐. ImGui::NewFrame() ~ Render() 사이에서 호출
+    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha);
+}

@@ -18,47 +18,42 @@
 #include <vector>
 #include <array>
 
+#include "Core/Paths.h"
+#include "Core/SaveFile.h"
+
+#include "Data/DataLoader.h"
+
+#include "Platform/AppPaths.h"
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
+
+#include "Presentation/PlaceholderArt.h"
+#include "Presentation/RenderConstants.h"
 #include "Presentation/SpriteSheet.h"   
 #include "Presentation/Walker.h"
 #include "Presentation/CampPanel.h"
 
 #include "Simulation/Camp.h"
 
-#include "Core/SaveFile.h"
-
-#include "Data/DataLoader.h"
+// 자주 쓰는 상수는 이름만 끌어온다 (.cpp에서만! 헤더에 using을 쓰면 include하는 모든 파일에 퍼진다)
+using vc::presentation::kPixelScale;
+using vc::presentation::kSpriteSize;
+using vc::presentation::kSpriteDrawSize;
 
 namespace
 {
     constexpr int kStripHeight = 96;   // 기획서: 띠 높이 약 96px
-    constexpr int kPixelScale = 3;     // 32x32 도트 x3 = 96px (미결정 — 띠 높이와 함께 조정)
     constexpr int kTargetFps = 15;     // 기획서: 애니메이션 12~15fps
 
     constexpr double kFlareSec = 2.5;    // 귀환 시 모닥불이 타오르는 시간
     constexpr double kBubbleSec = 6.0;   // 말풍선 표시 시간 (마지막 1초는 흐려짐)
 
-    constexpr int kSpriteSize = 32;            // 도트 한 칸 크기
     constexpr float kWalkRange = 200.0f;       // 모닥불 중심에서 좌우로 걸어갈 거리(px)
     constexpr double kMaxFrameDt = 0.1;        // 숨김 후 복귀 등으로 dt가 튀는 것 방지
 
     // ======= 세이브&로드 ======= 
     // %APPDATA%\Visibon\VisibonCamp\save.json (폴더는 SDL이 만들어 줌!)
-    std::filesystem::path GetSavePath()
-    {
-        char* pref = SDL_GetPrefPath("Visibon", "VisibonCamp");
-        if (!pref)
-        {
-            SDL_Log("SDL_GetPrefPath failed: %s", SDL_GetError());
-            return "save.json";   // 실패 시 현재 폴더
-        }
-        // SDL은 UTF-8 문자열을 준다 → char8_t로 넘겨야 한글 경로도 안전하게 변환됨
-        std::filesystem::path path(reinterpret_cast<const char8_t*>(pref));
-        SDL_free(pref);   // SDL이 할당한 메모리는 SDL_free로
-        return path / "save.json";
-    }
-
+   
     void SaveCamp(const vc::sim::Camp& camp, const std::filesystem::path& path)
     {
         if (!vc::core::WriteJsonAtomic(path, camp.ToJson()))
@@ -130,83 +125,6 @@ namespace
         }
     }
 
-    // 32x32 그리드 좌표(px, py, w, h)를 화면에 kPixelScale 배율로 칠한다.
-    void FillPixels(SDL_Renderer* r, float originX, float originY, int px, int py, int w, int h)
-    {
-        const SDL_FRect rect{
-            originX + static_cast<float>(px * kPixelScale),
-            originY + static_cast<float>(py * kPixelScale),
-            static_cast<float>(w * kPixelScale),
-            static_cast<float>(h * kPixelScale)};
-        SDL_RenderFillRect(r, &rect);
-    }
-
-    // 임시 모닥불. flare(0~1)가 클수록 불꽃이 크게 타오른다 (귀환 알림)
-    void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float flare)
-    {
-        const float originX = centerX - 16.0f * kPixelScale;
-        const float originY = bottomY - 32.0f * kPixelScale;
-
-        // 타오를 때 뒤쪽에 은은한 빛 (반투명)
-        if (flare > 0.0f)
-        {
-            SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(70.0f * flare));
-            FillPixels(r, originX, originY, 4, 6, 24, 24);
-        }
-
-        // 통나무
-        SDL_SetRenderDrawColor(r, 110, 66, 38, 255);
-        FillPixels(r, originX, originY, 6, 27, 20, 3);
-        SDL_SetRenderDrawColor(r, 74, 42, 26, 255);
-        FillPixels(r, originX, originY, 9, 29, 14, 2);
-
-        const int flicker1 = static_cast<int>(std::round(std::sin(timeSec * 7.0) * 1.5));
-        const int flicker2 = static_cast<int>(std::round(std::sin(timeSec * 11.0 + 1.3) * 1.5));
-        const int boost = static_cast<int>(std::round(flare * 7.0f));   // 최대 7칸 더 높게
-        const int widen = boost / 3;                                     // 바깥 불꽃은 조금 넓게
-
-        SDL_SetRenderDrawColor(r, 214, 72, 32, 255);    // 바깥 (빨강)
-        FillPixels(r, originX, originY, 10 - widen, 15 + flicker1 - boost, 12 + widen * 2, 12 - flicker1 + boost);
-        SDL_SetRenderDrawColor(r, 244, 146, 44, 255);   // 중간 (주황)
-        FillPixels(r, originX, originY, 12, 18 + flicker2 - boost, 8, 9 - flicker2 + boost);
-        SDL_SetRenderDrawColor(r, 255, 226, 120, 255);  // 안쪽 (노랑)
-        FillPixels(r, originX, originY, 14, 22 + flicker1 - boost / 2, 4, 5 - flicker1 + boost / 2);
-    }
-    // 말풍선: (x, y)가 왼쪽 위. alpha(0~1)로 흐려짐. ImGui::NewFrame() ~ Render() 사이에서 호출
-    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha)
-    {
-        const ImVec2 textSize = ImGui::CalcTextSize(text);
-        const float padX = 6.0f;
-        const float padY = 3.0f;
-        const ImVec2 min{ x, y };
-        const ImVec2 max{ x + textSize.x + padX * 2.0f, y + textSize.y + padY * 2.0f };
-
-        auto withAlpha = [alpha](int rr, int gg, int bb, int aa)
-            {
-                return IM_COL32(rr, gg, bb, static_cast<int>(static_cast<float>(aa) * alpha));
-            };
-        const ImU32 background = withAlpha(255, 250, 235, 240);
-        const ImU32 border = withAlpha(60, 40, 25, 255);
-
-        drawList->AddRectFilled(min, max, background, 4.0f);   // 4.0f = 둥근 모서리
-        drawList->AddRect(min, max, border, 4.0f);
-        // 꼬리: 말하는 사람(왼쪽 아래) 쪽으로
-        drawList->AddTriangleFilled(ImVec2(min.x + 6.0f, max.y - 1.0f), ImVec2(min.x + 14.0f, max.y - 1.0f),
-            ImVec2(min.x + 1.0f, max.y + 6.0f), background);
-        drawList->AddText(ImVec2(min.x + padX, min.y + padY), withAlpha(40, 30, 20, 255), text);
-    }
-
-
-    // 개발 중에는 프로젝트의 assets 원본을 바로 읽는다.
-    // → 그림을 고치면 빌드 없이 다시 실행만 하면 반영됨
-    // VC_ASSET_ROOT는 vcxproj의 전처리기 정의에서 "<프로젝트 폴더>/assets/"로 들어옴.
-    // (배포할 때가 되면 exe 옆으로 복사하는 방식으로 바꿀 것)
-    std::string AssetPath(const char* relative)   // 예: "sprites/travel.png"
-    {
-        return std::string(VC_ASSET_ROOT) + relative;
-    }
-
-
     constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
     constexpr float kPanelWidth = 560.0f;
     constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
@@ -224,25 +142,6 @@ namespace
         {
             SDL_Log("Korean font not found: %s (Korean text will show as ?)", kFontPath);
         }
-    }
-
-    // 임시 건물: 32x32 칸에 벽 + 계단식 지붕 + 문. 시설 스프라이트가 생기면 교체
-    void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant)
-    {
-        const float originX = centerX - 16.0f * kPixelScale;
-        const float originY = bottomY - 32.0f * kPixelScale;
-
-        static const SDL_Color kWalls[] = { { 150, 110, 70, 255 },{ 120, 120, 140, 255 },{ 140, 100, 60, 255 } };
-        const SDL_Color wall = kWalls[variant % 3];
-
-        SDL_SetRenderDrawColor(r, wall.r, wall.g, wall.b, 255);   // 벽
-        FillPixels(r, originX, originY, 6, 16, 20, 14);
-        SDL_SetRenderDrawColor(r, 150, 50, 40, 255);              // 지붕 (아래 → 위로 좁아짐)
-        FillPixels(r, originX, originY, 4, 13, 24, 3);
-        FillPixels(r, originX, originY, 7, 10, 18, 3);
-        FillPixels(r, originX, originY, 10, 7, 12, 3);
-        SDL_SetRenderDrawColor(r, 60, 40, 25, 255);               // 문
-        FillPixels(r, originX, originY, 14, 22, 4, 8);
     }
  
 }
@@ -263,10 +162,8 @@ int main(int argc, char* argv[])
 
     //SDL 초기화 직후 게임 데이터 읽기.
     vc::sim::GameData gameData; {
-        const std::string dataDir = AssetPath("data");
-        std::string dataError;
-        if (!vc::data::LoadGameData(std::filesystem::path(reinterpret_cast<const char8_t*>(dataDir.c_str())),
-            gameData, dataError))
+         std::string dataError;
+        if (!vc::data::LoadGameData(vc::core::PathFromUtf8(vc::core::AssetPath("data")), gameData, dataError))
         {
             const std::string message = "게임 데이터를 읽지 못했습니다.\n\n" + dataError;
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Visibon Camp", message.c_str(), nullptr);
@@ -294,7 +191,7 @@ int main(int argc, char* argv[])
     camp.Init(gameData);
 
     // 세이브 불러오기 -> 이후 첫 Update에서 오프라인 동안 끝난 원정이 정산된다
-    const std::filesystem::path savePath = GetSavePath();
+    const std::filesystem::path savePath = vc::platform::GetSavePath();
     if (std::filesystem::exists(savePath))
     {
         const auto loaded = vc::core::ReadJson(savePath);
@@ -338,8 +235,7 @@ int main(int argc, char* argv[])
 
     //모험가 스프라이트 — 실패해도 모닥불은 계속 보이게 (로그만)
     vc::presentation::SpriteSheet adventurerSheet;
-    const std::string walkPath = AssetPath("sprites/travel.png");   // 128x32, 오른쪽을 보는 걷기 4프레임
-    adventurerSheet.Load(strip.GetRenderer(), walkPath.c_str(), kSpriteSize, kSpriteSize);
+    adventurerSheet.Load(strip.GetRenderer(), vc::core::AssetPath("sprites/travel.png").c_str(), kSpriteSize, kSpriteSize);
 
     // 직업별 스프라이트 (jobs.json의 "sprite"). 파일이 없으면 비워 두고 adventurerSheet + 색으로 대신 그린다
     std::array<vc::presentation::SpriteSheet, vc::sim::kJobCount> jobSheets;
@@ -347,8 +243,8 @@ int main(int argc, char* argv[])
     {
         if (def.sprite.empty()) continue;
 
-        const std::string path = AssetPath(def.sprite.c_str());
-        if (!std::filesystem::exists(reinterpret_cast<const char8_t*>(path.c_str())))
+        const std::string path = vc::core::AssetPath(def.sprite);
+        if (!std::filesystem::exists(vc::core::PathFromUtf8(path)))
         {
             SDL_Log("Job sprite not found (using fallback): %s", def.sprite.c_str());
             continue;
@@ -499,8 +395,7 @@ int main(int argc, char* argv[])
         // Simulation 상태를 보고 화면 연출을 정한다
         // 모험가가 차지하는 화면 영역(히트 판정&그리기) 기능도 해당 코드로 대체됨
   
-        const float spriteDrawSize = static_cast<float>(kSpriteSize * kPixelScale);
-        const float offscreenX = static_cast<float>(strip.GetWidth()) + spriteDrawSize;   // 오른쪽 화면 밖
+                const float offscreenX = static_cast<float>(strip.GetWidth()) + kSpriteDrawSize;   // 오른쪽 화면 밖
 
 
         for (int i = 0; i < static_cast<int>(views.size()); ++i)
@@ -517,9 +412,9 @@ int main(int argc, char* argv[])
                     view.pendingBubble = false;
                     view.bubbleUntil = appTime + kBubbleSec;
                 }
-            view.lastRect = SDL_FRect{ view.walker.centerX - spriteDrawSize * 0.5f,
-                                       fireBottomY - spriteDrawSize,
-                                       spriteDrawSize, spriteDrawSize };
+            view.lastRect = SDL_FRect{ view.walker.centerX - kSpriteDrawSize * 0.5f,
+                                       fireBottomY - kSpriteDrawSize,
+                                       kSpriteDrawSize, kSpriteDrawSize };
         }
 
 
@@ -565,7 +460,7 @@ int main(int argc, char* argv[])
         const float flare = (flareUntil > appTime)
             ? static_cast<float>((flareUntil - appTime) / kFlareSec)   // 1 → 0으로 줄어듦
             : 0.0f;
-        DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, appTime, flare);
+        vc::presentation::DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, appTime, flare);
 
         
 
@@ -574,7 +469,7 @@ int main(int argc, char* argv[])
         for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
         {
             if (!camp.IsBuilt(i)) continue;
-            DrawPlaceholderBuilding(r, fireCenterX - 300.0f - 110.0f * builtSlot, fireBottomY, i);
+            vc::presentation::DrawPlaceholderBuilding(r, fireCenterX - 300.0f - 110.0f * builtSlot, fireBottomY, i);
             ++builtSlot;
         }
 
@@ -594,7 +489,7 @@ int main(int argc, char* argv[])
             // 머리 오른쪽 위. 띠 오른쪽 끝을 넘지 않게
             const float bubbleX = SDL_min(view.lastRect.x + view.lastRect.w * 0.6f,
                 static_cast<float>(strip.GetWidth()) - 110.0f);
-            DrawSpeechBubble(foreground, bubbleX, stripTop + 2.0f, "다녀왔어요!", alpha);
+            vc::presentation::DrawSpeechBubble(foreground, bubbleX, stripTop + 2.0f, "다녀왔어요!", alpha);
         }
 
         if (panelOpen)
