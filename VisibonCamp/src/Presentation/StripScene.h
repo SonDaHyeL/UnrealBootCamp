@@ -30,9 +30,10 @@ namespace vc::presentation
     // 마우스 아래에 무엇이 있나
     struct StripHit
     {
-        enum class Kind { None, Campfire, Adventurer };
+        enum class Kind { None, Campfire, Building, Adventurer };
         Kind kind = Kind::None;
         int adventurerIndex = -1;
+        int facilityIndex = -1; //Building일 때.
         bool canInteract = false;   // 모험가가 자리에 서 있는가 (걸어 나가거나 들어오는 중엔 false)
     };
 
@@ -43,6 +44,10 @@ namespace vc::presentation
         ~StripScene();
         StripScene(const StripScene&) = delete;
         StripScene& operator=(const StripScene&) = delete;
+
+        // 카메라 (세계 좌표 - m_cameraX = 화면 좌표)
+        void ScrollBy(float dx);    // 마우스 휠 (양수 = 오른쪽으로)
+        void FocusCampfire();       // 모닥불 쪽으로 돌아가기
 
         // 스프라이트 불러오기 + 모험가 배치. camp는 세이브 불러오기까지 끝난 상태여야 한다
         void Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, float stripWidth);
@@ -70,6 +75,21 @@ namespace vc::presentation
             bool pendingBubble = false;          // 돌아왔음 → 자리에 서면 말풍선
             double bubbleUntil = 0.0;
         };
+
+        // 지은 시설 자리 (Update에서 계산 → 그리기 · 히트 판정이 같이 쓴다)
+        struct BuildingSlot
+        {
+            int facilityIndex = -1;
+            float centerX = 0.0f;   // 세계 좌표
+            SDL_FRect rect{};       // 세계 좌표
+        };
+        std::vector<BuildingSlot> m_buildings;
+
+        float m_cameraX = 0.0f;         // 지금 카메라 위치
+        float m_cameraTarget = 0.0f;    // 가고 싶은 위치 (휠 · 자동 복귀가 바꾼다)
+
+        float ToScreenX(float worldX) const { return worldX - m_cameraX; }
+
 
         static void UpdateView(AdventurerView& view, vc::sim::AdventurerState simState,
             double dt, float offscreenX, float homeX);

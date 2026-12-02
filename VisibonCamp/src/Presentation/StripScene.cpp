@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <string>
+#include <algorithm>
 
 #include <imgui.h>
 
@@ -18,6 +19,18 @@ namespace vc::presentation
         constexpr float kWalkRange = 200.0f;   // 모닥불 중심에서 좌우로 걸어갈 거리(px)
         constexpr double kFlareSec = 2.5;      // 귀환 시 모닥불이 타오르는 시간
         constexpr double kBubbleSec = 6.0;     // 말풍선 표시 시간 (마지막 1초는 흐려짐)
+
+
+        constexpr float kCameraFollow = 8.0f;     // 카메라가 목표를 따라가는 빠르기
+        constexpr float kEdgeMargin = 40.0f;      // 캠프 양 끝 여백
+
+        // 시설 · 장식 배치 (Update와 Draw가 같은 값을 쓰도록 한 곳에)
+        constexpr float kFirstBuildingOffset = 300.0f;   // 모닥불 → 첫 건물 (왼쪽)
+        constexpr float kBuildingSpacing = 90.0f;
+        constexpr float kTentOffsets[] = { 280.0f, 380.0f };   // 캠프 단계: 천막 (오른쪽)
+        constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
+        constexpr float kFenceSpacing = 70.0f;
+        constexpr int kFenceCount = 6;
 
         // 직업별 임시 색 (직업 그림이 없어서 대체 그림을 쓸 때만)
         SDL_Color JobTint(vc::sim::Job job)
@@ -115,17 +128,28 @@ namespace vc::presentation
     }
 
     // ───────── 갱신 ─────────
-
+    //귀환 시 모닥불 쪽으로 오게 함.
     void StripScene::OnReturned(const std::vector<int>& adventurers, double appTime)
     {
         for (int index : adventurers)
         {
+            FocusCampfire();
             m_flareUntil = appTime + kFlareSec;   // 모닥불이 크게 타오른다
             if (index >= 0 && index < static_cast<int>(m_views.size()))
             {
                 m_views[index].pendingBubble = true;   // 걸어 들어와 자리에 서면 말풍선
             }
         }
+    }
+
+    void StripScene::ScrollBy(float dx)
+    {
+        m_cameraTarget += dx;   // 범위 제한은 Update에서 (캠프 크기를 그때 알 수 있으니까)
+    }
+
+    void StripScene::FocusCampfire()
+    {
+        m_cameraTarget = 0.0f;
     }
 
     void StripScene::Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime)
@@ -152,6 +176,41 @@ namespace vc::presentation
                                    layout.fireBottomY - kSpriteDrawSize,
                                    kSpriteDrawSize, kSpriteDrawSize };
         }
+
+        // ── 지은 시설 자리 (세계 좌표) ──
+        m_buildings.clear();   // clear는 메모리를 유지하므로 매 프레임 다시 할당하지 않는다
+        for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
+        {
+            if (!camp.IsBuilt(i)) continue;
+            BuildingSlot slot;
+            slot.facilityIndex = i;
+            slot.centerX = layout.fireCenterX - kFirstBuildingOffset
+                - kBuildingSpacing * static_cast<float>(m_buildings.size());
+            slot.rect = SDL_FRect{ slot.centerX - kSpriteDrawSize * 0.5f, layout.fireBottomY - kSpriteDrawSize,
+                                   kSpriteDrawSize, kSpriteDrawSize };
+            m_buildings.push_back(slot);
+        }
+
+        // ── 캠프 내용의 범위 (세계 좌표) ──
+        float contentLeft = layout.fireCenterX - kWalkRange - kSpriteDrawSize;    // 모험가가 걷는 범위
+        float contentRight = layout.fireCenterX + kWalkRange + kSpriteDrawSize;
+        if (!m_buildings.empty())
+        {
+            contentLeft = std::min(contentLeft, m_buildings.back().rect.x - kEdgeMargin);   // 가장 왼쪽 건물
+        }
+        const int stage = camp.GetCampStage();
+        if (stage >= 1) contentRight = std::max(contentRight, layout.fireCenterX + kTentOffsets[1] + kSpriteDrawSize);
+        if (stage >= 2)
+        {
+            const float fenceEnd = kFenceStart + kFenceSpacing * (kFenceCount - 1);
+            contentRight = std::max(contentRight, layout.fireCenterX + fenceEnd + kSpriteDrawSize);
+        }
+
+        // ── 카메라: 내용이 화면보다 넓을 때만 움직인다 ──
+        const float minCamera = std::min(0.0f, contentLeft - kEdgeMargin);                   // 왼쪽 끝까지
+        const float maxCamera = std::max(0.0f, contentRight + kEdgeMargin - layout.width);   // 오른쪽 끝까지
+        m_cameraTarget = std::clamp(m_cameraTarget, minCamera, maxCamera);
+        m_cameraX += (m_cameraTarget - m_cameraX) * std::min(1.0f, static_cast<float>(dt) * kCameraFollow);
     }
 
     // Simulation 상태 → 화면 연출
@@ -193,8 +252,10 @@ namespace vc::presentation
 
     StripHit StripScene::HitTest(SDL_FPoint point) const
     {
+        const SDL_FPoint world{ point.x + m_cameraX, point.y };   // 화면 > 세계 좌표로 변환
+
         StripHit hit;
-        if (SDL_PointInRectFloat(&point, &m_layout.campfireRect))
+        if (SDL_PointInRectFloat(&world, &m_layout.campfireRect))
         {
             hit.kind = StripHit::Kind::Campfire;
             return hit;
@@ -202,13 +263,22 @@ namespace vc::presentation
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             const AdventurerView& view = m_views[i];
-            if (view.visual == Visual::Away || !view.sheet) continue;   // 화면에 없거나 그릴 그림이 없음
-            if (!SDL_PointInRectFloat(&point, &view.rect)) continue;
+            if (view.visual == Visual::Away || !view.sheet) continue;
+            if (!SDL_PointInRectFloat(&world, &view.rect)) continue;
 
             hit.kind = StripHit::Kind::Adventurer;
             hit.adventurerIndex = i;
             hit.canInteract = (view.visual == Visual::Patrol);
-            return hit;   // 겹쳐 있으면 맨 앞 한 명만
+            return hit;
+        }
+        for (const BuildingSlot& slot : m_buildings)   // 모험가가 건물 앞에 있으면 모험가가 먼저
+        {
+            if (SDL_PointInRectFloat(&world, &slot.rect))
+            {
+                hit.kind = StripHit::Kind::Building;
+                hit.facilityIndex = slot.facilityIndex;
+                return hit;
+            }
         }
         return hit;
     }
@@ -218,33 +288,30 @@ namespace vc::presentation
     void StripScene::Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec) const
     {
         const StripLayout& l = m_layout;
+        const float fireX = ToScreenX(l.fireCenterX);   // 카메라가 적용된 모닥불 위치
 
         // 모닥불 (귀환 직후엔 크게 타오름)
         const float flare = (m_flareUntil > appTime) ? static_cast<float>((m_flareUntil - appTime) / kFlareSec) : 0.0f;
-        DrawPlaceholderCampfire(r, l.fireCenterX, l.fireBottomY, appTime, flare);
+        DrawPlaceholderCampfire(r, fireX, l.fireBottomY, appTime, flare);
 
-        // 캠프 단계 장식 : 모닥불 오른쪽(시설은 왼쪽으로 늘어선다)
-            const int stage = camp.GetCampStage();
-        if (stage >= 1)   // 캠프: 천막 두 채
+        // 캠프 단계 장식: 모닥불 오른쪽
+        const int stage = camp.GetCampStage();
+        if (stage >= 1)
         {
-            DrawPlaceholderTent(r, l.fireCenterX + 280.0f, l.fireBottomY);
-            DrawPlaceholderTent(r, l.fireCenterX + 380.0f, l.fireBottomY);
+            for (float offset : kTentOffsets) DrawPlaceholderTent(r, fireX + offset, l.fireBottomY);
         }
-        if (stage >= 2)   // 작은 마을: 목책
+        if (stage >= 2)
         {
-            for (int k = 0; k < 6; ++k)
+            for (int k = 0; k < kFenceCount; ++k)
             {
-                DrawPlaceholderFence(r, l.fireCenterX + 480.0f + 70.0f * k, l.fireBottomY);
+                DrawPlaceholderFence(r, fireX + kFenceStart + kFenceSpacing * k, l.fireBottomY);
             }
         }
 
-        // 지은 시설: 모닥불 왼쪽으로 늘어선다
-        int builtSlot = 0;
-        for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
+        // 지은 시설 (Update에서 계산한 자리)
+        for (const BuildingSlot& slot : m_buildings)
         {
-            if (!camp.IsBuilt(i)) continue;
-            DrawPlaceholderBuilding(r, l.fireCenterX - 300.0f - 110.0f * builtSlot, l.fireBottomY, i);
-            ++builtSlot;
+            DrawPlaceholderBuilding(r, ToScreenX(slot.centerX), l.fireBottomY, slot.facilityIndex);
         }
 
         // 모험가 + 전리품 가방
@@ -253,22 +320,23 @@ namespace vc::presentation
             const AdventurerView& view = m_views[i];
             if (view.visual == Visual::Away) continue;
             const vc::sim::Adventurer& adventurer = camp.GetAdventurer(i);
+            const float drawX = ToScreenX(view.rect.x);
 
             if (view.sheet)
             {
-                if (view.tinted)   // 대체 그림은 여러 직업이 같이 쓰니 그릴 때마다 색을 바꾼다
+                if (view.tinted)
                 {
                     const SDL_Color tint = JobTint(adventurer.job);
                     view.sheet->SetTint(tint.r, tint.g, tint.b);
                 }
                 view.sheet->Draw(r, view.walker.GetCurrentFrame(view.sheet->GetFrameCount()),
-                    view.rect.x, view.rect.y, static_cast<float>(kPixelScale),
+                    drawX, view.rect.y, static_cast<float>(kPixelScale),
                     view.walker.IsFacingLeft());
             }
 
             if (view.visual == Visual::Patrol && adventurer.state == AdventurerState::Returned)
             {
-                const SDL_FRect bag{ view.rect.x + view.rect.w - 6.0f * kPixelScale,
+                const SDL_FRect bag{ drawX + view.rect.w - 6.0f * kPixelScale,
                                      l.fireBottomY - 7.0f * kPixelScale,
                                      6.0f * kPixelScale, 6.0f * kPixelScale };
                 SDL_SetRenderDrawColor(r, 196, 150, 60, 255);
@@ -326,7 +394,8 @@ namespace vc::presentation
 
             const double remaining = view.bubbleUntil - appTime;
             const float alpha = static_cast<float>(remaining < 1.0 ? remaining : 1.0);   // 마지막 1초 흐려짐
-            const float bubbleX = SDL_min(view.rect.x + view.rect.w * 0.6f, m_layout.width - 110.0f);
+            const float screenX = ToScreenX(view.rect.x);
+            const float bubbleX = SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - 110.0f);
             DrawSpeechBubble(drawList, bubbleX, m_layout.stripTop + 2.0f, "다녀왔어요!", alpha);
         }
     }

@@ -22,7 +22,9 @@ namespace vc::app
         constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
         constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
         constexpr float kPanelWidth = 560.0f;
+        constexpr float kWheelStepPx = 120.0f;   // 휠 한 칸에 움직이는 거리
         constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
+
 
         // 게임 데이터 읽기. 실패하면 에러 창 (데이터 없이는 게임을 돌릴 수 없다)
         bool LoadGameDataOrAlert(sim::GameData& out)
@@ -200,6 +202,15 @@ namespace vc::app
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
                 if (e.button.button == SDL_BUTTON_LEFT) HandleClick(SDL_FPoint{ e.button.x, e.button.y });
                 break;
+            case SDL_EVENT_MOUSE_WHEEL:
+            {
+                if (m_panelOpen && m_imgui.WantsMouse()) break;   // 패널 위의 휠은 ImGui 스크롤
+                // 세로 휠(y)과 가로 휠(x) 둘 다 받는다. 위로 굴리면 왼쪽(시설 쪽)으로
+                float amount = e.wheel.x - e.wheel.y;
+                if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) amount = -amount;   // "자연스러운 스크롤" 설정
+                m_scene.ScrollBy(amount * kWheelStepPx);
+                break;
+            }
             default:
                 break;
             }
@@ -223,6 +234,10 @@ namespace vc::app
                 m_panelOpen = true;
                 m_panelState.selectedAdventurer = hit.adventurerIndex;
             }
+        }
+        else if (hit.kind == StripHit::Kind::Building)
+        {
+            m_panelOpen = true;   // 건물 클릭 = 패널 열기 (나중에 건설 탭으로 바로 가게 할 수도)
         }
     }
 
