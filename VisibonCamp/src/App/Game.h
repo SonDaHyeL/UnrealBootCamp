@@ -1,5 +1,5 @@
 ﻿#pragma once
-#pragma once
+
 // 게임 전체의 흐름: 초기화 → 메인 루프 → 정리.
 // main.cpp는 이 클래스를 만들고 Init · Run만 부른다. 정리는 소멸자가 한다 (RAII)
 
