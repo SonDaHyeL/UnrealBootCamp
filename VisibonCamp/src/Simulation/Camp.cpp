@@ -29,13 +29,7 @@ namespace vc::sim
             std::random_device rd;
             return (static_cast<std::uint64_t>(rd()) << 32) ^ rd();
         }
-        
-
-        std::string FillNames(const std::string& tmpl, const Adventurer& a, const Region& r) {
-            return FillToken(FillToken(tmpl, "이름", a.name), "지역", r.name);
-        }
-
-       
+      
     }
     
     //프로토타입 용도의 모험가 / 지역 선언. 초기화!
@@ -73,32 +67,51 @@ namespace vc::sim
         std::sort(m_expeditions.begin(), m_expeditions.end(),
             [](const Expedition& a, const Expedition& b) { return a.returnAt < b.returnAt; });
     }
-    bool Camp::StartExpedition(int adventurerIndex, int regionIndex, TimeSec now)
+    bool Camp::StartExpedition(const std::vector<int>& party, int regionIndex, TimeSec now)
     {
         if (static_cast<int>(m_expeditions.size()) >= GetMaxExpeditions()) return false;   // 슬롯이 꽉 참
-        if (!IsValidAdventurer(adventurerIndex)) return false;
         if (!IsValidRegion(regionIndex)) return false;
+        if (party.empty() || static_cast<int>(party.size()) > kMaxPartySize) return false;
 
-        Adventurer& adventurer = m_adventurers[adventurerIndex];
-        if (adventurer.state != AdventurerState::Resting) return false;
+        for (size_t a = 0; a < party.size(); ++a)
+        {
+            if (!IsValidAdventurer(party[a])) return false;
+            if (m_adventurers[party[a]].state != AdventurerState::Resting) return false;
+            for (size_t b = 0; b < a; ++b)
+            {
+                if (party[a] == party[b]) return false;   // 같은 사람이 두 번
+            }
+        }
 
         const Region& region = m_data.regions[regionIndex];
-        adventurer.state = AdventurerState::OnExpedition;
 
         // 출발 시점 스냅샷: 원정 중에 시설·장비가 바뀌어도 이 원정의 결과는 그대로
-        Expedition expedition{ adventurerIndex, regionIndex, now,
-                               now + GetExpeditionDuration(regionIndex), MakeSeed() };
+        Expedition expedition{ party, regionIndex, now, now + GetExpeditionDuration(regionIndex), MakeSeed() };
         expedition.rollBonus = GetFacilityBonus(FacilityEffect::RollBonus);
         expedition.goldBonusPercent = GetFacilityBonus(FacilityEffect::GoldBonusPercent);
-        expedition.stats = GetEffectiveStats(adventurerIndex);   // ※ push_back "전에" 채워야 목록에 들어간다
+        for (int index : party)
+        {
+            expedition.memberStats.push_back(GetEffectiveStats(index));
+            m_adventurers[index].state = AdventurerState::OnExpedition;
+        }
 
-        m_expeditions.push_back(expedition);
-        SortExpeditions();   // Update에서 매 프레임 하던 정렬을 여기서 한 번만
+        m_expeditions.push_back(expedition);   // ※ 다 채운 뒤에
+        SortExpeditions();
 
-        AddJournal(FillNames("{이름이} {지역을} 향해 떠났다.",adventurer,region));
+        AddJournal(FillToken(FillToken("{이름이} {지역을} 향해 떠났다.", "이름", JoinNames(party)),
+            "지역", region.name));
         return true;
     }
-
+    std::string Camp::JoinNames(const std::vector<int>& members) const
+    {
+        std::string names;
+        for (int index : members)
+        {
+            if (!names.empty()) names += ", ";
+            names += m_adventurers[index].name;
+        }
+        return names;   // FillToken은 "마지막 글자"의 받침을 보니까 "다인, 브람이"처럼 조사가 맞게 붙는다
+    }
     std::vector<int> Camp::Update(TimeSec now)
     {
         std::vector<int> returned; //이번에 돌아온 모험가들. 
@@ -110,43 +123,46 @@ namespace vc::sim
             const Expedition finished = m_expeditions.front();   // 복사! 아래 erase 뒤엔 front()가 사라진다
             m_expeditions.erase(m_expeditions.begin());
             FinishExpedition(finished);
-            returned.push_back(finished.adventurerIndex); //연출용. 
+            returned.insert(returned.end(), finished.members.begin(), finished.members.end());   // [CHANGED] 파티원 전원
         }
         return returned;
     }
     void Camp::FinishExpedition(const Expedition& expedition)
     {
-        Adventurer& adventurer = m_adventurers[expedition.adventurerIndex];
         const Region& region = m_data.regions[expedition.regionIndex];
 
-        // 출발 때 정한 시드 + 스냅샷으로 판정
-        const std::vector<EventResult> results = ResolveExpedition(expedition.stats, 
-            region, 
-            m_data.events, 
-            expedition.rollBonus, 
-            expedition.seed);
-        AddJournal(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
+        const std::vector<EventResult> results = ResolveExpedition(
+            expedition.memberStats, region, m_data.events, expedition.rollBonus, expedition.seed);
+
+        AddJournal(FillToken(FillToken("{이름이} {지역}에서 돌아왔다!", "이름", JoinNames(expedition.members)),
+            "지역", region.name));
 
         int counts[3] = {};
         for (const EventResult& r : results)
         {
-            AddJournal("  - " + DescribeEvent(r, adventurer, region, m_data.events));
+            const std::string& actorName = m_adventurers[expedition.members[r.actor]].name;   // 나선 사람
+            AddJournal("  - " + DescribeEvent(r, actorName, region, m_data.events));
             ++counts[static_cast<int>(r.outcome)];
         }
         AddJournal("  결과: 성공 " + std::to_string(counts[0]) +
             " / 부분 성공 " + std::to_string(counts[1]) +
             " / 실패 " + std::to_string(counts[2]));
 
-        // 전리품은 이 모험가의 주머니에
         ResourceBag loot = RollLoot(results, region, m_data.events, expedition.seed);
         if (expedition.goldBonusPercent > 0)
         {
             loot[Resource::Gold] += loot[Resource::Gold] * expedition.goldBonusPercent / 100;
         }
-        adventurer.pendingLoot = loot;
-        AddJournal("  전리품 주머니: " + loot.Describe());
 
-        adventurer.state = AdventurerState::Returned;
+        // 리더가 주머니를 들고 오고, 나머지는 돌아오자마자 쉰다
+        Adventurer& leader = m_adventurers[expedition.members.front()];
+        leader.pendingLoot = loot;
+        leader.state = AdventurerState::Returned;
+        for (size_t k = 1; k < expedition.members.size(); ++k)
+        {
+            m_adventurers[expedition.members[k]].state = AdventurerState::Resting;
+        }
+        AddJournal("  전리품 주머니(" + leader.name + "): " + loot.Describe());
     }
 
 
@@ -253,7 +269,7 @@ namespace vc::sim
     {
         for (const Expedition& e : m_expeditions)
         {
-            if (e.adventurerIndex == adventurerIndex) return &e;
+            if (std::find(e.members.begin(), e.members.end(), adventurerIndex) != e.members.end()) return &e;
         }
         return nullptr;
     }

@@ -22,8 +22,10 @@ namespace vc::sim {
 		// 데이터로 초기화. 프로토타입인 지금은 레인저 1명으로 시작
 		void Init(const GameData& data);
 
-		//Resting 상태인 모험가를 원정 보냄. 실패 시 (이미 원정 중이거나, 체력이 없거나...) false 반환
-		bool StartExpedition(int adventurerIndex, int regionIndex, TimeSec now);
+		static constexpr int kMaxPartySize = 4;   // 기획서: 파티 1~4명
+
+		// [CHANGED] 쉬고 있는 모험가들을 파티로 보낸다 (첫 번째 = 리더)
+		bool StartExpedition(const std::vector<int>& party, int regionIndex, TimeSec now);
 
 		//시간을 현재 시간(now)까지 진행함. 끝난 원정이 있다면 귀환 처리한다.
 		std::vector<int> Update(TimeSec now);
@@ -108,11 +110,13 @@ namespace vc::sim {
 		
 		//아직 없는 직업의 시작 모험가를 목록 끝에 추가 (새 게임,옛 세이브 보충)
 		void AddMissingStarters();
-
+		
+		
 		void FinishExpedition(const Expedition& expedition);	// 원정 한 건의 귀환 처리
 		std::vector<Expedition> m_expeditions;                 // 진행 중인 원정들
-
+		std::string JoinNames(const std::vector<int>& members) const;   // "다인, 브람"
 		int m_stage = 0; //캠프 단계
 		
+
 	};
 }

@@ -4,6 +4,7 @@
 
 // v1 : 세이브 형식이 바뀌면 올리고, 로드에서 변환(마이그레이션)
 // v2: 원정지를 번호 대신 id로 저장
+// v3: 원정 여러 개 + 모험가별 전리품 주머니
 
 #include <nlohmann/json.hpp>
 #include <optional>
@@ -17,8 +18,8 @@ namespace vc::sim
     namespace
     {
         using json = nlohmann::json;
-
-        constexpr int kSaveVersion = 3;   // v3: 원정 여러 개 + 모험가별 전리품 주머니
+  
+        constexpr int kSaveVersion = 4;   // v4: 파티 원정 (members, memberStats)
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
         // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마나 조각] 배열
@@ -67,14 +68,19 @@ namespace vc::sim
         for (const Expedition& e : m_expeditions)
         {
             json ej;
-            ej["adventurer"] = e.adventurerIndex;
+            ej["members"] = e.members;
             ej["regionId"] = m_data.regions[e.regionIndex].id;
             ej["departAt"] = e.departAt;
             ej["returnAt"] = e.returnAt;
             ej["seed"] = e.seed;
             ej["rollBonus"] = e.rollBonus;
             ej["goldBonusPercent"] = e.goldBonusPercent;
-            ej["stats"] = { e.stats.might, e.stats.cunning, e.stats.intellect, e.stats.vitality };
+            json stats = json::array();
+            for (const Stats& s : e.memberStats)
+            {
+                stats.push_back(json::array({ s.might, s.cunning, s.intellect, s.vitality }));
+            }
+            ej["memberStats"] = stats;
             expeditions.push_back(ej);
         }
         j["expeditions"] = expeditions;
@@ -144,14 +150,22 @@ namespace vc::sim
             auto parseExpedition = [&](const json& ej) -> std::optional<Expedition>
                 {
                     Expedition e;
-                    e.adventurerIndex = ej.at("adventurer").get<int>();
-                    if (version >= 2)
+                    if (version >= 4)
                     {
-                        e.regionIndex = m_data.FindRegionIndex(ej.at("regionId").get<std::string>());   // 없으면 -1
+                        e.members = ej.at("members").get<std::vector<int>>();
                     }
                     else
                     {
-                        e.regionIndex = ej.at("region").get<int>();   // v1: 번호
+                        e.members = { ej.at("adventurer").get<int>() };   // v1~3: 혼자 가는 원정 → 1명 파티
+                    }
+
+                    if (version >= 2)
+                    {
+                        e.regionIndex = m_data.FindRegionIndex(ej.at("regionId").get<std::string>());
+                    }
+                    else
+                    {
+                        e.regionIndex = ej.at("region").get<int>();
                     }
                     e.departAt = ej.at("departAt").get<TimeSec>();
                     e.returnAt = ej.at("returnAt").get<TimeSec>();
@@ -159,19 +173,38 @@ namespace vc::sim
                     e.rollBonus = ej.value("rollBonus", 0);
                     e.goldBonusPercent = ej.value("goldBonusPercent", 0);
 
-                    const bool validAdventurer = e.adventurerIndex >= 0 && e.adventurerIndex < static_cast<int>(adventurers.size());
-                    const bool validRegion = e.regionIndex >= 0 && e.regionIndex < static_cast<int>(m_data.regions.size());
-                    if (!validAdventurer || !validRegion) return std::nullopt;
+                    // 검사: 지역, 파티원 번호, 같은 사람 중복
+                    if (e.regionIndex < 0 || e.regionIndex >= static_cast<int>(m_data.regions.size())) return std::nullopt;
+                    if (e.members.empty()) return std::nullopt;
+                    for (size_t a = 0; a < e.members.size(); ++a)
+                    {
+                        if (e.members[a] < 0 || e.members[a] >= static_cast<int>(adventurers.size())) return std::nullopt;
+                        for (size_t b = 0; b < a; ++b)
+                        {
+                            if (e.members[a] == e.members[b]) return std::nullopt;
+                        }
+                    }
 
-                    //능력치 스냅샷 (옛 세이브엔 없음 > 모험가의 기본 능력치로)
-                    if (ej.contains("stats"))
+                    // 능력치 스냅샷
+                    if (version >= 4 && ej.contains("memberStats"))
+                    {
+                        for (const json& s : ej.at("memberStats"))
+                        {
+                            e.memberStats.push_back(Stats{ s.at(0).get<int>(), s.at(1).get<int>(),
+                                                           s.at(2).get<int>(), s.at(3).get<int>() });
+                        }
+                    }
+                    else if (ej.contains("stats"))   // v3: 한 명분
                     {
                         const json& s = ej.at("stats");
-                        e.stats = Stats{ s.at(0).get<int>(), s.at(1).get<int>(), s.at(2).get<int>(), s.at(3).get<int>() };
+                        e.memberStats.push_back(Stats{ s.at(0).get<int>(), s.at(1).get<int>(),
+                                                       s.at(2).get<int>(), s.at(3).get<int>() });
                     }
-                    else
+                    // 없거나 인원과 안 맞으면 모험가의 기본 능력치로
+                    if (e.memberStats.size() != e.members.size())
                     {
-                        e.stats = adventurers[e.adventurerIndex].stats;
+                        e.memberStats.clear();
+                        for (int m : e.members) e.memberStats.push_back(adventurers[m].stats);
                     }
                     return e;
                 };
@@ -181,10 +214,13 @@ namespace vc::sim
                 {
                     const std::optional<Expedition> e = parseExpedition(ej);
                     if (!e) return;
-                    // 같은 모험가의 원정이 둘이면 뒤의 것은 버린다 (손상 대비)
+                    // 같은 모험가가 두 원정에 있으면 뒤의 것은 버린다 (손상 대비)
                     for (const Expedition& existing : expeditions)
                     {
-                        if (existing.adventurerIndex == e->adventurerIndex) return;
+                        for (int m : e->members)
+                        {
+                            if (std::find(existing.members.begin(), existing.members.end(), m) != existing.members.end()) return;
+                        }
                     }
                     expeditions.push_back(*e);
                 };

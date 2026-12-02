@@ -3,6 +3,7 @@
 // 패널은 게임 상태를 "읽기만" 하고, 하고 싶은 행동은 PanelAction으로 돌려준다 (실행·세이브는 main)
 
 #include <cstddef>
+#include <vector>
 
 #include "Simulation/Camp.h"
 
@@ -12,7 +13,8 @@ namespace vc::presentation
     struct PanelAction
     {
         bool startExpedition = false;
-        int adventurerIndex = 0; //선택할 모험가
+        std::vector<int> party;    // [NEW] 출발할 파티 (첫 번째 = 리더)
+        int adventurerIndex = 0;   // 정리 · 장착 · 해제 대상
         int regionIndex = 0;
         bool collect = false;
         int buildFacility = -1; //지을 시설 번호 (-1이면 없음)
@@ -24,12 +26,12 @@ namespace vc::presentation
         bool upgradeCamp = false;   // 캠프 성장 버튼
     };
 
-    // 프레임을 넘어 기억해야 하는 패널 상태
     struct CampPanelState
     {
-        int selectedAdventurer = 0; //목록에서 고른 모험가.
-        int selectedRegion = 0;          // 라디오 버튼으로 고른 원정지
-        std::size_t lastJournalSize = 0; // 일지가 늘었으면 맨 아래로 자동 스크롤
+        int selectedAdventurer = 0;
+        std::vector<int> party;    // [NEW] 체크한 모험가들 (체크한 순서 = 첫 번째가 리더)
+        int selectedRegion = 0;
+        std::size_t lastJournalSize = 0;
     };
 
     // ImGui::Begin() ~ ImGui::End() 사이에서 호출

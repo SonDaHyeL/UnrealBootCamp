@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <string>
 #include <array>
+#include <vector>
 
 #include "GameTime.h"
 #include "Inventory.h"
@@ -32,17 +33,16 @@ namespace vc::sim {
 
 	struct Expedition
 	{
-		int adventurerIndex = -1;
+		std::vector<int> members;        // [CHANGED] 파티 (첫 번째 = 리더: 전리품 주머니를 든다)
 		int regionIndex = -1;
-		TimeSec departAt = 0; //출발 시간(절대 시각)
-		TimeSec returnAt = 0; //귀환 시간(절대 시각)
+		TimeSec departAt = 0;
+		TimeSec returnAt = 0;
+		std::uint64_t seed = 0;
 
-		std::uint64_t seed = 0; //출발 시 시드 지정
-		
+		// 출발 시점 스냅샷
 		int rollBonus = 0;
 		int goldBonusPercent = 0;
-
-		Stats stats; // 스냅샷 : 원정 출발 시점 능력치.(기본+장비값)
+		std::vector<Stats> memberStats;  // [CHANGED] 파티원별 능력치 (members와 같은 순서)
 
 		bool IsFinished(TimeSec now) const { return now >= returnAt; }
 

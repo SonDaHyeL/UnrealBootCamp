@@ -69,7 +69,7 @@ namespace vc::app
         // 패널에서 누른 버튼을 캠프에 적용 (저장은 dirty 표시로 루프에서 한 번에)
         void ApplyPanelAction(sim::Camp& camp, const presentation::PanelAction& action, sim::TimeSec now)
         {
-            if (action.startExpedition)     camp.StartExpedition(action.adventurerIndex, action.regionIndex, now);
+            if (action.startExpedition)     camp.StartExpedition(action.party, action.regionIndex, now);   // [CHANGED]
             if (action.collect)             camp.Collect(action.adventurerIndex);
             if (action.buildFacility >= 0)  camp.Build(action.buildFacility);
             if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);

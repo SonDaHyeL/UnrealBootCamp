@@ -18,13 +18,14 @@ namespace vc::sim
         }
     }
 
-    std::vector<EventResult> ResolveExpedition(const Stats& stats,
+    std::vector<EventResult> ResolveExpedition(const std::vector<Stats>& memberStats,
         const Region& region,
         const std::vector<EventDef>& pool,
         int rollBonus,
         std::uint64_t seed)
     {
-
+        std::vector<EventResult> results;
+        if (memberStats.empty()) return results;
         // 이 지역에서 나올 수 있는 이벤트만 골라 pool에서의 위치를 저장한다.
         std::vector<int> candidates;
         for (int i = 0; i < static_cast<int>(pool.size()); ++i) {
@@ -34,8 +35,6 @@ namespace vc::sim
             }
         }
 
-
-        std::vector<EventResult> results;
         if (candidates.empty()) return results;
 
         // 결정성 주의: rng 호출 순서가 바뀌면 같은 시드라도 결과가 바뀐다
@@ -52,11 +51,18 @@ namespace vc::sim
 
             const int index = candidates[pick];
             const EventDef& def = pool[index];
-
             EventResult r;
             r.eventIndex = index;
             r.target = region.difficulty + def.difficultyBonus;
-            r.roll = stats.Get(def.stat) + rng.RangeInt(1, 6) + rollBonus;
+
+            // 이 사건에 가장 잘 맞는 파티원이 나선다 (난수를 쓰지 않으므로 결정성은 그대로)
+            int actor = 0;
+            for (int m = 1; m < static_cast<int>(memberStats.size()); ++m)
+            {
+                if (memberStats[m].Get(def.stat) > memberStats[actor].Get(def.stat)) actor = m;
+            }
+            r.actor = actor;
+            r.roll = memberStats[actor].Get(def.stat) + rng.RangeInt(1, 6) + rollBonus;
 
             if (r.roll >= r.target)          r.outcome = Outcome::Success;
             else if (r.roll >= r.target - 2) r.outcome = Outcome::Partial;
@@ -68,19 +74,17 @@ namespace vc::sim
     }
 
     std::string DescribeEvent(const EventResult& result,
-        const Adventurer& adventurer,
+        const std::string& actorName,
         const Region& region,
         const std::vector<EventDef>& pool)
     {
         if (result.eventIndex < 0 || result.eventIndex >= static_cast<int>(pool.size()))
         {
-            return "(알 수 없는 이벤트)";
+            return "(알 수 없는 사건)";
         }
-
         const EventDef& def = pool[result.eventIndex];
-        std::string text = FillToken(PickText(def, result.outcome), "이름", adventurer.name);
+        std::string text = FillToken(PickText(def, result.outcome), "이름", actorName);   // [CHANGED]
         text = FillToken(text, "지역", region.name);
-
 #ifdef _DEBUG
         text += " (" + std::to_string(result.roll) + "/" + std::to_string(result.target) + ")";
 #endif

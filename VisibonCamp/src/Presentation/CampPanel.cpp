@@ -94,13 +94,21 @@ namespace vc::presentation
             {
                 state.selectedAdventurer = 0;
             }
+            // 파티에서 더 이상 쉬는 중이 아닌 사람은 뺀다 (방금 출발했거나 돌아와 정리 대기 등)
+            std::erase_if(state.party, [&](int i)
+                {
+                    return i < 0 || i >= camp.GetAdventurerCount() ||
+                        camp.GetAdventurer(i).state != AdventurerState::Resting;
+                });
 
             const int activeCount = static_cast<int>(camp.GetExpeditions().size());
             const int maxCount = camp.GetMaxExpeditions();
             const bool slotsFull = activeCount >= maxCount;
+            const bool partyFull = static_cast<int>(state.party.size()) >= Camp::kMaxPartySize;
 
-            // ── 모험가 목록 ──
-            ImGui::Text("모험가   (원정 중 %d / %d)", activeCount, maxCount);
+            // ── 모험가 목록: [체크 = 파티] + 이름(클릭 = 자세히 보기) ──
+            ImGui::Text("모험가   (원정 중 %d / %d)   파티 %d / %d",
+                activeCount, maxCount, static_cast<int>(state.party.size()), Camp::kMaxPartySize);
             for (int i = 0; i < camp.GetAdventurerCount(); ++i)
             {
                 const Adventurer& a = camp.GetAdventurer(i);
@@ -110,7 +118,17 @@ namespace vc::presentation
                 {
                     label += " · 남은 " + FormatDuration(e->returnAt - now);
                 }
+
                 ImGui::PushID(i);
+                bool inParty = std::find(state.party.begin(), state.party.end(), i) != state.party.end();
+                ImGui::BeginDisabled(a.state != AdventurerState::Resting || (!inParty && partyFull));
+                if (ImGui::Checkbox("##party", &inParty))   // "##" = 화면에 안 보이는 ID
+                {
+                    if (inParty) state.party.push_back(i);
+                    else std::erase(state.party, i);
+                }
+                ImGui::EndDisabled();
+                ImGui::SameLine();
                 if (ImGui::Selectable(label.c_str(), state.selectedAdventurer == i))
                 {
                     state.selectedAdventurer = i;
@@ -119,24 +137,16 @@ namespace vc::presentation
             }
             ImGui::Separator();
 
-            const int selected = state.selectedAdventurer;
-            const Adventurer& adventurer = camp.GetAdventurer(selected);
-            const Stats stats = camp.GetEffectiveStats(selected);   // 기본 + 장비
-            ImGui::Text("%s — 힘 %d · 요령 %d · 지능 %d · 활력 %d", adventurer.name.c_str(),
-                stats.might, stats.cunning, stats.intellect, stats.vitality);
-            ImGui::Spacing();
-
-            // ── 원정지 선택 ──
-            const bool canDepart = adventurer.state == AdventurerState::Resting && !slotsFull;
+            // ── 원정지 ──
             ImGui::TextUnformatted("원정지");
-            ImGui::BeginDisabled(!canDepart);
+            ImGui::BeginDisabled(slotsFull);
             for (int i = 0; i < camp.GetRegionCount(); ++i)
             {
                 const Region& region = camp.GetRegion(i);
                 const std::string label = region.name + "   (" + FormatDuration(camp.GetExpeditionDuration(i)) +
                     ", 난이도 " + std::to_string(region.difficulty) +
                     ", 특산: " + GetResourceName(region.specialty) + ")";
-                ImGui::PushID(i);
+                ImGui::PushID(1000 + i);   // 모험가 ID(0~)와 겹치지 않게
                 ImGui::RadioButton(label.c_str(), &state.selectedRegion, i);
                 ImGui::TextDisabled("      주로 요구: %s", RegionFocusText(region).c_str());
                 ImGui::PopID();
@@ -144,24 +154,43 @@ namespace vc::presentation
             ImGui::EndDisabled();
             ImGui::Spacing();
 
-            // ── 상태별 행동 ──
-            switch (adventurer.state)
+            // ── 출발 ──
+            if (slotsFull)
             {
-            case AdventurerState::Resting:
-                if (slotsFull)
+                ImGui::TextDisabled("원정 슬롯이 가득 찼어요. (%d / %d)", activeCount, maxCount);
+            }
+            else if (state.party.empty())
+            {
+                ImGui::TextDisabled("함께 떠날 모험가를 체크하세요. (최대 %d명, 처음 체크한 사람이 리더)", Camp::kMaxPartySize);
+            }
+            else
+            {
+                std::string names;
+                for (int i : state.party)
                 {
-                    ImGui::TextDisabled("원정 슬롯이 가득 찼어요. (%d / %d) 작전 회의실로 늘릴 수 있어요.",
-                        activeCount, maxCount);
+                    if (!names.empty()) names += ", ";
+                    names += camp.GetAdventurer(i).name;
                 }
-                else if (ImGui::Button("출발!", ImVec2(120.0f, 0.0f)))
+                ImGui::Text("파티: %s", names.c_str());
+                ImGui::SameLine();
+                if (ImGui::Button("출발!", ImVec2(120.0f, 0.0f)))
                 {
                     action.startExpedition = true;
-                    action.adventurerIndex = selected;
+                    action.party = state.party;
                     action.regionIndex = state.selectedRegion;
                 }
-                break;
+            }
+            ImGui::Separator();
 
-            case AdventurerState::OnExpedition:
+            // ── 고른 모험가 자세히 ──
+            const int selected = state.selectedAdventurer;
+            const Adventurer& adventurer = camp.GetAdventurer(selected);
+            const Stats stats = camp.GetEffectiveStats(selected);
+            ImGui::Text("%s — 힘 %d · 요령 %d · 지능 %d · 활력 %d", adventurer.name.c_str(),
+                stats.might, stats.cunning, stats.intellect, stats.vitality);
+
+            if (adventurer.state == AdventurerState::OnExpedition)
+            {
                 if (const Expedition* expedition = camp.GetExpeditionFor(selected))
                 {
                     const Region& region = camp.GetRegion(expedition->regionIndex);
@@ -169,16 +198,15 @@ namespace vc::presentation
                         FormatDuration(expedition->returnAt - now);
                     ImGui::ProgressBar(expedition->GetProgress(now), ImVec2(-1.0f, 0.0f), overlay.c_str());
                 }
-                break;
-
-            case AdventurerState::Returned:
-                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());   // 모험가별 주머니
+            }
+            else if (adventurer.state == AdventurerState::Returned)
+            {
+                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());
                 if (ImGui::Button("전리품 정리", ImVec2(120.0f, 0.0f)))
                 {
                     action.collect = true;
                     action.adventurerIndex = selected;
                 }
-                break;
             }
         }
         // -- 장비 관리 --
