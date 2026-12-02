@@ -153,6 +153,7 @@
     </ClCompile>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <ClCompile Include="src\App\Game.cpp" />
     <ClCompile Include="src\Platform\AppPaths.cpp" />
     <ClCompile Include="src\Core\Paths.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
@@ -165,6 +166,7 @@
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\Korean.cpp" />
+    <ClInclude Include="src\App\Game.h" />
     <ClInclude Include="src\Platform\AppPaths.h" />
     <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Core\SaveFile.h" />

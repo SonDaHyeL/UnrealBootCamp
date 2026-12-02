@@ -138,6 +138,15 @@ namespace vc::data
                 }
                 data.events.push_back(def);
             }
+            // 지역이 지정된 이벤트만 센다 (모든 지역 공통 이벤트는 특징이 아니므로)
+            for (const EventDef& e : data.events)
+            {
+                for (const std::string& regionId : e.regions)
+                {
+                    const int index = data.FindRegionIndex(regionId);
+                    if (index >= 0) data.regions[index].focusStats[static_cast<int>(e.stat)] = true;
+                }
+            }
 
             // ── 시설 ──
             const json facilities = ReadOrThrow(dataDir / "facilities.json");

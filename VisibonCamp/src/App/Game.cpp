@@ -1,0 +1,314 @@
+﻿#include "App/Game.h"
+
+#include <algorithm>
+#include <string>
+
+#include <imgui.h>
+
+#include "Core/Paths.h"
+#include "Core/SaveFile.h"
+#include "Data/DataLoader.h"
+#include "Platform/AppPaths.h"
+
+namespace vc::app
+{
+    namespace
+    {
+        using presentation::StripHit;
+        using presentation::StripLayout;
+
+        constexpr int kStripHeight = 96;        // 기획서: 띠 높이 약 96px
+        constexpr int kTargetFps = 15;          // 기획서: 애니메이션 12~15fps
+        constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
+        constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
+        constexpr float kPanelWidth = 560.0f;
+        constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
+
+        // 게임 데이터 읽기. 실패하면 에러 창 (데이터 없이는 게임을 돌릴 수 없다)
+        bool LoadGameDataOrAlert(sim::GameData& out)
+        {
+            std::string error;
+            if (!data::LoadGameData(core::PathFromUtf8(core::AssetPath("data")), out, error))
+            {
+                const std::string message = "게임 데이터를 읽지 못했습니다.\n\n" + error;
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Visibon Camp", message.c_str(), nullptr);
+                return false;
+            }
+#ifdef _DEBUG
+            // 개발용 45배속: 15분 → 20초, 1시간 → 80초, 4시간 → 320초
+            for (sim::Region& region : out.regions)
+            {
+                region.durationSec = std::max<sim::TimeSec>(10, region.durationSec / 45);
+            }
+#endif
+            return true;
+        }
+
+        // 세이브 불러오기. 실패하면 깨진 파일을 .broken으로 보관하고 새 게임으로 계속
+        void LoadCampOrBackup(sim::Camp& camp, const std::filesystem::path& savePath)
+        {
+            if (!std::filesystem::exists(savePath)) return;
+
+            const auto loaded = core::ReadJson(savePath);
+            if (loaded && camp.LoadFromJson(*loaded))
+            {
+                const long long awaySec = static_cast<long long>(sim::NowSec() - camp.GetLastSeenTime());
+                SDL_Log("[세이브] 불러옴 (자리 비운 시간 %lld초)", awaySec);
+                return;
+            }
+
+            std::filesystem::path broken = savePath;
+            broken += ".broken";
+            std::error_code ec;
+            std::filesystem::copy_file(savePath, broken, std::filesystem::copy_options::overwrite_existing, ec);
+            SDL_Log("[세이브] 불러오기 실패 → 새로 시작 (save.json.broken에 보관)");
+        }
+
+        // 패널에서 누른 버튼을 캠프에 적용 (저장은 dirty 표시로 루프에서 한 번에)
+        void ApplyPanelAction(sim::Camp& camp, const presentation::PanelAction& action, sim::TimeSec now)
+        {
+            if (action.startExpedition)     camp.StartExpedition(action.adventurerIndex, action.regionIndex, now);
+            if (action.collect)             camp.Collect(action.adventurerIndex);
+            if (action.buildFacility >= 0)  camp.Build(action.buildFacility);
+            if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);
+            if (action.equipEquipment >= 0) camp.Equip(action.adventurerIndex, action.equipEquipment);
+            if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
+        }
+    }
+
+    // ───────── 준비 · 정리 ─────────
+
+    Game::~Game()
+    {
+        Shutdown();
+    }
+
+    bool Game::Init()
+    {
+        SDL_SetAppMetadata("Visibon Camp", "0.1.0", "com.visibon.camp");
+        if (!SDL_Init(SDL_INIT_VIDEO))
+        {
+            SDL_Log("SDL_Init failed: %s", SDL_GetError());
+            return false;
+        }
+        m_sdlReady = true;
+
+        sim::GameData gameData;
+        if (!LoadGameDataOrAlert(gameData)) return false;
+
+        if (!m_strip.Create({ .height = kStripHeight, .alwaysOnTop = true })) return false;
+
+        m_camp.Init(gameData);   // Camp가 데이터를 복사해 가지므로 gameData는 지역 변수로 충분
+        m_savePath = platform::GetSavePath();
+        LoadCampOrBackup(m_camp, m_savePath);
+
+        m_tray.Create(m_strip);   // 실패해도 게임은 계속 (로그만)
+        m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
+        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
+
+        m_startNs = SDL_GetTicksNS();
+        m_prevNs = m_startNs;
+        m_initialized = true;
+        return true;
+    }
+
+    void Game::Shutdown()
+    {
+        if (!m_sdlReady) return;   // 아무것도 안 했거나 이미 정리함
+
+        if (m_initialized) Save();   // 다 준비된 경우에만 (빈 캠프로 세이브를 덮어쓰지 않게)
+
+        // 정리 순서: 텍스처(장면 · ImGui) → 트레이 → 창(렌더러) → SDL
+        m_scene.Destroy();
+        m_imgui.Shutdown();
+        m_tray.Destroy();
+        m_strip.Destroy();
+        SDL_Quit();
+
+        m_initialized = false;
+        m_sdlReady = false;
+    }
+
+    // ───────── 메인 루프 ─────────
+
+    void Game::Run()
+    {
+        if (!m_initialized) return;
+
+        m_running = true;
+        while (m_running)
+        {
+            const Uint64 frameStartNs = SDL_GetTicksNS();
+
+            HandleEvents();
+            SyncPanelHeight();
+
+            // 숨김 상태면 1초 쉰다 (시간은 절대 시각이라 다시 켜면 따라잡는다)
+            if (SDL_GetWindowFlags(m_strip.GetWindow()) & SDL_WINDOW_HIDDEN)
+            {
+                SDL_Delay(1000);
+                continue;
+            }
+
+            // 시간
+            const Uint64 nowNs = SDL_GetTicksNS();
+            const double dt = SDL_min(static_cast<double>(nowNs - m_prevNs) / SDL_NS_PER_SECOND, kMaxFrameDt);
+            m_prevNs = nowNs;
+            const double appTime = static_cast<double>(nowNs - m_startNs) / SDL_NS_PER_SECOND;
+            const sim::TimeSec nowSec = sim::NowSec();
+
+            // 시뮬레이션 → 연출
+            m_scene.OnReturned(m_camp.Update(nowSec), appTime);
+            const StripLayout layout =
+                StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(), m_strip.GetHeight());
+            m_scene.Update(m_camp, layout, dt, appTime);
+
+            UpdateClickThrough(layout);
+            Render(layout, appTime, nowSec);
+
+            // 저장: 이번 프레임에 상태가 바뀌었으면
+            if (m_camp.ConsumeDirty()) Save();
+
+            LimitFrameRate(frameStartNs);
+        }
+    }
+
+    void Game::HandleEvents()
+    {
+        SDL_Event e;
+        while (SDL_PollEvent(&e))
+        {
+            if (m_panelOpen) m_imgui.ProcessEvent(e);   // 패널이 열려 있을 때만 ImGui에 입력 전달
+
+            switch (e.type)
+            {
+            case SDL_EVENT_QUIT:
+                m_running = false;
+                break;
+            case SDL_EVENT_KEY_DOWN:
+                if (e.key.key == SDLK_ESCAPE) m_running = false;
+                break;
+                // 모니터 구성 · 해상도 · 작업 표시줄이 바뀌면 다시 하단에 붙인다
+            case SDL_EVENT_DISPLAY_ADDED:
+            case SDL_EVENT_DISPLAY_REMOVED:
+            case SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED:
+            case SDL_EVENT_DISPLAY_USABLE_BOUNDS_CHANGED:
+            case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+                m_strip.DockToWorkArea();
+                break;
+            case SDL_EVENT_MOUSE_BUTTON_DOWN:
+                if (e.button.button == SDL_BUTTON_LEFT) HandleClick(SDL_FPoint{ e.button.x, e.button.y });
+                break;
+            default:
+                break;
+            }
+        }
+    }
+
+    void Game::HandleClick(SDL_FPoint point)
+    {
+        if (m_panelOpen && m_imgui.WantsMouse()) return;   // 패널 위의 클릭은 ImGui 몫
+
+        const StripHit hit = m_scene.HitTest(point);
+        if (hit.kind == StripHit::Kind::Campfire)
+        {
+            m_panelOpen = !m_panelOpen;   // 모닥불 클릭 = 패널 열기/닫기
+        }
+        else if (hit.kind == StripHit::Kind::Adventurer && hit.canInteract)
+        {
+            // 돌아온 모험가 = 주머니 정리, 쉬는 모험가 = 그 모험가를 고른 채 패널 열기
+            if (!m_camp.Collect(hit.adventurerIndex))
+            {
+                m_panelOpen = true;
+                m_panelState.selectedAdventurer = hit.adventurerIndex;
+            }
+        }
+    }
+
+    void Game::SyncPanelHeight()
+    {
+        // 패널의 X 버튼으로 닫힌 경우도 여기서 반영된다
+        const int want = m_panelOpen ? kPanelHeight : 0;
+        if (m_strip.GetPanelHeight() != want)
+        {
+            m_strip.SetPanelHeight(want);
+        }
+    }
+
+    void Game::UpdateClickThrough(const StripLayout& layout)
+    {
+        float gx = 0.0f;
+        float gy = 0.0f;
+        SDL_GetGlobalMouseState(&gx, &gy);
+        int wx = 0;
+        int wy = 0;
+        SDL_GetWindowPosition(m_strip.GetWindow(), &wx, &wy);
+        const SDL_FPoint local{ gx - wx, gy - wy };
+
+        const SDL_FRect panelRect = PanelRect(layout);
+        const bool overPanel = m_panelOpen && SDL_PointInRectFloat(&local, &panelRect);
+        const bool overScene = m_scene.HitTest(local).kind != StripHit::Kind::None;
+        m_strip.SetClickThrough(!overPanel && !overScene);   // 아무것도 없으면 바탕화면으로
+    }
+
+    void Game::Render(const StripLayout& layout, double appTime, sim::TimeSec nowSec)
+    {
+        SDL_Renderer* r = m_strip.GetRenderer();
+        SDL_SetRenderDrawColor(r, 0, 0, 0, 0);   // 완전 투명으로 지움
+        SDL_RenderClear(r);
+        m_scene.Draw(r, m_camp, appTime, nowSec);
+
+        // ImGui는 패널이나 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
+        if (m_panelOpen || m_scene.HasOverlay(appTime))
+        {
+            m_imgui.BeginFrame();
+            m_scene.DrawOverlay(ImGui::GetForegroundDrawList(), appTime);
+            if (m_panelOpen) DrawPanel(layout, nowSec);
+            m_imgui.EndFrame(r);
+        }
+
+        SDL_RenderPresent(r);
+    }
+
+    void Game::DrawPanel(const StripLayout& layout, sim::TimeSec nowSec)
+    {
+        const SDL_FRect panelRect = PanelRect(layout);
+        ImGui::SetNextWindowPos(ImVec2(panelRect.x, 0.0f));
+        ImGui::SetNextWindowSize(ImVec2(kPanelWidth, static_cast<float>(kPanelHeight) - 4.0f));
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+
+        // &m_panelOpen: 제목줄의 X를 누르면 false → 다음 프레임 SyncPanelHeight에서 창이 줄어든다
+        if (ImGui::Begin("모닥불 캠프", &m_panelOpen, flags))
+        {
+            // 즉시 모드 UI: 그리면서 눌린 버튼을 바로 캠프에 적용한다
+            ApplyPanelAction(m_camp, presentation::DrawCampPanel(m_camp, m_panelState, nowSec), nowSec);
+        }
+        ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
+    }
+
+    void Game::LimitFrameRate(Uint64 frameStartNs) const
+    {
+        // vsync 대신 프레임 제한 (저전력). 패널이 열려 있으면 30fps
+        const Uint64 targetNs = SDL_NS_PER_SECOND / (m_panelOpen ? kPanelFps : kTargetFps);
+        const Uint64 elapsedNs = SDL_GetTicksNS() - frameStartNs;
+        if (elapsedNs < targetNs)
+        {
+            SDL_DelayNS(targetNs - elapsedNs);
+        }
+    }
+
+    void Game::Save() const
+    {
+        if (!core::WriteJsonAtomic(m_savePath, m_camp.ToJson()))
+        {
+            SDL_Log("[세이브] 저장 실패: %s", m_savePath.string().c_str());
+        }
+    }
+
+    SDL_FRect Game::PanelRect(const StripLayout& layout) const
+    {
+        return SDL_FRect{ layout.fireCenterX - kPanelWidth * 0.5f, 0.0f,
+                          kPanelWidth, static_cast<float>(m_strip.GetPanelHeight()) };
+    }
+}

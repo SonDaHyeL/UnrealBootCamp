@@ -3,6 +3,7 @@
 //원정과 지역 관리
 #include <cstdint>
 #include <string>
+#include <array>
 
 #include "GameTime.h"
 #include "Inventory.h"
@@ -23,6 +24,10 @@ namespace vc::sim {
 		//지역 특산물 재료 지정
 		Resource specialty = Resource::Wood;
 		int baseGold = 5; //성공 실패 여부와 무관하게 기본적으로 받을 수 있는 보상 골드의 양
+
+
+		// 이 지역 전용 이벤트들이 판정하는 능력치 (DataLoader가 사건을 읽은 뒤 채운다. 패널 표시용)
+		std::array<bool, kStatCount> focusStats{};
 	};
 
 	struct Expedition
