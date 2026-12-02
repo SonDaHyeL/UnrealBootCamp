@@ -1,0 +1,111 @@
+﻿{
+  "events": [
+    {
+      "id": "trap",
+      "stat": "cunning",
+      "difficultyBonus": 0,
+      "regions": [],
+      "text": {
+        "success": "{이름이} 함정을 눈치채고 조심스럽게 지나갔다.",
+        "partial": "{이름이} 함정을 밟았지만 가까스로 피했다.",
+        "fail": "{이름이} 함정에 걸려 한참을 허우적댔다."
+      }
+    },
+
+    {
+      "id": "rune",
+      "stat": "intellect",
+      "difficultyBonus": 1,
+      "regions": [],
+      "text": {
+        "success": "{이름이} 바위에 새겨진 룬을 해독했다.",
+        "partial": "{이름이} 룬의 절반쯤을 읽어냈다.",
+        "fail": "{이름은} 룬을 보고 고개만 갸웃거렸다."
+      }
+    },
+
+    {
+      "id": "chest",
+      "stat": "cunning",
+      "difficultyBonus": 2,
+      "regions": [],
+      "text": {
+        "success": "{이름이} 낡은 상자의 자물쇠를 땄다!",
+        "partial": "{이름이} 상자를 억지로 열었지만 일부가 부서졌다.",
+        "fail": "{이름은} 상자를 끝내 열지 못했다."
+      }
+    },
+
+    {
+      "id": "wolves",
+      "stat": "might",
+      "difficultyBonus": 1,
+      "regions": [ "forest" ],
+      "text": {
+        "success": "{이름이} 늑대 무리를 쫓아냈다.",
+        "partial": "{이름이} 늑대에게 물렸지만 끝까지 버텼다.",
+        "fail": "{이름은} 늑대를 피해 짐을 버리고 달아났다."
+      }
+    },
+
+    {
+      "id": "fog",
+      "stat": "vitality",
+      "difficultyBonus": 0,
+      "regions": [ "forest" ],
+      "text": {
+        "success": "{이름이} {지역}의 짙은 안개 속을 지치지 않고 걸었다.",
+        "partial": "{이름이} 안개 속에서 잠시 길을 잃었다.",
+        "fail": "{이름이} 안개 속을 헤매다 녹초가 되었다."
+      }
+    },
+
+    {
+      "id": "cave_in",
+      "stat": "vitality",
+      "difficultyBonus": 1,
+      "regions": [ "mine" ],
+      "text": {
+        "success": "{이름이} 무너지는 갱도를 재빨리 빠져나왔다.",
+        "partial": "{이름이} 돌무더기에 깔릴 뻔했지만 기어 나왔다.",
+        "fail": "{이름이} 낙석에 맞아 한참을 쉬어야 했다."
+      }
+    },
+
+    {
+      "id": "ore_vein",
+      "stat": "might",
+      "difficultyBonus": 0,
+      "regions": [ "mine" ],
+      "text": {
+        "success": "{이름이} 단단한 광맥을 곡괭이로 깨뜨렸다.",
+        "partial": "{이름이} 광맥을 조금 캐다 곡괭이를 놓쳤다.",
+        "fail": "{이름은} 광맥을 두드리다 손만 저렸다."
+      }
+    },
+
+    {
+      "id": "ghost",
+      "stat": "intellect",
+      "difficultyBonus": 1,
+      "regions": [ "castle" ],
+      "text": {
+        "success": "{이름이} 성채를 떠도는 유령을 주문으로 잠재웠다.",
+        "partial": "{이름이} 유령의 속삭임을 반쯤 알아들었다.",
+        "fail": "{이름은} 유령의 비명에 놀라 횃불을 떨어뜨렸다."
+      }
+    },
+
+    {
+      "id": "golem",
+      "stat": "might",
+      "difficultyBonus": 2,
+      "regions": [ "castle" ],
+      "text": {
+        "success": "{이름이} {지역}의 성문을 지키던 골렘을 쓰러뜨렸다!",
+        "partial": "{이름이} 골렘의 주먹을 피하며 간신히 지나갔다.",
+        "fail": "{이름은} 골렘에게 쫓겨 왔던 길로 되돌아갔다."
+      }
+    }
+  ]
+}

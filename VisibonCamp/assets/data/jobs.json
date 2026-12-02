@@ -1,0 +1,44 @@
+﻿{
+  "jobs": [
+    {
+      "id": "warrior",
+      "name": "전사",
+      "stats": {
+        "might": 4,
+        "cunning": 1,
+        "intellect": 1,
+        "vitality": 4
+      }
+    },
+    {
+      "id": "ranger",
+      "name": "레인저",
+      "stats": {
+        "might": 2,
+        "cunning": 4,
+        "intellect": 1,
+        "vitality": 3
+      }
+    },
+    {
+      "id": "mage",
+      "name": "마법사",
+      "stats": {
+        "might": 1,
+        "cunning": 2,
+        "intellect": 5,
+        "vitality": 2
+      }
+    },
+    {
+      "id": "cleric",
+      "name": "성직자",
+      "stats": {
+        "might": 2,
+        "cunning": 1,
+        "intellect": 3,
+        "vitality": 4
+      }
+    }
+  ]
+}

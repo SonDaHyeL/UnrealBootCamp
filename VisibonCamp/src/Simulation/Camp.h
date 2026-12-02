@@ -7,18 +7,21 @@
 #include <string>
 #include <vector>
 
+#include "GameTime.h"
+#include "GameData.h"
+
 #include "Adventurer.h"
 #include "Expedition.h"
-#include "GameTime.h"
 #include "Events.h"
+
 
 #include <nlohmann/json_fwd.hpp>
 
 namespace vc::sim {
 	class Camp {
 	public:
-		//프로토타입용 모험가 1인, 지역 1개.
-		void InitForPrototype(TimeSec regionDurationSec);
+		// 데이터로 초기화. 프로토타입인 지금은 레인저 1명으로 시작
+		void Init(const GameData& data);
 
 		//Resting 상태인 모험가를 원정 보냄. 실패 시 (이미 원정 중이거나, 체력이 없거나...) false 반환
 		bool StartExpedition(int adventurerIndex, int regionIndex, TimeSec now);
@@ -30,6 +33,7 @@ namespace vc::sim {
 		bool Collect(int adventurerIndex);
 
 
+		// ======== GETTER ========
 		int GetAdventurerCount() const { return static_cast<int>(m_adventurers.size()); }
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
 		const std::optional<Expedition>& GetExpedition() const { return m_expedition; }
@@ -39,6 +43,8 @@ namespace vc::sim {
 		const ResourceBag& GetInventory() const { return m_inventory; }
 		const ResourceBag& GetPendingLoot() const { return m_pendingLoot; }
 
+		int GetRegionCount() const { return static_cast<int>(m_data.regions.size()); }
+		const Region& GetRegion(int index) const { return m_data.regions[index]; }
 
 		//파일 세이브
 		nlohmann::json ToJson() const;
@@ -49,6 +55,8 @@ namespace vc::sim {
 		TimeSec GetLastSeenTime() const { return m_lastSeenTime; }
 
 	private:
+		GameData m_data;                          // 정의 데이터 사본. 데이터의 양이 작아 복사가 쌈. + 수명 주기 관리 용이함
+
 		std::vector<Adventurer> m_adventurers;
 		std::vector<Region> m_regions;
 		std::optional<Expedition> m_expedition;   // 동시에 가능한 원정의 최대 수

@@ -154,11 +154,13 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\Core\SaveFile.cpp" />
+    <ClCompile Include="src\Data\DataLoader.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\Korean.cpp" />
     <ClInclude Include="src\Core\SaveFile.h" />
+    <ClInclude Include="src\Data\DataLoader.h" />
     <ClInclude Include="src\Simulation\Camp.h" />
     <ClInclude Include="src\Simulation\Events.h" />
     <ClInclude Include="src\Simulation\Expedition.h" />
@@ -168,6 +170,7 @@
     <ClCompile Include="src\Platform\TrayIcon.cpp" />
     <ClCompile Include="src\Presentation\SpriteSheet.cpp" />
     <ClCompile Include="src\Presentation\Walker.cpp" />
+    <ClInclude Include="src\Simulation\GameData.h" />
     <ClInclude Include="src\Simulation\Inventory.h" />
     <ClInclude Include="src\Simulation\KoreanText.h" />
     <ClInclude Include="src\Simulation\Random.h" />
@@ -181,6 +184,9 @@
     <ClInclude Include="src\Presentation\Walker.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="assets\data\events.json" />
+    <None Include="assets\data\jobs.json" />
+    <None Include="assets\data\regions.json" />
     <None Include="vcpkg.json" />
     <None Include="vcpkg-configuration.json" />
   </ItemGroup>

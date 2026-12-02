@@ -2,6 +2,8 @@
 // Camp의 세이브/로드 기능을 정의함. 
 // 멤버 함수지만 파일을 분리해 Camp.cpp를 게임 규칙에만 집중하기 위해 분리됨.
 
+// v1 : 세이브 형식이 바뀌면 올리고, 로드에서 변환(마이그레이션)
+
 #include <nlohmann/json.hpp>
 
 #include "Camp.h"
@@ -13,7 +15,7 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 1;              // 세이브 형식이 바뀌면 올리고, 로드에서 변환(마이그레이션)
+        constexpr int kSaveVersion = 2;   // [CHANGED] v2: 원정지를 번호 대신 id로 저장
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
         // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마나 조각] 배열
@@ -58,7 +60,7 @@ namespace vc::sim
             const Expedition& e = *m_expedition;
             json ej;
             ej["adventurer"] = e.adventurerIndex;
-            ej["region"] = e.regionIndex;
+            ej["regionId"] = m_data.regions[e.regionIndex].id;   // [CHANGED] 번호 대신 id
             ej["departAt"] = e.departAt;
             ej["returnAt"] = e.returnAt;
             ej["seed"] = e.seed;          // 시드만 있으면 결과를 그대로 재현할 수 있다
@@ -106,7 +108,15 @@ namespace vc::sim
                 const json& ej = j.at("expedition");
                 Expedition e;
                 e.adventurerIndex = ej.at("adventurer").get<int>();
-                e.regionIndex = ej.at("region").get<int>();
+                // 마이그레이션: 버전에 따라 저장 방식이 다르다
+                if (version >= 2)
+                {
+                    e.regionIndex = m_data.FindRegionIndex(ej.at("regionId").get<std::string>());   // 없으면 -1
+                }
+                else
+                {
+                    e.regionIndex = ej.at("region").get<int>();   // v1: 번호 (그때는 안개 숲 0번 하나뿐)
+                }
                 e.departAt = ej.at("departAt").get<TimeSec>();
                 e.returnAt = ej.at("returnAt").get<TimeSec>();
                 e.seed = ej.at("seed").get<std::uint64_t>();

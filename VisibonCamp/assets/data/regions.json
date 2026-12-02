@@ -1,0 +1,34 @@
+﻿{
+  "regions": [
+    {
+      "id": "forest",
+      "name": "안개 숲",
+      "durationSec": 900,
+      "difficulty": 5,
+      "minEvents": 3,
+      "maxEvents": 4,
+      "specialty": "wood",
+      "baseGold": 5
+    },
+    {
+      "id": "mine",
+      "name": "버려진 광산",
+      "durationSec": 3600,
+      "difficulty": 7,
+      "minEvents": 4,
+      "maxEvents": 5,
+      "specialty": "ore",
+      "baseGold": 15
+    },
+    {
+      "id": "castle",
+      "name": "고대 성채",
+      "durationSec": 14400,
+      "difficulty": 9,
+      "minEvents": 5,
+      "maxEvents": 6,
+      "specialty": "mana_shard",
+      "baseGold": 40
+    }
+  ]
+}

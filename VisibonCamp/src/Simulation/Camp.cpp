@@ -22,20 +22,22 @@ namespace vc::sim
     }
     
     //프로토타입 용도의 모험가 / 지역 선언. 초기화!
-    void Camp::InitForPrototype(TimeSec regionDurationSec)
+    void Camp::Init(const GameData& data)
     {
+        m_data = data;
+
+        // 시작 모험가: 레인저 1명. 능력치는 jobs.json의 직업 기본값
+        const JobDef* ranger = m_data.FindJob(Job::Ranger);
         m_adventurers = {
-            Adventurer{ "리베르티", Job::Ranger, Stats{ 2, 4, 1, 3 } },
+            Adventurer{ "리베르티", Job::Ranger, ranger ? ranger->baseStats : Stats{} },
         };
-        m_regions = {
-            //지역 이름, 시역 탐험 시간, 난이도, 사건의 범위(n,n), 특산물 재료, 기본 금화량
-            Region{ "안개 숲", regionDurationSec, 5, 3, 6 , Resource::Wood, 5},
-        };
+
         m_expedition.reset();
         m_journal.clear();
         m_lastResults.clear();
-        m_inventory.Clear();   
-        m_pendingLoot.Clear(); 
+        m_inventory.Clear();
+        m_pendingLoot.Clear();
+        m_lastSeenTime = 0;
     }
 
 
@@ -43,12 +45,12 @@ namespace vc::sim
     {
         if (m_expedition) return false;   // 이미 원정 중 (동시 원정은 현재 최대 1개)
         if (adventurerIndex < 0 || adventurerIndex >= GetAdventurerCount()) return false;
-        if (regionIndex < 0 || regionIndex >= static_cast<int>(m_regions.size())) return false;
+        if (regionIndex < 0 || regionIndex >= static_cast<int>(m_data.regions.size())) return false;
 
         Adventurer& adventurer = m_adventurers[adventurerIndex];
         if (adventurer.state != AdventurerState::Resting) return false;
 
-        const Region& region = m_regions[regionIndex];
+        const Region& region = m_data.regions[regionIndex];
         adventurer.state = AdventurerState::OnExpedition;
         m_expedition = Expedition{ adventurerIndex, regionIndex, now, now + region.durationSec, MakeSeed()};
 
@@ -65,17 +67,17 @@ namespace vc::sim
         if (!m_expedition || !m_expedition->IsFinished(now)) return;
 
         Adventurer& adventurer = m_adventurers[m_expedition->adventurerIndex];
-        const Region& region = m_regions[m_expedition->regionIndex];
+        const Region& region = m_data.regions[m_expedition->regionIndex];
 
 
         //출발 시 지정한 시드로 결과 판정. (늘 같은 결과가 나온다.)
-        m_lastResults = ResolveExpedition(adventurer, region, m_expedition->seed);
+        m_lastResults = ResolveExpedition(adventurer, region, m_data.events, m_expedition->seed);
         m_journal.push_back(FillNames("{이름이} {지역}에서 돌아왔다!", adventurer, region));
 
         int counts[3] = {};   // Success, Partial, Fail 순서 (enum 순서와 같음)
         for (const EventResult& r : m_lastResults)
         {
-            m_journal.push_back("  - " + DescribeEvent(r, adventurer, region));
+            m_journal.push_back("  - " + DescribeEvent(r, adventurer, region, m_data.events));
             ++counts[static_cast<int>(r.outcome)];
         }
         m_journal.push_back("  결과: 성공 " + std::to_string(counts[0]) +

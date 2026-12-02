@@ -10,6 +10,7 @@
 #include <cmath>
 #include <string>
 #include <filesystem>
+#include <algorithm>
 
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
@@ -19,6 +20,8 @@
 #include "Simulation/Camp.h"
 
 #include "Core/SaveFile.h"
+
+#include "Data/DataLoader.h"
 
 namespace
 {
@@ -56,14 +59,6 @@ namespace
             SDL_Log("[세이브] 저장 실패: %s", path.string().c_str());
         }
     }
-
-    // ======= 여기까지 세이브 로드 도움용 함수 =======
-
-#ifdef _DEBUG
-    constexpr vc::sim::TimeSec kForestDurationSec = 20;        // 개발 중엔 20초로 빠르게 확인
-#else
-    constexpr vc::sim::TimeSec kForestDurationSec = 15 * 60;   // 기획서: 안개 숲 15분
-#endif // _DEBUG
 
     // 화면에서 모험가가 어떤 연출 중인지 (Simulation 상태와 별개의 enum)
     enum class AdventurerVisual { Patrol, Leaving, Away, Arriving };
@@ -130,6 +125,29 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    //SDL 초기화 직후 게임 데이터 읽기.
+    vc::sim::GameData gameData; {
+        const std::string dataDir = AssetPath("data");
+        std::string dataError;
+        if (!vc::data::LoadGameData(std::filesystem::path(reinterpret_cast<const char8_t*>(dataDir.c_str())),
+            gameData, dataError))
+        {
+            const std::string message = "게임 데이터를 읽지 못했습니다.\n\n" + dataError;
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Visibon Camp", message.c_str(), nullptr);
+            SDL_Quit();
+            return 1;
+        }
+    }
+
+#ifdef _DEBUG
+    // 개발용 45배속: 15분 → 20초, 1시간 → 80초, 4시간 → 320초
+    for (vc::sim::Region& region : gameData.regions)
+    {
+        region.durationSec = std::max<vc::sim::TimeSec>(10, region.durationSec / 45);
+    }
+#endif
+
+
     vc::platform::StripWindow strip;
     if (!strip.Create({.height = kStripHeight, .alwaysOnTop = true}))
     {
@@ -140,7 +158,7 @@ int main(int argc, char* argv[])
 
 
     vc::sim::Camp camp;
-    camp.InitForPrototype(kForestDurationSec);
+    camp.Init(gameData);
 
     //기존 size_t printedJournal = 0;와 AdventurerVisual visual = .. 코드 대체
     // 세이브 불러오기 -> 이후 첫 Update에서 오프라인 동안 끝난 원정이 정산된다
@@ -173,6 +191,9 @@ int main(int argc, char* argv[])
         : AdventurerVisual::Patrol;
 
     SDL_FRect lastAdventurerRect{}; //직전 지난 프레임의 모험가 영역. 클릭 판정용으로 넣어둠.
+
+    int selectedRegion = 0; //다음 원정지. UI가 아직 없으므로 숫자 키로 선택
+
 
     //**************************
     //메인 루프 시작점
@@ -215,10 +236,19 @@ int main(int argc, char* argv[])
             case SDL_EVENT_QUIT:
                 running = false;
                 break;
-            case SDL_EVENT_KEY_DOWN:
+            case SDL_EVENT_KEY_DOWN: //원정지 숫자 선택 추가
                 if (e.key.key == SDLK_ESCAPE)
                 {
                     running = false;
+                }
+                else if (e.key.key >= SDLK_1 && e.key.key <= SDLK_9)   // '1'~'9'는 연속된 값
+                {
+                    const int index = static_cast<int>(e.key.key - SDLK_1);
+                    if (index < camp.GetRegionCount())
+                    {
+                        selectedRegion = index;
+                        SDL_Log("[선택] 다음 원정지: %s", camp.GetRegion(index).name.c_str());
+                    }
                 }
                 break;
             // 모니터 구성·해상도·작업 표시줄이 바뀌면 다시 하단에 붙인다
@@ -237,7 +267,7 @@ int main(int argc, char* argv[])
                     {
                         const vc::sim::TimeSec now = vc::sim::NowSec();
                         // 쉬는 중이면 출발, 돌아와 있으면 전리품 정리
-                        if (!camp.StartExpedition(0, 0, now))
+                        if (!camp.StartExpedition(0, selectedRegion, now))
                         {
                             camp.Collect(0);
                         }

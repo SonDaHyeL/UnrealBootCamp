@@ -9,7 +9,8 @@
 
 namespace vc::sim {
 	struct Region {
-		std::string name;
+		std::string id; //지역 아이디. 세이브 및 이벤트 발생 연결에 쓴다.
+		std::string name; //지역 이름. 일지에 직접적으로 출력된다.
 		TimeSec durationSec = 0; //원정 시 소모 시간
 
 		int difficulty = 5; //이벤트 판정 기본 목표 값
