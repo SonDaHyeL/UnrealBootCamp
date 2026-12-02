@@ -7,6 +7,7 @@
 
 #include <nlohmann/json.hpp>
 #include <optional>
+#include <algorithm>
 
 #include "Camp.h"
 
@@ -91,6 +92,8 @@ namespace vc::sim
             if (m_built[i]) built.push_back(m_data.facilities[i].id);
         }
         j["facilities"] = built;
+
+        j["campStage"] = m_data.campStages[m_stage].id;
 
         json stock = json::object();   // { "iron_sword": 1, ... } — 0개는 안 적음
         for (int i = 0; i < static_cast<int>(m_equipmentStock.size()); ++i)
@@ -205,8 +208,6 @@ namespace vc::sim
                 }
             }
 
-
-
             const ResourceBag inventory = BagFromJson(j.at("inventory"));
             std::vector<std::string> journal = j.value("journal", std::vector<std::string>{});
             const TimeSec savedAt = j.value("savedAt", TimeSec{ 0 });
@@ -216,6 +217,18 @@ namespace vc::sim
             {
                 const int index = m_data.FindFacilityIndex(id);
                 if (index >= 0) built[index] = true;
+            }
+
+            int stage = 0;
+            if (j.contains("campStage"))
+            {
+                const int index = m_data.FindCampStageIndex(j.at("campStage").get<std::string>());
+                if (index >= 0) stage = index;
+            }
+            // 보정: 이미 지은 시설이 요구하는 단계보다 낮을 수 없다 (옛 세이브 · 데이터 변경 대비)
+            for (int i = 0; i < static_cast<int>(built.size()); ++i)
+            {
+                if (built[i]) stage = std::max(stage, m_data.facilities[i].requiredStage);
             }
 
             std::vector<int> stock(m_data.equipment.size(), 0);   // 장비별 창고 보유 수
@@ -237,6 +250,7 @@ namespace vc::sim
             m_lastSeenTime = savedAt;
             m_built = std::move(built);
             m_equipmentStock = std::move(stock);
+            m_stage = stage;
 
             // 정합성: 원정 목록에 없는데 "원정 중"인 모험가는 쉬게 한다
             for (int i = 0; i < GetAdventurerCount(); ++i)

@@ -54,6 +54,54 @@
         "type": "expedition_slots",
         "value": 1
       }
+    },
+
+    {
+      "id": "drill_yard",
+      "name": "고급 훈련장",
+      "description": "모든 사건 판정 +1",
+      "requiredStage": 1,
+      "cost": {
+        "gold": 250,
+        "ore": 15
+      },
+      "effect": {
+        "type": "roll_bonus",
+        "value": 1
+      }
+    },
+
+    {
+      "id": "merchant_wagon",
+      "name": "행상 마차",
+      "description": "원정 금화 +25%",
+      "requiredStage": 1,
+      "cost": {
+        "gold": 200,
+        "leather": 10
+      },
+      "effect": {
+        "type": "gold_bonus_percent",
+        "value": 25
+      }
+    },
+
+    {
+      "id": "command_hall",
+      "name": "작전 본부",
+      "description": "동시 원정 +1",
+      "requiredStage": 2,
+      "cost": {
+        "gold": 500,
+        "wood": 60,
+        "mana_shard": 5
+      },
+      "effect": {
+        "type": "expedition_slots",
+        "value": 1
+      }
     }
+
+
   ]
 }

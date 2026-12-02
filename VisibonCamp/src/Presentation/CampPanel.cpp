@@ -288,6 +288,26 @@ namespace vc::presentation
         // --- 건설 탭 표시---
         void DrawBuildTab(const Camp& camp, PanelAction& action)
         {
+            // ── 캠프 단계 ──
+            const std::vector<CampStageDef>& stages = camp.GetData().campStages;
+            const int stage = camp.GetCampStage();
+            ImGui::Text("캠프 단계: %s (%d / %d)", stages[stage].name.c_str(), stage + 1, static_cast<int>(stages.size()));
+            ImGui::TextDisabled("%s", stages[stage].description.c_str());
+
+            if (stage + 1 < static_cast<int>(stages.size()))
+            {
+                const CampStageDef& next = stages[stage + 1];
+                ImGui::Text("다음 단계: %s — 비용 %s", next.name.c_str(), next.upgradeCost.Describe().c_str());
+                ImGui::SameLine();
+                ImGui::BeginDisabled(!camp.CanUpgradeCamp());
+                if (ImGui::Button("성장")) action.upgradeCamp = true;
+                ImGui::EndDisabled();
+            }
+            else
+            {
+                ImGui::TextDisabled("최고 단계예요.");
+            }
+            ImGui::Separator();
             ImGui::Text("현재 효과: 판정 +%d · 원정 시간 -%d%% · 금화 +%d%% · 동시 원정 %d",
                 camp.GetFacilityBonus(FacilityEffect::RollBonus),
                 camp.GetFacilityBonus(FacilityEffect::DurationReductionPercent),
@@ -309,18 +329,22 @@ namespace vc::presentation
                 {
                     ImGui::TextColored(ImVec4(0.55f, 0.9f, 0.55f, 1.0f), "  지음");
                 }
+                else if (!camp.IsFacilityUnlocked(i))
+                {
+                    ImGui::TextDisabled("  잠김: [%s] 단계부터", stages[def.requiredStage].name.c_str());
+                }
                 else
                 {
                     ImGui::Text("  비용: %s", def.cost.Describe().c_str());
                     ImGui::SameLine();
-                    ImGui::BeginDisabled(!camp.CanBuild(i));   // 자원이 모자라면 회색
+                    ImGui::BeginDisabled(!camp.CanBuild(i));
                     if (ImGui::Button("짓기"))
                     {
                         action.buildFacility = i;
                     }
                     ImGui::EndDisabled();
                 }
-
+                
                 ImGui::Spacing();
                 ImGui::PopID();
             }

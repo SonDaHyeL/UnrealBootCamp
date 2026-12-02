@@ -52,6 +52,8 @@ namespace vc::sim
         m_dirty = true;
         m_inventory.Clear();
         m_lastSeenTime = 0;
+
+        m_stage = 0;
     }
 
     void Camp::AddJournal(std::string line)
@@ -187,8 +189,9 @@ namespace vc::sim
     }
     bool Camp::CanBuild(int facilityIndex) const
     {
-        return IsValidFacility(facilityIndex) && !IsBuilt(facilityIndex) &&
-               m_inventory.Covers(m_data.facilities[facilityIndex].cost);
+
+        return IsFacilityUnlocked(facilityIndex) && !IsBuilt(facilityIndex) &&
+            m_inventory.Covers(m_data.facilities[facilityIndex].cost);
     }
     bool Camp::Build(int facilityIndex)
     {
@@ -215,6 +218,29 @@ namespace vc::sim
         return total;
     }
 
+    // 캠프 자체 업그레이드 관리
+    bool Camp::IsFacilityUnlocked(int facilityIndex) const
+    {
+        return IsValidFacility(facilityIndex) && m_data.facilities[facilityIndex].requiredStage <= m_stage;
+    }
+    bool Camp::CanUpgradeCamp() const
+    {
+        const int next = m_stage + 1;
+        if (next >= static_cast<int>(m_data.campStages.size())) return false;   // 이미 최고 단계
+        return m_inventory.Covers(m_data.campStages[next].upgradeCost);
+    }
+    bool Camp::UpgradeCamp()
+    {
+        if (!CanUpgradeCamp()) return false;
+
+        const CampStageDef& next = m_data.campStages[m_stage + 1];
+        m_inventory.Subtract(next.upgradeCost);
+        ++m_stage;
+
+        AddJournal("캠프가 성장했다! 이제 [" + next.name + "] — " + next.description);
+        AddJournal("  사용: " + next.upgradeCost.Describe());
+        return true;
+    }
 
     // ========= 원정 관리 =========
     TimeSec Camp::GetExpeditionDuration(int regionIndex) const

@@ -1,0 +1,29 @@
+﻿{
+  "stages": [
+    {
+      "id": "campfire",
+      "name": "모닥불",
+      "description": "불 하나, 통나무 의자",
+      "upgradeCost": {}
+    },
+    {
+      "id": "camp",
+      "name": "캠프",
+      "description": "천막이 서고 시설이 늘어서기 시작한다",
+      "upgradeCost": {
+        "gold": 300,
+        "wood": 40
+      }
+    },
+    {
+      "id": "village",
+      "name": "작은 마을",
+      "description": "목책을 두른 작은 마을",
+      "upgradeCost": {
+        "gold": 800,
+        "wood": 80,
+        "ore": 20
+      }
+    }
+  ]
+}

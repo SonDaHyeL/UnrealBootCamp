@@ -223,6 +223,21 @@ namespace vc::presentation
         const float flare = (m_flareUntil > appTime) ? static_cast<float>((m_flareUntil - appTime) / kFlareSec) : 0.0f;
         DrawPlaceholderCampfire(r, l.fireCenterX, l.fireBottomY, appTime, flare);
 
+        // 캠프 단계 장식 : 모닥불 오른쪽(시설은 왼쪽으로 늘어선다)
+            const int stage = camp.GetCampStage();
+        if (stage >= 1)   // 캠프: 천막 두 채
+        {
+            DrawPlaceholderTent(r, l.fireCenterX + 280.0f, l.fireBottomY);
+            DrawPlaceholderTent(r, l.fireCenterX + 380.0f, l.fireBottomY);
+        }
+        if (stage >= 2)   // 작은 마을: 목책
+        {
+            for (int k = 0; k < 6; ++k)
+            {
+                DrawPlaceholderFence(r, l.fireCenterX + 480.0f + 70.0f * k, l.fireBottomY);
+            }
+        }
+
         // 지은 시설: 모닥불 왼쪽으로 늘어선다
         int builtSlot = 0;
         for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)

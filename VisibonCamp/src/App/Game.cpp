@@ -73,6 +73,7 @@ namespace vc::app
             if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);
             if (action.equipEquipment >= 0) camp.Equip(action.adventurerIndex, action.equipEquipment);
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
+            if (action.upgradeCamp)         camp.UpgradeCamp();
         }
     }
 

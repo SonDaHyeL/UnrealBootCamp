@@ -20,6 +20,8 @@ namespace vc::presentation
         int craftEquipment = -1;   //만들 장비
         int equipEquipment = -1;   //adventurerIndex에게 장착할 장비
         int unequipSlot = -1;
+
+        bool upgradeCamp = false;   // 캠프 성장 버튼
     };
 
     // 프레임을 넘어 기억해야 하는 패널 상태

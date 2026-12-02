@@ -71,6 +71,32 @@ namespace vc::presentation
         FillPixels(r, originX, originY, 14, 22, 4, 8);
     }
 
+    void DrawPlaceholderTent(SDL_Renderer* r, float centerX, float bottomY)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        SDL_SetRenderDrawColor(r, 200, 180, 130, 255);   // 천 (위로 갈수록 좁아짐)
+        FillPixels(r, originX, originY, 14, 12, 4, 3);
+        FillPixels(r, originX, originY, 11, 15, 10, 4);
+        FillPixels(r, originX, originY, 8, 19, 16, 5);
+        FillPixels(r, originX, originY, 5, 24, 22, 6);
+        SDL_SetRenderDrawColor(r, 90, 70, 50, 255);      // 입구
+        FillPixels(r, originX, originY, 14, 23, 4, 7);
+    }
+
+    void DrawPlaceholderFence(SDL_Renderer* r, float centerX, float bottomY)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        SDL_SetRenderDrawColor(r, 120, 85, 50, 255);
+        FillPixels(r, originX, originY, 6, 20, 3, 10);    // 기둥
+        FillPixels(r, originX, originY, 22, 20, 3, 10);
+        FillPixels(r, originX, originY, 4, 22, 24, 2);    // 가로대
+        FillPixels(r, originX, originY, 4, 26, 24, 2);
+    }
+
     void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha)
     {
         const ImVec2 textSize = ImGui::CalcTextSize(text);

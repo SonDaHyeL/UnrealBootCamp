@@ -43,6 +43,11 @@ namespace vc::sim {
 		int GetFacilityBonus(FacilityEffect effect) const;   // 지은 시설들의 효과 합계
 		TimeSec GetExpeditionDuration(int regionIndex) const; // 시설 효과가 반영된 실제 원정 시간
 	
+		// 캠프 단계
+		int GetCampStage() const { return m_stage; }       // 0 = 모닥불
+		bool CanUpgradeCamp() const;                       // 다음 단계가 있고 자원이 충분한가
+		bool UpgradeCamp();
+		bool IsFacilityUnlocked(int facilityIndex) const;  // 지금 단계에서 지을 수 있는 시설인가
 
 		//장비 관리
 		bool CanCraft(int equipmentIndex) const;                 // 자원이 충분한가
@@ -107,7 +112,7 @@ namespace vc::sim {
 		void FinishExpedition(const Expedition& expedition);	// 원정 한 건의 귀환 처리
 		std::vector<Expedition> m_expeditions;                 // 진행 중인 원정들
 
-
+		int m_stage = 0; //캠프 단계
 		
 	};
 }

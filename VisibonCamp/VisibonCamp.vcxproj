@@ -199,6 +199,7 @@
     <ClInclude Include="src\Presentation\Walker.h" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="assets\data\camp_stages.json" />
     <None Include="assets\data\equipment.json" />
     <None Include="assets\data\events.json" />
     <None Include="assets\data\facilities.json" />

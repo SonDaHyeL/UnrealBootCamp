@@ -137,6 +137,7 @@ namespace vc::data
                 }
                 data.events.push_back(def);
             }
+
             // 지역이 지정된 이벤트만 센다 (모든 지역 공통 이벤트는 특징이 아니므로)
             for (const EventDef& e : data.events)
             {
@@ -146,6 +147,19 @@ namespace vc::data
                     if (index >= 0) data.regions[index].focusStats[static_cast<int>(e.stat)] = true;
                 }
             }
+
+            // ── 캠프 단계 (시설보다 먼저: 시설의 requiredStage를 검사하려고) ──
+            const json stages = ReadOrThrow(dataDir / "camp_stages.json");
+            for (const json& sj : stages.at("stages"))
+            {
+                CampStageDef def;
+                def.id = sj.at("id").get<std::string>();
+                def.name = sj.at("name").get<std::string>();
+                def.description = sj.value("description", std::string{});
+                def.upgradeCost = ParseBag(sj.value("upgradeCost", json::object()));
+                data.campStages.push_back(def);
+            }
+            if (data.campStages.empty()) throw std::runtime_error("캠프 단계가 하나도 없음");
 
             // ── 시설 ──
             const json facilities = ReadOrThrow(dataDir / "facilities.json");
@@ -161,6 +175,12 @@ namespace vc::data
                 
                 def.effect = LookUp(kEffectTable, effect.at("type").get<std::string>(), "시설 효과");
                 def.value = effect.at("value").get<int>();
+
+                def.requiredStage = fj.value("requiredStage", 0);
+                if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
+                {
+                    throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");
+                }
 
                 data.facilities.push_back(def);   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
             }

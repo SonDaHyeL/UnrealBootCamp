@@ -36,7 +36,9 @@ namespace vc::sim
         std::string description;
         ResourceBag cost;
         FacilityEffect effect = FacilityEffect::RollBonus;
+        
         int value = 0;
+        int requiredStage = 0;
     };
 
     // 장비 정의
@@ -50,12 +52,22 @@ namespace vc::sim
         Stats bonus{ 0, 0, 0, 0 };    // Stats의 기본값은 1. 그러므로 0으로 명시해야 한다
     };
 
+    // 캠프 단계 정의
+    struct CampStageDef
+    {
+        std::string id;
+        std::string name;
+        std::string description;
+        ResourceBag upgradeCost;      // 이 단계로 "오르는" 비용
+    };
+
     struct GameData
     {
         std::vector<JobDef> jobs;
         std::vector<Region> regions;
         std::vector<EventDef> events;
         std::vector<EquipmentDef> equipment;
+        std::vector<CampStageDef> campStages;
 
         // 없으면 nullptr
         const JobDef* FindJob(Job job) const
@@ -93,6 +105,15 @@ namespace vc::sim
             for (int i = 0; i < static_cast<int>(equipment.size()); ++i)
             {
                 if (equipment[i].id == id) return i;
+            }
+            return -1;
+        }
+
+        int FindCampStageIndex(const std::string& id) const   // 없으면 -1
+        {
+            for (int i = 0; i < static_cast<int>(campStages.size()); ++i)
+            {
+                if (campStages[i].id == id) return i;
             }
             return -1;
         }
