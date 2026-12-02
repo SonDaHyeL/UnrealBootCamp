@@ -38,11 +38,19 @@ namespace vc::platform
         // 지금은 main에서 히트 영역(사각형) 밖일 때 켠다. 스프라이트가 생기면 알파 마스크로 정밀 판정 예정.
         void SetClickThrough(bool enabled);
 
+
+        // 현재 띠 위에 펼칠 패널 높이.(0이면 닫힌 상태.) 창 전체 = 패널 + 띠, 작업 표시줄 위에 다시 붙인다!
+        void SetPanelHeight(int height);
+        int GetPanelHeight() const { return m_panelHeight; }
+        int GetTotalHeight() const { return m_panelHeight + m_config.height; }
+
+
     private:
         Config m_config{};
         SDL_Window* m_window = nullptr;
         SDL_Renderer* m_renderer = nullptr;
         int m_width = 0;
+        int m_panelHeight = 0;
 
         //SetClickThrough(bool enabled)
         void* m_hwnd = nullptr; //실제 타입은 HWND

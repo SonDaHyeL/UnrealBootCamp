@@ -12,7 +12,7 @@ namespace vc::sim {
 	enum class Resource { Gold, Wood, Ore, Leather, ManaShard, Count };
 	constexpr int kResourceCount = static_cast<int>(Resource::Count); 
 
-	
+	const char* GetResourceName(Resource resource);
 
 	struct ResourceBag {
 		std::array<int, kResourceCount> amounts{};

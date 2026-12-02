@@ -46,6 +46,8 @@ namespace vc::sim {
 		int GetRegionCount() const { return static_cast<int>(m_data.regions.size()); }
 		const Region& GetRegion(int index) const { return m_data.regions[index]; }
 
+		const GameData& GetData() const { return m_data; } //직업 이름 출력용
+
 		//파일 세이브
 		nlohmann::json ToJson() const;
 		//지역 목록은 세이브에 없으므로 반드시 초기화 뒤에 호출.

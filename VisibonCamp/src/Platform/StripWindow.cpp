@@ -105,8 +105,10 @@ namespace vc::platform
         }
 
         m_width = area.w;
-        SDL_SetWindowSize(m_window, area.w, m_config.height);
-        SDL_SetWindowPosition(m_window, area.x, area.y + area.h - m_config.height);
+        const int totalHeight = GetTotalHeight();
+
+        SDL_SetWindowSize(m_window, area.w, totalHeight);
+        SDL_SetWindowPosition(m_window, area.x, area.y + area.h - totalHeight);
     }
 
 
@@ -118,5 +120,11 @@ namespace vc::platform
         ex = enabled ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
         m_clickThrough = enabled;
+    }
+
+    void StripWindow::SetPanelHeight(int height)
+    {
+        m_panelHeight = height < 0 ? 0 : height;
+        DockToWorkArea();   // 아래쪽(띠)은 그대로 두고 위로 늘어나도록 위치를 다시 잡는다
     }
 }

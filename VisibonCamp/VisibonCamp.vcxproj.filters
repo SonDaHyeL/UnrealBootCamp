@@ -45,6 +45,7 @@
     <ClCompile Include="src\Core\SaveFile.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Data\DataLoader.cpp" />
+    <ClCompile Include="src\Presentation\CampPanel.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -78,6 +79,7 @@
     <ClInclude Include="src\Core\SaveFile.h" />
     <ClInclude Include="src\Simulation\GameData.h" />
     <ClInclude Include="src\Data\DataLoader.h" />
+    <ClInclude Include="src\Presentation\CampPanel.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

@@ -7,6 +7,10 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
+#include <imgui.h>
+#include <imgui_impl_sdl3.h>
+#include <imgui_impl_sdlrenderer3.h>
+
 #include <cmath>
 #include <string>
 #include <filesystem>
@@ -16,6 +20,7 @@
 #include "Platform/TrayIcon.h"
 #include "Presentation/SpriteSheet.h"   
 #include "Presentation/Walker.h"
+#include "Presentation/CampPanel.h"
 
 #include "Simulation/Camp.h"
 
@@ -108,6 +113,25 @@ namespace
         return std::string(VC_ASSET_ROOT) + relative;
     }
 
+
+    constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
+    constexpr float kPanelWidth = 560.0f;
+    constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
+
+    // ImGui 한글 글꼴. 개발 중엔 Windows 기본 "맑은 고딕"
+    // (배포 때는 라이선스가 자유로운 픽셀 글꼴을 assets/fonts에 넣어 교체할 것)
+    void SetupImGuiFont()
+    {
+        const char* kFontPath = "C:/Windows/Fonts/malgun.ttf";
+        if (std::filesystem::exists(kFontPath))
+        {
+            ImGui::GetIO().Fonts->AddFontFromFileTTF(kFontPath, 16.0f);
+        }
+        else
+        {
+            SDL_Log("Korean font not found: %s (Korean text will show as ?)", kFontPath);
+        }
+    }
  
 }
 
@@ -192,8 +216,7 @@ int main(int argc, char* argv[])
 
     SDL_FRect lastAdventurerRect{}; //직전 지난 프레임의 모험가 영역. 클릭 판정용으로 넣어둠.
 
-    int selectedRegion = 0; //다음 원정지. UI가 아직 없으므로 숫자 키로 선택
-
+   
 
     //**************************
     //메인 루프 시작점
@@ -201,6 +224,21 @@ int main(int argc, char* argv[])
 
     vc::platform::TrayIcon tray;
     tray.Create(strip);     // 실패해도 게임은 계속 돌게 (로그만)
+
+    // ── Dear ImGui ──
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGui::GetIO().IniFilename = nullptr;   // imgui.ini 안 만들기 (패널 위치는 코드로 고정)
+    ImGui::StyleColorsDark();
+    SetupImGuiFont();
+    ImGui_ImplSDL3_InitForSDLRenderer(strip.GetWindow(), strip.GetRenderer());   // 입력·창
+    ImGui_ImplSDLRenderer3_Init(strip.GetRenderer());                            // 그리기
+
+    bool panelOpen = false;
+    vc::presentation::CampPanelState panelState;
+    SDL_FRect lastCampfireRect{};   // 지난 프레임의 모닥불 영역 (클릭 판정용)
+
+
 
     //모험가 스프라이트 — 실패해도 모닥불은 계속 보이게 (로그만)
     vc::presentation::SpriteSheet adventurerSheet;
@@ -211,7 +249,6 @@ int main(int argc, char* argv[])
     vc::presentation::Walker adventurer;
     adventurer.centerX = strip.GetWidth() * 0.5f - kWalkRange * 0.5f;
 
-    const Uint64 frameNs = SDL_NS_PER_SECOND / kTargetFps;
     const Uint64 startNs = SDL_GetTicksNS();
     Uint64 prevNs = startNs;                  // dt 계산용 (지난 프레임 시각)
     bool running = true;
@@ -231,24 +268,16 @@ int main(int argc, char* argv[])
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
+            ImGui_ImplSDL3_ProcessEvent(&e);   //마우스·키보드를 ImGui에도 전달
             switch (e.type)
             {
             case SDL_EVENT_QUIT:
                 running = false;
                 break;
-            case SDL_EVENT_KEY_DOWN: //원정지 숫자 선택 추가
+            case SDL_EVENT_KEY_DOWN:
                 if (e.key.key == SDLK_ESCAPE)
                 {
                     running = false;
-                }
-                else if (e.key.key >= SDLK_1 && e.key.key <= SDLK_9)   // '1'~'9'는 연속된 값
-                {
-                    const int index = static_cast<int>(e.key.key - SDLK_1);
-                    if (index < camp.GetRegionCount())
-                    {
-                        selectedRegion = index;
-                        SDL_Log("[선택] 다음 원정지: %s", camp.GetRegion(index).name.c_str());
-                    }
                 }
                 break;
             // 모니터 구성·해상도·작업 표시줄이 바뀌면 다시 하단에 붙인다
@@ -260,27 +289,43 @@ int main(int argc, char* argv[])
                 strip.DockToWorkArea();
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (e.button.button == SDL_BUTTON_LEFT && visual == AdventurerVisual::Patrol)
+            {
+                // 패널(ImGui) 위의 클릭은 ImGui 몫
+                if (e.button.button != SDL_BUTTON_LEFT || ImGui::GetIO().WantCaptureMouse) break;
+
+                const SDL_FPoint p{ e.button.x, e.button.y };
+                if (SDL_PointInRectFloat(&p, &lastCampfireRect))
                 {
-                    const SDL_FPoint p{ e.button.x, e.button.y };
-                    if (SDL_PointInRectFloat(&p, &lastAdventurerRect))
+                    panelOpen = !panelOpen;   // 모닥불 클릭 = 패널 열기/닫기
+                }
+                else if (visual == AdventurerVisual::Patrol && SDL_PointInRectFloat(&p, &lastAdventurerRect))
+                {
+                    // 돌아온 모험가 = 주머니 정리, 쉬는 모험가 = 패널 열기 (출발은 패널에서)
+                    if (camp.Collect(0))
                     {
-                        const vc::sim::TimeSec now = vc::sim::NowSec();
-                        // 쉬는 중이면 출발, 돌아와 있으면 전리품 정리
-                        if (!camp.StartExpedition(0, selectedRegion, now))
-                        {
-                            camp.Collect(0);
-                        }
-                        SaveCamp(camp, savePath); //클릭 시(원정 출발&전리품 정리 직후) 저장됨. 
+                        SaveCamp(camp, savePath);
+                    }
+                    else
+                    {
+                        panelOpen = true;
                     }
                 }
                 break;
+            }
             default:
                 break;
             }
         }
 
 
+        // 패널 열림 상태에 맞춰 창 높이를 맞춘다 (패널의 X 버튼으로 닫힌 경우도 여기서 반영)
+        const int wantPanelHeight = panelOpen ? kPanelHeight : 0;
+        if (strip.GetPanelHeight() != wantPanelHeight)
+        {
+            strip.SetPanelHeight(wantPanelHeight);
+        }
+
+        //숨김 상태 체크
         if (SDL_GetWindowFlags(strip.GetWindow()) & SDL_WINDOW_HIDDEN) { SDL_Delay(1000); continue; }
 
         // dt: 지난 프레임부터 흐른 시간(초). 숨김 복귀 직후 순간이동하지 않게 상한을 둔다
@@ -312,14 +357,15 @@ int main(int argc, char* argv[])
 
 
         // 모닥불 위치: 판정과 그리기가 같은 값을 써야 히트 박스가 그림과 겹친다
+        const float stripTop = static_cast<float>(strip.GetPanelHeight());
         const float fireCenterX = strip.GetWidth() * 0.5f;
-        const float fireBottomY = static_cast<float>(strip.GetHeight());
+        const float fireBottomY = stripTop + static_cast<float>(strip.GetHeight());
         const SDL_FRect campfireRect{
             fireCenterX - 16.0f * kPixelScale,
             fireBottomY - 32.0f * kPixelScale,
             32.0f * kPixelScale,
             32.0f * kPixelScale};
-
+        lastCampfireRect = campfireRect;
 
 
         // 모험가 이동. 범위는 매 프레임 모닥불 기준으로 (띠 폭이 바뀌어도 따라가게)
@@ -382,11 +428,14 @@ int main(int argc, char* argv[])
         SDL_GetWindowPosition(strip.GetWindow(), &wx, &wy);
         const SDL_FPoint local{ gx - wx, gy - wy };
 
-       //히트 판정. 화면 외부에 있을 경우는 판정에서 제외된다.
+       // ======== 히트 판정. 화면 외부에 있을 경우는 판정에서 제외된다. ======== 
         const bool adventurerVisible = adventurerSheet.IsLoaded() && visual != AdventurerVisual::Away;
+        const SDL_FRect panelRect{ fireCenterX - kPanelWidth * 0.5f, 0.0f,
+                                   kPanelWidth, static_cast<float>(strip.GetPanelHeight()) };
         const bool overSomething =
             SDL_PointInRectFloat(&local, &campfireRect) ||
-            (adventurerVisible && SDL_PointInRectFloat(&local, &adventurerRect));
+            (adventurerVisible && SDL_PointInRectFloat(&local, &adventurerRect)) ||
+            (panelOpen && SDL_PointInRectFloat(&local, &panelRect));
 
         // 모닥불·모험가 위가 아니면 클릭을 뒤(바탕화면)로 통과시킨다
         strip.SetClickThrough(!overSomething);
@@ -399,6 +448,41 @@ int main(int argc, char* argv[])
 
         const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
         DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec);
+
+
+
+        // ── ImGui 프레임: 패널 UI 만들기 ──
+        ImGui_ImplSDLRenderer3_NewFrame();
+        ImGui_ImplSDL3_NewFrame();
+        ImGui::NewFrame();
+
+        if (panelOpen)
+        {
+            ImGui::SetNextWindowPos(ImVec2(panelRect.x, 0.0f));
+            ImGui::SetNextWindowSize(ImVec2(kPanelWidth, static_cast<float>(kPanelHeight) - 4.0f));
+            const ImGuiWindowFlags flags =
+                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
+
+            // &panelOpen: 제목줄의 X 버튼을 누르면 false가 된다 → 다음 프레임 (e)에서 창이 줄어든다
+            if (ImGui::Begin("모닥불 캠프", &panelOpen, flags))
+            {
+                const vc::presentation::PanelAction action =
+                    vc::presentation::DrawCampPanel(camp, panelState, nowSec);
+
+                if (action.startExpedition && camp.StartExpedition(0, action.regionIndex, nowSec))
+                {
+                    SaveCamp(camp, savePath);
+                }
+                if (action.collect && camp.Collect(0))
+                {
+                    SaveCamp(camp, savePath);
+                }
+            }
+            ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
+        }
+
+        ImGui::Render();   // 그릴 데이터 확정 (실제로 화면에 그리는 건 아래에서)
+
 
 
         //**********************
@@ -427,7 +511,7 @@ int main(int argc, char* argv[])
         if (const auto& exp = camp.GetExpedition())
         {
             const float barW = 32.0f * kPixelScale;
-            const SDL_FRect back{ fireCenterX - barW * 0.5f, 4.0f, barW, 6.0f };
+            const SDL_FRect back{ fireCenterX - barW * 0.5f, stripTop + 4.0f, barW, 6.0f };
             const SDL_FRect fill{ back.x, back.y, barW * exp->GetProgress(nowSec), back.h };
             SDL_SetRenderDrawColor(r, 40, 30, 20, 180);
             SDL_RenderFillRect(r, &back);
@@ -441,7 +525,7 @@ int main(int argc, char* argv[])
         SDL_snprintf(goldText, sizeof(goldText), "Gold %d", camp.GetInventory()[vc::sim::Resource::Gold]);
         const float textW = static_cast<float>(SDL_strlen(goldText) * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
         const float textX = fireCenterX - textW * 0.5f;   // 모닥불 가운데 정렬
-        const float textY = 14.0f;                        // 진행 바(y 4~10) 아래, 불꽃(y≈45) 위
+        const float textY = stripTop + 14.0f;             // 금화 소지량 위치!
 
         SDL_SetRenderDrawColor(r, 0, 0, 0, 200);          // 그림자 (바탕화면 위에서도 읽히게)
         SDL_RenderDebugText(r, textX + 1.0f, textY + 1.0f, goldText);
@@ -449,21 +533,27 @@ int main(int argc, char* argv[])
         SDL_RenderDebugText(r, textX, textY, goldText);
 
 
-
+        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), r);
         SDL_RenderPresent(r);
 
-        // vsync 대신 프레임 제한 (저전력)
+        // vsync 대신 프레임 제한 (저전력). 패널이 열려 있으면 30fps
+        const Uint64 targetNs = SDL_NS_PER_SECOND / (panelOpen ? kPanelFps : kTargetFps);
         const Uint64 elapsedNs = SDL_GetTicksNS() - frameStartNs;
-        if (elapsedNs < frameNs)
+        if (elapsedNs < targetNs)
         {
-            SDL_DelayNS(frameNs - elapsedNs);
+            SDL_DelayNS(targetNs - elapsedNs);
         }
     }
 
 
     SaveCamp(camp, savePath);   // 종료 시 저장 (트레이 "종료"·ESC)
 
-    // 정리 순서: 텍스처 → 트레이 → 창(렌더러). 텍스처는 렌더러보다 먼저 지워야 한다
+    // ImGui가 만든 글꼴 텍스처도 렌더러보다 먼저 지워야 한다
+    ImGui_ImplSDLRenderer3_Shutdown();
+    ImGui_ImplSDL3_Shutdown();
+    ImGui::DestroyContext();
+
+    // 정리 순서: 텍스처 -> 트레이 -> 창(렌더러). 텍스처는 렌더러보다 먼저 지워야 한다
     adventurerSheet.Destroy();
     tray.Destroy();
     strip.Destroy();
