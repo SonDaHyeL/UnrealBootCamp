@@ -76,9 +76,10 @@ namespace vc::sim
     }
 
     // ---- 원정 관리 ----
-    void Camp::Update(TimeSec now)
+    std::vector<int> Camp::Update(TimeSec now)
     {
-        if (now < m_lastSeenTime) return;   // 시간 조작 방지
+        std::vector<int> returned; //이번에 돌아온 모험가들. 
+        if (now < m_lastSeenTime) return returned;   // 시간 조작 방지
         m_lastSeenTime = now;
 
         // 귀환 시각 순서로 정렬 → 앞에서부터 끝난 것을 처리 (오프라인에서 여러 개가 끝나도 일지 순서가 자연스럽게)
@@ -90,7 +91,9 @@ namespace vc::sim
             const Expedition finished = m_expeditions.front();   // 복사! 아래 erase 뒤엔 front()가 사라진다
             m_expeditions.erase(m_expeditions.begin());
             FinishExpedition(finished);
+            returned.push_back(finished.adventurerIndex); //연출용. 
         }
+        return returned;
     }
     void Camp::FinishExpedition(const Expedition& expedition)
     {

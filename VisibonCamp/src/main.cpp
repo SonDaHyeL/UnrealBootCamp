@@ -36,12 +36,14 @@ namespace
     constexpr int kPixelScale = 3;     // 32x32 도트 x3 = 96px (미결정 — 띠 높이와 함께 조정)
     constexpr int kTargetFps = 15;     // 기획서: 애니메이션 12~15fps
 
+    constexpr double kFlareSec = 2.5;    // 귀환 시 모닥불이 타오르는 시간
+    constexpr double kBubbleSec = 6.0;   // 말풍선 표시 시간 (마지막 1초는 흐려짐)
 
-    constexpr int kSpriteSize = 32;            // [NEW] 도트 한 칸 크기
-    constexpr float kWalkRange = 200.0f;       // [NEW] 모닥불 중심에서 좌우로 걸어갈 거리(px)
-    constexpr double kMaxFrameDt = 0.1;        // [NEW] 숨김 후 복귀 등으로 dt가 튀는 것 방지
+    constexpr int kSpriteSize = 32;            // 도트 한 칸 크기
+    constexpr float kWalkRange = 200.0f;       // 모닥불 중심에서 좌우로 걸어갈 거리(px)
+    constexpr double kMaxFrameDt = 0.1;        // 숨김 후 복귀 등으로 dt가 튀는 것 방지
 
-    constexpr Uint64 kAutoSaveIntervalNs = 60 * SDL_NS_PER_SECOND;   // 기획서: 60초마다 저장
+    constexpr Uint64 kAutoSaveIntervalNs = 60 * SDL_NS_PER_SECOND;   //60초마다 저장
 
     // ======= 세이브&로드 ======= 
     // %APPDATA%\Visibon\VisibonCamp\save.json (폴더는 SDL이 만들어 줌!)
@@ -70,15 +72,18 @@ namespace
     // 화면에서 모험가가 어떤 연출 중인지 (Simulation 상태와 별개의 enum)
     enum class AdventurerVisual { Patrol, Leaving, Away, Arriving };
 
-    // [NEW] 모험가 한 명의 "화면 쪽" 상태 묶음 (Simulation 상태와 별개)
+    // 모험가 한 명의 "화면 쪽" 상태 묶음 (Simulation 상태와 별개)
     struct AdventurerView
     {
         vc::presentation::Walker walker;
         AdventurerVisual visual = AdventurerVisual::Patrol;
         SDL_FRect lastRect{};   // 지난 프레임의 영역 (클릭 판정용)
+
+        bool pendingBubble = false; //말풍선 상태
+        double bubbleUntil = 0.0f; //말풍선 유지 시간
     };
 
-    // [NEW] 직업별 임시 색 (직업 스프라이트가 생기기 전까지)
+    //직업별 임시 색 (직업 스프라이트가 생기기 전까지)
     SDL_Color JobTint(vc::sim::Job job)
     {
         switch (job)
@@ -91,7 +96,7 @@ namespace
         return { 255, 255, 255, 255 };
     }
 
-    // [NEW] Simulation 상태 → 화면 연출 (2-1의 switch를 함수로 옮긴 것)
+    //Simulation 상태 > 화면 연출
     void UpdateAdventurerView(AdventurerView& view, vc::sim::AdventurerState simState,
         double dt, float offscreenX, float homeX)
     {
@@ -127,8 +132,6 @@ namespace
         }
     }
 
-
-
     // 32x32 그리드 좌표(px, py, w, h)를 화면에 kPixelScale 배율로 칠한다.
     void FillPixels(SDL_Renderer* r, float originX, float originY, int px, int py, int w, int h)
     {
@@ -140,30 +143,61 @@ namespace
         SDL_RenderFillRect(r, &rect);
     }
 
-    // 임시 모닥불: 32x32 칸 안에 통나무 + 흔들리는 불꽃. 스프라이트가 생기면 교체.
-    void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec)
+    // 임시 모닥불. flare(0~1)가 클수록 불꽃이 크게 타오른다 (귀환 알림)
+    void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float flare)
     {
         const float originX = centerX - 16.0f * kPixelScale;
         const float originY = bottomY - 32.0f * kPixelScale;
 
-        // 통나무 (갈색 / 그림자)
+        // 타오를 때 뒤쪽에 은은한 빛 (반투명)
+        if (flare > 0.0f)
+        {
+            SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(70.0f * flare));
+            FillPixels(r, originX, originY, 4, 6, 24, 24);
+        }
+
+        // 통나무
         SDL_SetRenderDrawColor(r, 110, 66, 38, 255);
         FillPixels(r, originX, originY, 6, 27, 20, 3);
         SDL_SetRenderDrawColor(r, 74, 42, 26, 255);
         FillPixels(r, originX, originY, 9, 29, 14, 2);
 
-        // 불꽃: 프레임마다 높이를 살짝 흔든다
         const int flicker1 = static_cast<int>(std::round(std::sin(timeSec * 7.0) * 1.5));
         const int flicker2 = static_cast<int>(std::round(std::sin(timeSec * 11.0 + 1.3) * 1.5));
+        const int boost = static_cast<int>(std::round(flare * 7.0f));   // 최대 7칸 더 높게
+        const int widen = boost / 3;                                     // 바깥 불꽃은 조금 넓게
 
-        SDL_SetRenderDrawColor(r, 214, 72, 32, 255);    // 바깥 불꽃 (빨강)
-        FillPixels(r, originX, originY, 10, 15 + flicker1, 12, 12 - flicker1);
+        SDL_SetRenderDrawColor(r, 214, 72, 32, 255);    // 바깥 (빨강)
+        FillPixels(r, originX, originY, 10 - widen, 15 + flicker1 - boost, 12 + widen * 2, 12 - flicker1 + boost);
         SDL_SetRenderDrawColor(r, 244, 146, 44, 255);   // 중간 (주황)
-        FillPixels(r, originX, originY, 12, 18 + flicker2, 8, 9 - flicker2);
+        FillPixels(r, originX, originY, 12, 18 + flicker2 - boost, 8, 9 - flicker2 + boost);
         SDL_SetRenderDrawColor(r, 255, 226, 120, 255);  // 안쪽 (노랑)
-        FillPixels(r, originX, originY, 14, 22 + flicker1, 4, 5 - flicker1);
+        FillPixels(r, originX, originY, 14, 22 + flicker1 - boost / 2, 4, 5 - flicker1 + boost / 2);
     }
-    
+    // 말풍선: (x, y)가 왼쪽 위. alpha(0~1)로 흐려짐. ImGui::NewFrame() ~ Render() 사이에서 호출
+    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha)
+    {
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        const float padX = 6.0f;
+        const float padY = 3.0f;
+        const ImVec2 min{ x, y };
+        const ImVec2 max{ x + textSize.x + padX * 2.0f, y + textSize.y + padY * 2.0f };
+
+        auto withAlpha = [alpha](int rr, int gg, int bb, int aa)
+            {
+                return IM_COL32(rr, gg, bb, static_cast<int>(static_cast<float>(aa) * alpha));
+            };
+        const ImU32 background = withAlpha(255, 250, 235, 240);
+        const ImU32 border = withAlpha(60, 40, 25, 255);
+
+        drawList->AddRectFilled(min, max, background, 4.0f);   // 4.0f = 둥근 모서리
+        drawList->AddRect(min, max, border, 4.0f);
+        // 꼬리: 말하는 사람(왼쪽 아래) 쪽으로
+        drawList->AddTriangleFilled(ImVec2(min.x + 6.0f, max.y - 1.0f), ImVec2(min.x + 14.0f, max.y - 1.0f),
+            ImVec2(min.x + 1.0f, max.y + 6.0f), background);
+        drawList->AddText(ImVec2(min.x + padX, min.y + padY), withAlpha(40, 30, 20, 255), text);
+    }
+
 
     // 개발 중에는 프로젝트의 assets 원본을 바로 읽는다.
     // → 그림을 고치면 빌드 없이 다시 실행만 하면 반영됨
@@ -193,7 +227,6 @@ namespace
             SDL_Log("Korean font not found: %s (Korean text will show as ?)", kFontPath);
         }
     }
-
 
     // 임시 건물: 32x32 칸에 벽 + 계단식 지붕 + 문. 시설 스프라이트가 생기면 교체
     void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant)
@@ -252,15 +285,12 @@ int main(int argc, char* argv[])
     }
 #endif
 
-
     vc::platform::StripWindow strip;
     if (!strip.Create({.height = kStripHeight, .alwaysOnTop = true}))
     {
         SDL_Quit();
         return 1;
     }
-
-
 
     vc::sim::Camp camp;
     camp.Init(gameData);
@@ -289,9 +319,7 @@ int main(int argc, char* argv[])
 
     size_t printedJournal = camp.GetJournal().size();   // 불러온 옛 일지는 다시 출력하지 않음
 
-   
-
-    //**************************
+       //**************************
     //메인 루프 시작점
     //**************************
 
@@ -361,7 +389,7 @@ int main(int argc, char* argv[])
     bool running = true;
     
     Uint64 lastSaveNs = SDL_GetTicksNS(); //자동 저장 타이머 추가
-
+    double flareUntil = 0.0;   // 모닥불 타오름이 끝나는 시각 
 
     while (running)
     {
@@ -448,12 +476,22 @@ int main(int argc, char* argv[])
         const Uint64 nowNs = SDL_GetTicksNS();
         const double dt = SDL_min(static_cast<double>(nowNs - prevNs) / SDL_NS_PER_SECOND, kMaxFrameDt);
         prevNs = nowNs;
-
+        
+        //불꽃 귀환 알림 타이머 연출 (앱 시각 + 귀환 상태 받기)
+        const double appTime = static_cast<double>(nowNs - startNs) / SDL_NS_PER_SECOND;   // 연출 타이머 기준
 
 
         // Simulation: 실제 시각 기준으로 진행
         const vc::sim::TimeSec nowSec = vc::sim::NowSec();
-        camp.Update(nowSec);
+        const std::vector<int> returned = camp.Update(nowSec);   //이번에 돌아온 모험가들
+        for (int index : returned)
+        {
+            flareUntil = appTime + kFlareSec;   // 모닥불이 크게 타오른다
+            if (index >= 0 && index < static_cast<int>(views.size()))
+            {
+                views[index].pendingBubble = true;   // 걸어 들어와 자리에 서면 말풍선
+            }
+        }
 
         // 60초마다 자동 저장 (콘솔 창 X 버튼처럼 정상 종료가 안 되는 경우 대비)
         if (nowNs - lastSaveNs >= kAutoSaveIntervalNs)
@@ -500,7 +538,12 @@ int main(int argc, char* argv[])
 
             const float homeX = fireCenterX + 60.0f + 30.0f * i;   // 돌아와 설 자리 (겹치지 않게)
             UpdateAdventurerView(view, camp.GetAdventurer(i).state, dt, offscreenX, homeX);
-
+            // 돌아온 모험가가 자리에 도착(Patrol)하는 순간 말풍선 시작
+                if (view.pendingBubble && view.visual == AdventurerVisual::Patrol)
+                {
+                    view.pendingBubble = false;
+                    view.bubbleUntil = appTime + kBubbleSec;
+                }
             view.lastRect = SDL_FRect{ view.walker.centerX - spriteDrawSize * 0.5f,
                                        fireBottomY - spriteDrawSize,
                                        spriteDrawSize, spriteDrawSize };
@@ -547,7 +590,10 @@ int main(int argc, char* argv[])
         SDL_RenderClear(r);
 
         const double timeSec = static_cast<double>(SDL_GetTicksNS() - startNs) / SDL_NS_PER_SECOND;
-        DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec);
+        const float flare = (flareUntil > appTime)
+            ? static_cast<float>((flareUntil - appTime) / kFlareSec)   // 1 → 0으로 줄어듦
+            : 0.0f;
+        DrawPlaceholderCampfire(r, fireCenterX, fireBottomY, timeSec, flare);
 
         
 
@@ -564,6 +610,20 @@ int main(int argc, char* argv[])
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
+
+        // 귀환 말풍선 (ImGui 전경 그리기: 패널 창 없이도 한글을 그릴 수 있다)
+        ImDrawList* foreground = ImGui::GetForegroundDrawList();
+        for (const AdventurerView& view : views)
+        {
+            if (view.bubbleUntil <= appTime || view.visual == AdventurerVisual::Away) continue;
+
+            const double remaining = view.bubbleUntil - appTime;
+            const float alpha = static_cast<float>(remaining < 1.0 ? remaining : 1.0);   // 마지막 1초 흐려짐
+            // 머리 오른쪽 위. 띠 오른쪽 끝을 넘지 않게
+            const float bubbleX = SDL_min(view.lastRect.x + view.lastRect.w * 0.6f,
+                static_cast<float>(strip.GetWidth()) - 110.0f);
+            DrawSpeechBubble(foreground, bubbleX, stripTop + 2.0f, "다녀왔어요!", alpha);
+        }
 
         if (panelOpen)
         {

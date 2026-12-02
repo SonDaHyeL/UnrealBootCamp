@@ -26,7 +26,7 @@ namespace vc::sim {
 		bool StartExpedition(int adventurerIndex, int regionIndex, TimeSec now);
 
 		//시간을 현재 시간(now)까지 진행함. 끝난 원정이 있다면 귀환 처리한다.
-		void Update(TimeSec now);
+		std::vector<int> Update(TimeSec now);
 
 		//귀환한 모험가 전리품 정리. > 모험가는 Resting 상태로 돌린다.
 		bool Collect(int adventurerIndex);
