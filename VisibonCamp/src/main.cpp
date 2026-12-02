@@ -16,6 +16,7 @@
 #include <filesystem>
 #include <algorithm>
 #include <vector>
+#include <array>
 
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
@@ -297,6 +298,30 @@ int main(int argc, char* argv[])
     const std::string walkPath = AssetPath("sprites/travel.png");   // 128x32, 오른쪽을 보는 걷기 4프레임
     adventurerSheet.Load(strip.GetRenderer(), walkPath.c_str(), kSpriteSize, kSpriteSize);
 
+    // 직업별 스프라이트 (jobs.json의 "sprite"). 파일이 없으면 비워 두고 adventurerSheet + 색으로 대신 그린다
+    std::array<vc::presentation::SpriteSheet, vc::sim::kJobCount> jobSheets;
+    for (const vc::sim::JobDef& def : gameData.jobs)
+    {
+        if (def.sprite.empty()) continue;
+
+        const std::string path = AssetPath(def.sprite.c_str());
+        if (!std::filesystem::exists(reinterpret_cast<const char8_t*>(path.c_str())))
+        {
+            SDL_Log("Job sprite not found (using fallback): %s", def.sprite.c_str());
+            continue;
+        }
+        jobSheets[static_cast<int>(def.job)].Load(strip.GetRenderer(), path.c_str(), kSpriteSize, kSpriteSize);
+    }
+
+    // 직업에 맞는 스프라이트 고르기: 직업 그림이 있으면 그것, 없으면 기본 그림
+    auto sheetFor = [&](vc::sim::Job job) -> const vc::presentation::SpriteSheet&
+        {
+            const vc::presentation::SpriteSheet& sheet = jobSheets[static_cast<int>(job)];
+            return sheet.IsLoaded() ? sheet : adventurerSheet;
+        };
+
+
+
    // 모험가마다 화면 상태 하나씩
     std::vector<AdventurerView> views(camp.GetAdventurerCount());
     for (int i = 0; i < static_cast<int>(views.size()); ++i)
@@ -481,14 +506,14 @@ int main(int argc, char* argv[])
             SDL_PointInRectFloat(&local, &campfireRect) ||
             (panelOpen && SDL_PointInRectFloat(&local, &panelRect));
 
-        if (adventurerSheet.IsLoaded())
+        for (int i = 0; i < static_cast<int>(views.size()); ++i)
         {
-            for (const AdventurerView& view : views)
+            const AdventurerView& view = views[i];
+            if (view.visual == AdventurerVisual::Away) continue;
+            if (!sheetFor(camp.GetAdventurer(i).job).IsLoaded()) continue;   // 그릴 그림이 없으면 판정도 없음
+            if (SDL_PointInRectFloat(&local, &view.lastRect))
             {
-                if (view.visual != AdventurerVisual::Away && SDL_PointInRectFloat(&local, &view.lastRect))
-                {
-                    overSomething = true;
-                }
+                overSomething = true;
             }
         }
 
@@ -550,12 +575,15 @@ int main(int argc, char* argv[])
             if (view.visual == AdventurerVisual::Away) continue;
             const vc::sim::Adventurer& simAdventurer = camp.GetAdventurer(i);
 
-            if (adventurerSheet.IsLoaded())
+            const vc::presentation::SpriteSheet& sheet = sheetFor(simAdventurer.job);
+            if (sheet.IsLoaded())
             {
-                const SDL_Color tint = JobTint(simAdventurer.job);
-                adventurerSheet.SetTint(tint.r, tint.g, tint.b);
-                adventurerSheet.Draw(r,
-                    view.walker.GetCurrentFrame(adventurerSheet.GetFrameCount()),
+                // 직업 그림이면 원래 색, 대체 그림이면 직업 색을 입힌다
+                const bool hasOwnSprite = &sheet != &adventurerSheet;
+                const SDL_Color tint = hasOwnSprite ? SDL_Color{ 255, 255, 255, 255 } : JobTint(simAdventurer.job);
+                sheet.SetTint(tint.r, tint.g, tint.b);
+                sheet.Draw(r,
+                    view.walker.GetCurrentFrame(sheet.GetFrameCount()),
                     view.lastRect.x, view.lastRect.y,
                     static_cast<float>(kPixelScale),
                     view.walker.IsFacingLeft());
@@ -618,6 +646,11 @@ int main(int argc, char* argv[])
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
+
+    for (vc::presentation::SpriteSheet& sheet : jobSheets)
+    {
+        sheet.Destroy();
+    }
 
     // 정리 순서: 텍스처 -> 트레이 -> 창(렌더러). 텍스처는 렌더러보다 먼저 지워야 한다
     adventurerSheet.Destroy();

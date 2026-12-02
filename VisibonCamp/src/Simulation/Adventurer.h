@@ -6,6 +6,7 @@
 namespace vc::sim {
 	//직업 4종
 	enum class Job { Warrior, Ranger, Mage, Cleric };
+	constexpr int kJobCount = 4;
 	enum class StatType { Might, Cunning, Intellect, Vitality };
 
 	//모험가 상태. 이후 추가 예정(출빌 준비, 부상/피로 등)

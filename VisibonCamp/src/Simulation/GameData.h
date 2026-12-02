@@ -17,6 +17,7 @@ namespace vc::sim
         std::string id;          // "ranger"
         std::string name;        // "레인저"
         Stats baseStats;         // 새 모험가의 시작 능력치
+        std::string sprite;      // assets 기준 경로
     };
 
     struct GameData

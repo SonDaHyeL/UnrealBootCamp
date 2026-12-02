@@ -3,6 +3,7 @@
     {
       "id": "warrior",
       "name": "전사",
+      "sprite": "sprites/Warrior.png",
       "stats": {
         "might": 4,
         "cunning": 1,
@@ -13,6 +14,7 @@
     {
       "id": "ranger",
       "name": "레인저",
+      "sprite": "sprites/Ranger.png",
       "stats": {
         "might": 2,
         "cunning": 4,
@@ -23,6 +25,7 @@
     {
       "id": "mage",
       "name": "마법사",
+      "sprite": "sprites/Mage.png",
       "stats": {
         "might": 1,
         "cunning": 2,
@@ -33,6 +36,7 @@
     {
       "id": "cleric",
       "name": "성직자",
+      "sprite": "sprites/Cleric.png",
       "stats": {
         "might": 2,
         "cunning": 1,

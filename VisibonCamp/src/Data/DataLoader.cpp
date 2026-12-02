@@ -61,10 +61,12 @@ namespace vc::data
                 def.id = jj.at("id").get<std::string>();
                 def.job = LookUp(kJobTable, def.id, "직업");
                 def.name = jj.at("name").get<std::string>();
+                def.sprite = jj.value("sprite", std::string{});
                 const json& s = jj.at("stats");
                 def.baseStats = Stats{ s.at("might").get<int>(), s.at("cunning").get<int>(),
                                        s.at("intellect").get<int>(), s.at("vitality").get<int>() };
                 data.jobs.push_back(def);
+                
             }
 
             // ── 지역 ──
