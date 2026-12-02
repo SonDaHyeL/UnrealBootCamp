@@ -150,6 +150,7 @@ namespace vc::sim
                     m_adventurers[i].state = AdventurerState::Resting;
                 }
             }
+            AddMissingStarters();
             return true;
         }
         catch (const json::exception&)   // 필드가 없거나(at) 타입이 다르면(get) 여기로

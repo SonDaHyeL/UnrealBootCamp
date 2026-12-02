@@ -12,6 +12,7 @@ namespace vc::presentation
     struct PanelAction
     {
         bool startExpedition = false;
+        int adventurerIndex = 0; //선택할 모험가
         int regionIndex = 0;
         bool collect = false;
     };
@@ -19,6 +20,7 @@ namespace vc::presentation
     // 프레임을 넘어 기억해야 하는 패널 상태
     struct CampPanelState
     {
+        int selectedAdventurer = 0; //목록에서 고른 모험가.
         int selectedRegion = 0;          // 라디오 버튼으로 고른 원정지
         std::size_t lastJournalSize = 0; // 일지가 늘었으면 맨 아래로 자동 스크롤
     };

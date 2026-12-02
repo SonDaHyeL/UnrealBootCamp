@@ -3,6 +3,7 @@
 #include <string>
 
 #include <imgui.h>
+#include <algorithm>
 
 namespace vc::presentation
 {
@@ -33,31 +34,76 @@ namespace vc::presentation
             return "?";
         }
 
+        // 이 지역 "전용" 이벤트들이 요구하는 능력치 (예: "힘,활력") — 누구를 보낼지 고를 때 참고
+        std::string RegionFocusText(const GameData& data, const Region& region)
+        {
+            bool used[4] = {};   // StatType 순서: 힘, 요령, 지능, 활력
+            for (const EventDef& e : data.events)
+            {
+                const bool onlyHere = !e.regions.empty() &&
+                    std::find(e.regions.begin(), e.regions.end(), region.id) != e.regions.end();
+                if (onlyHere) used[static_cast<int>(e.stat)] = true;
+            }
+
+            static const char* kStatNames[] = { "힘", "요령", "지능", "활력" };
+            std::string out;
+            for (int i = 0; i < 4; ++i)
+            {
+                if (!used[i]) continue;
+                if (!out.empty()) out += "·";
+                out += kStatNames[i];
+            }
+            return out.empty() ? "특별히 없음" : out;
+        }
+
         void DrawExpeditionTab(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
         {
-            const Adventurer& adventurer = camp.GetAdventurer(0);
-            const JobDef* job = camp.GetData().FindJob(adventurer.job);
+            // 선택 번호가 범위를 벗어나면 0번으로 (안전장치)
+            if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
+            {
+                state.selectedAdventurer = 0;
+            }
 
-            // ── 모험가 ──
-            ImGui::Text("%s (%s) — %s", adventurer.name.c_str(), job ? job->name.c_str() : "?",
-                StateText(adventurer.state));
-            ImGui::Text("힘 %d · 요령 %d · 지능 %d · 활력 %d",
-                adventurer.stats.might, adventurer.stats.cunning,
-                adventurer.stats.intellect, adventurer.stats.vitality);
+            // ── 모험가 목록 ──
+            ImGui::TextUnformatted("모험가");
+            for (int i = 0; i < camp.GetAdventurerCount(); ++i)
+            {
+                const Adventurer& a = camp.GetAdventurer(i);
+                const JobDef* job = camp.GetData().FindJob(a.job);
+                const std::string label = a.name + " (" + (job ? job->name : std::string("?")) + ") — " +
+                    StateText(a.state);
+                ImGui::PushID(i);
+                if (ImGui::Selectable(label.c_str(), state.selectedAdventurer == i))
+                {
+                    state.selectedAdventurer = i;
+                }
+                ImGui::PopID();
+            }
             ImGui::Separator();
 
+            const int selected = state.selectedAdventurer;
+            const Adventurer& adventurer = camp.GetAdventurer(selected);
+            ImGui::Text("%s — 힘 %d · 요령 %d · 지능 %d · 활력 %d", adventurer.name.c_str(),
+                adventurer.stats.might, adventurer.stats.cunning,
+                adventurer.stats.intellect, adventurer.stats.vitality);
+            ImGui::Spacing();
+
             // ── 원정지 선택 ──
+            const auto& expedition = camp.GetExpedition();
+            const bool expeditionBusy = expedition.has_value();   // 동시 원정은 1개
+            const bool canDepart = adventurer.state == AdventurerState::Resting && !expeditionBusy;
+
             ImGui::TextUnformatted("원정지");
-            const bool resting = adventurer.state == AdventurerState::Resting;
-            ImGui::BeginDisabled(!resting);   // 원정 중엔 고를 수 없게 회색 처리
+            ImGui::BeginDisabled(!canDepart);
             for (int i = 0; i < camp.GetRegionCount(); ++i)
             {
                 const Region& region = camp.GetRegion(i);
                 const std::string label = region.name + "   (" + FormatDuration(region.durationSec) +
                     ", 난이도 " + std::to_string(region.difficulty) +
                     ", 특산: " + GetResourceName(region.specialty) + ")";
-                ImGui::PushID(i);   // 같은 모양의 위젯이 여러 개면 ID를 구분해 줘야 한다
+                ImGui::PushID(i);
                 ImGui::RadioButton(label.c_str(), &state.selectedRegion, i);
+                ImGui::TextDisabled("      주로 요구: %s", RegionFocusText(camp.GetData(), region).c_str());
                 ImGui::PopID();
             }
             ImGui::EndDisabled();
@@ -67,15 +113,21 @@ namespace vc::presentation
             switch (adventurer.state)
             {
             case AdventurerState::Resting:
-                if (ImGui::Button("출발!", ImVec2(120.0f, 0.0f)))
+                if (expeditionBusy)
+                {
+                    const std::string& who = camp.GetAdventurer(expedition->adventurerIndex).name;
+                    ImGui::TextDisabled("%s 원정 중이라 출발할 수 없어요. (동시 원정은 1개)", who.c_str());
+                }
+                else if (ImGui::Button("출발!", ImVec2(120.0f, 0.0f)))
                 {
                     action.startExpedition = true;
+                    action.adventurerIndex = selected;
                     action.regionIndex = state.selectedRegion;
                 }
                 break;
 
             case AdventurerState::OnExpedition:
-                if (const auto& expedition = camp.GetExpedition())
+                if (expedition)
                 {
                     const Region& region = camp.GetRegion(expedition->regionIndex);
                     const std::string overlay = region.name + " — 남은 시간 " +
@@ -89,11 +141,11 @@ namespace vc::presentation
                 if (ImGui::Button("전리품 정리", ImVec2(120.0f, 0.0f)))
                 {
                     action.collect = true;
+                    action.adventurerIndex = selected;
                 }
                 break;
             }
         }
-
         void DrawInventoryTab(const Camp& camp)
         {
             const ResourceBag& inventory = camp.GetInventory();

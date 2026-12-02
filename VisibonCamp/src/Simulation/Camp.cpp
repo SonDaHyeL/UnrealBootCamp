@@ -1,5 +1,6 @@
 ﻿
 #include <random>
+#include <algorithm>
 
 #include "Camp.h"
 #include "KoreanText.h"
@@ -7,6 +8,18 @@
 namespace vc::sim
 {
     namespace {
+        struct Starter
+        {
+            const char* name;
+            Job job;
+        };
+        constexpr Starter kStarters[] = {
+            { "다인", Job::Ranger },
+            { "브람",     Job::Warrior },
+            { "세레나",   Job::Mage },
+            { "오린",     Job::Cleric },
+        };
+
         //각각의 원정마다 새 시드를 지정함. random_device = OS가 주는 랜덤값.(미리 결정할 필요 없는 지점)
         std::uint64_t MakeSeed() {
             std::random_device rd;
@@ -25,12 +38,8 @@ namespace vc::sim
     void Camp::Init(const GameData& data)
     {
         m_data = data;
-
-        // 시작 모험가: 레인저 1명. 능력치는 jobs.json의 직업 기본값
-        const JobDef* ranger = m_data.FindJob(Job::Ranger);
-        m_adventurers = {
-            Adventurer{ "리베르티", Job::Ranger, ranger ? ranger->baseStats : Stats{} },
-        };
+        m_adventurers.clear();
+        AddMissingStarters();   // [CHANGED] 4직업 모두 채운다!
 
         m_expedition.reset();
         m_journal.clear();
@@ -109,4 +118,20 @@ namespace vc::sim
         adventurer.state = AdventurerState::Resting;
         return true;
     }
+
+
+    void Camp::AddMissingStarters()
+    {
+        for (const Starter& starter : kStarters)
+        {
+            // 이 직업의 모험가가 이미 있나? (람다: 그 자리에서 만드는 작은 함수)
+            const bool hasJob = std::any_of(m_adventurers.begin(), m_adventurers.end(),
+                [&](const Adventurer& a) { return a.job == starter.job; });
+            if (hasJob) continue;
+
+            const JobDef* def = m_data.FindJob(starter.job);
+            m_adventurers.push_back(Adventurer{ starter.name, starter.job, def ? def->baseStats : Stats{} });
+        }
+    }
+
 }

@@ -69,5 +69,8 @@ namespace vc::sim {
 		ResourceBag m_pendingLoot;   // 귀환했으나 아직 정리되지 않은 전리품
 
 		TimeSec m_lastSeenTime = 0; //Update가 마지막으로 작동한 시각(세이브 시간)
+		
+		//아직 없는 직업의 시작 모험가를 목록 끝에 추가 (새 게임,옛 세이브 보충)
+		void AddMissingStarters();
 	};
 }

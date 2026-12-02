@@ -28,6 +28,9 @@ namespace vc::presentation
         int GetFrameWidth() const { return m_frameW; }
         int GetFrameHeight() const { return m_frameH; }
 
+        // 다음 Draw부터 색을 곱한다. (255,255,255) = 원래 색
+        void SetTint(Uint8 r, Uint8 g, Uint8 b) const;
+
     private:
         SDL_Texture* m_texture = nullptr;
         int m_frameW = 0;

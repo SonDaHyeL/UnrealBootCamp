@@ -75,4 +75,13 @@ namespace vc::presentation
             0.0, nullptr,
             flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
     }
+
+
+    void SpriteSheet::SetTint(Uint8 r, Uint8 g, Uint8 b) const
+    {
+        if (m_texture)
+        {
+            SDL_SetTextureColorMod(m_texture, r, g, b);
+        }
+    }
 }
