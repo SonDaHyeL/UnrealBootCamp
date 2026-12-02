@@ -1,0 +1,83 @@
+﻿#pragma once
+// 띠 장면: 모닥불 , 시설, 모험가 연출, 히트 판정, 그리기.
+// Simulation(Camp)을 "읽기만" 하고, 게임 상태는 바꾸지 않는다.
+
+#include <array>
+#include <vector>
+
+#include <SDL3/SDL.h>
+
+#include "Presentation/SpriteSheet.h"
+#include "Presentation/Walker.h"
+#include "Simulation/Camp.h"
+
+struct ImDrawList;
+
+namespace vc::presentation
+{
+    // 이번 프레임 띠의 배치 (창 크기에서 한 번 계산해 히트 판정과 그리기가 같이 쓴다)
+    struct StripLayout
+    {
+        float width = 0.0f;
+        float stripTop = 0.0f;      // 띠의 윗변 (패널이 열리면 패널 높이만큼 아래)
+        float fireCenterX = 0.0f;
+        float fireBottomY = 0.0f;
+        SDL_FRect campfireRect{};
+
+        static StripLayout Make(int windowWidth, int panelHeight, int stripHeight);
+    };
+
+    // 마우스 아래에 무엇이 있나
+    struct StripHit
+    {
+        enum class Kind { None, Campfire, Adventurer };
+        Kind kind = Kind::None;
+        int adventurerIndex = -1;
+        bool canInteract = false;   // 모험가가 자리에 서 있는가 (걸어 나가거나 들어오는 중엔 false)
+    };
+
+    class StripScene
+    {
+    public:
+        StripScene() = default;
+        ~StripScene();
+        StripScene(const StripScene&) = delete;
+        StripScene& operator=(const StripScene&) = delete;
+
+        // 스프라이트 불러오기 + 모험가 배치. camp는 세이브 불러오기까지 끝난 상태여야 한다
+        void Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, float stripWidth);
+        void Destroy();   // 렌더러보다 먼저
+
+        void OnReturned(const std::vector<int>& adventurers, double appTime);   // 귀환 연출 시작
+        void Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime);
+
+        StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준
+        void Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec) const;
+
+        bool HasOverlay(double appTime) const;                      // 말풍선이 떠 있나 (= ImGui 프레임이 필요한가)
+        void DrawOverlay(ImDrawList* drawList, double appTime) const; // ImGui 프레임 안에서 호출
+
+    private:
+        enum class Visual { Patrol, Leaving, Away, Arriving };
+
+        struct AdventurerView
+        {
+            Walker walker;
+            Visual visual = Visual::Patrol;
+            SDL_FRect rect{};                    // 마지막 Update의 화면 영역
+            const SpriteSheet* sheet = nullptr;  // 시작할 때 한 번 정한 그림 (없으면 그리지 않음)
+            bool tinted = false;                 // 대체 그림이라 직업 색을 입혀야 하나
+            bool pendingBubble = false;          // 돌아왔음 → 자리에 서면 말풍선
+            double bubbleUntil = 0.0;
+        };
+
+        static void UpdateView(AdventurerView& view, vc::sim::AdventurerState simState,
+            double dt, float offscreenX, float homeX);
+
+        SpriteSheet m_fallbackSheet;                                  // 직업 그림이 없을 때 (색을 입혀 사용)
+        std::array<SpriteSheet, vc::sim::kJobCount> m_jobSheets;
+        std::vector<AdventurerView> m_views;                          // 모험가마다 하나 (Camp와 같은 순서)
+        StripLayout m_layout;
+        double m_flareUntil = 0.0;                                    // 모닥불 타오름이 끝나는 시각
+    };
+}

@@ -52,7 +52,6 @@ namespace vc::platform
         int m_width = 0;
         int m_panelHeight = 0;
 
-        //SetClickThrough(bool enabled)
         void* m_hwnd = nullptr; //실제 타입은 HWND
         bool m_clickThrough = false;
     };

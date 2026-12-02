@@ -58,13 +58,15 @@ namespace vc::sim {
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
 	
 		const std::vector<std::string>& GetJournal() const { return m_journal; }
-		const std::vector<EventResult>& GetLastResults() const { return m_lastResults; }
 		const ResourceBag& GetInventory() const { return m_inventory; }
 		
 		int GetRegionCount() const { return static_cast<int>(m_data.regions.size()); }
 		const Region& GetRegion(int index) const { return m_data.regions[index]; }
 
 		const GameData& GetData() const { return m_data; } //직업 이름 출력용
+
+		// 상태가 바뀌었는가 (저장이 필요한가). 확인하면서 표시를 지운다
+		bool ConsumeDirty() { const bool dirty = m_dirty; m_dirty = false; return dirty; }
 
 		//파일 세이브
 		nlohmann::json ToJson() const;
@@ -75,11 +77,22 @@ namespace vc::sim {
 		TimeSec GetLastSeenTime() const { return m_lastSeenTime; }
 
 	private:
-		GameData m_data;                          // 정의 데이터 사본. 데이터의 양이 작아 복사가 쌈. + 수명 주기 관리 용이함
+		GameData m_data;  // 정의 데이터 사본. 데이터의 양이 작아 복사가 쌈. + 수명 주기 관리 용이함
+		
+		// 번호 검사 도우미 (같은 검사가 여러 곳에 복사돼 있던 것을 한 곳으로)
+		bool IsValidAdventurer(int i) const { return i >= 0 && i < static_cast<int>(m_adventurers.size()); }
+		bool IsValidRegion(int i) const { return i >= 0 && i < static_cast<int>(m_data.regions.size()); }
+		bool IsValidFacility(int i) const { return i >= 0 && i < static_cast<int>(m_data.facilities.size()); }
+		bool IsValidEquipment(int i) const { return i >= 0 && i < static_cast<int>(m_data.equipment.size()); }
+
+		void AddJournal(std::string line);   // 일지 한 줄 추가 (+ 오래된 줄 정리 + dirty 표시)
+		void SortExpeditions();              // 귀환 시각 순서로 정렬 (추가·불러오기 때만)
+
+		bool m_dirty = false;                // 저장이 필요한 변화가 있었나
+
 
 		std::vector<Adventurer> m_adventurers;
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언
-		std::vector<EventResult> m_lastResults; //원정 중 마지막 이벤트 결과(전리품 정산 용도)
 
 		std::vector<bool> m_built;   // 시설별로 지었는가 (m_data.facilities와 같은 순서임.)
 
@@ -93,5 +106,8 @@ namespace vc::sim {
 
 		void FinishExpedition(const Expedition& expedition);	// 원정 한 건의 귀환 처리
 		std::vector<Expedition> m_expeditions;                 // 진행 중인 원정들
+
+
+		
 	};
 }

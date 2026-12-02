@@ -43,6 +43,13 @@
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
+    <ClCompile Include="src\Core\Paths.cpp" />
+    <ClCompile Include="src\Platform\AppPaths.cpp">
+      <Filter>src\Platform</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\PlaceholderArt.cpp">
+      <Filter>src\Presentation</Filter>
+    </ClCompile>
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Data\DataLoader.cpp" />
     <ClCompile Include="src\Presentation\CampPanel.cpp" />
@@ -77,6 +84,16 @@
     <ClInclude Include="src\Simulation\Events.h" />
     <ClInclude Include="src\Simulation\Inventory.h" />
     <ClInclude Include="src\Core\SaveFile.h" />
+    <ClInclude Include="src\Core\Paths.h" />
+    <ClInclude Include="src\Platform\AppPaths.h">
+      <Filter>src\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\PlaceholderArt.h">
+      <Filter>src\Presentation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\RenderConstants.h">
+      <Filter>src\Presentation</Filter>
+    </ClInclude>
     <ClInclude Include="src\Simulation\GameData.h" />
     <ClInclude Include="src\Data\DataLoader.h" />
     <ClInclude Include="src\Presentation\CampPanel.h" />

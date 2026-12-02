@@ -1,0 +1,60 @@
+﻿#pragma once
+
+// 게임 전체의 흐름: 초기화 → 메인 루프 → 정리.
+// main.cpp는 이 클래스를 만들고 Init · Run만 부른다. 정리는 소멸자가 한다 (RAII)
+
+#include <filesystem>
+
+#include <SDL3/SDL.h>
+
+#include "Platform/StripWindow.h"
+#include "Platform/TrayIcon.h"
+#include "Presentation/CampPanel.h"
+#include "Presentation/ImGuiLayer.h"
+#include "Presentation/StripScene.h"
+#include "Simulation/Camp.h"
+
+namespace vc::app
+{
+    class Game
+    {
+    public:
+        Game() = default;
+        ~Game();   // Shutdown — main이 어디서 끝나든 저장 · 정리된다
+        Game(const Game&) = delete;
+        Game& operator=(const Game&) = delete;
+
+        bool Init();       // 실패하면 false (원인은 로그 · 에러 창)
+        void Run();        // 종료할 때까지 루프
+        void Shutdown();   // 저장 + 정리. 여러 번 불려도 안전
+
+    private:
+        // ── 루프의 단계들 ──
+        void HandleEvents();
+        void HandleClick(SDL_FPoint point);
+        void SyncPanelHeight();
+        void UpdateClickThrough(const presentation::StripLayout& layout);
+        void Render(const presentation::StripLayout& layout, double appTime, sim::TimeSec nowSec);
+        void DrawPanel(const presentation::StripLayout& layout, sim::TimeSec nowSec);
+        void LimitFrameRate(Uint64 frameStartNs) const;
+        void Save() const;
+
+        SDL_FRect PanelRect(const presentation::StripLayout& layout) const;
+
+        // ※ 정리 순서는 Shutdown에서 직접 정한다 (멤버 소멸 순서에 기대지 않음)
+        platform::StripWindow m_strip;
+        platform::TrayIcon m_tray;
+        presentation::ImGuiLayer m_imgui;
+        presentation::StripScene m_scene;
+        sim::Camp m_camp;
+        presentation::CampPanelState m_panelState;
+        std::filesystem::path m_savePath;
+
+        bool m_sdlReady = false;      // SDL_Init 성공 (→ SDL_Quit 필요)
+        bool m_initialized = false;   // 전부 준비됨 (→ 저장해도 됨)
+        bool m_running = false;
+        bool m_panelOpen = false;
+        Uint64 m_startNs = 0;         // 연출 타이머 기준
+        Uint64 m_prevNs = 0;          // dt 계산용
+    };
+}

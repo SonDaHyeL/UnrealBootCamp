@@ -75,22 +75,13 @@ namespace vc::presentation
             return out.empty() ? "효과 없음" : out;
         }
     
-        // 이 지역 "전용" 이벤트들이 요구하는 능력치 (예: "힘,활력") — 누구를 보낼지 고를 때 참고
-        std::string RegionFocusText(const GameData& data, const Region& region)
+        std::string RegionFocusText(const Region& region)
         {
-            bool used[4] = {};   // StatType 순서: 힘, 요령, 지능, 활력
-            for (const EventDef& e : data.events)
-            {
-                const bool onlyHere = !e.regions.empty() &&
-                    std::find(e.regions.begin(), e.regions.end(), region.id) != e.regions.end();
-                if (onlyHere) used[static_cast<int>(e.stat)] = true;
-            }
-
-            static const char* kStatNames[] = { "힘", "요령", "지능", "활력" };
+            static const char* kStatNames[kStatCount] = { "힘", "요령", "지능", "활력" };
             std::string out;
-            for (int i = 0; i < 4; ++i)
+            for (int i = 0; i < kStatCount; ++i)
             {
-                if (!used[i]) continue;
+                if (!region.focusStats[i]) continue;
                 if (!out.empty()) out += "·";
                 out += kStatNames[i];
             }
@@ -147,7 +138,7 @@ namespace vc::presentation
                     ", 특산: " + GetResourceName(region.specialty) + ")";
                 ImGui::PushID(i);
                 ImGui::RadioButton(label.c_str(), &state.selectedRegion, i);
-                ImGui::TextDisabled("      주로 요구: %s", RegionFocusText(camp.GetData(), region).c_str());
+                ImGui::TextDisabled("      주로 요구: %s", RegionFocusText(region).c_str());
                 ImGui::PopID();
             }
             ImGui::EndDisabled();
@@ -181,7 +172,7 @@ namespace vc::presentation
                 break;
 
             case AdventurerState::Returned:
-                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());   // [CHANGED] 모험가별
+                ImGui::Text("전리품 주머니: %s", adventurer.pendingLoot.Describe().c_str());   // 모험가별 주머니
                 if (ImGui::Button("전리품 정리", ImVec2(120.0f, 0.0f)))
                 {
                     action.collect = true;

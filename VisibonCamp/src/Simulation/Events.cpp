@@ -107,7 +107,7 @@ namespace vc::sim
                 loot[region.specialty] += rng.RangeInt(1, 2);
                 if (r.eventIndex >= 0 && r.eventIndex < static_cast<int>(pool.size()))
                 {
-                    loot.Add(pool[r.eventIndex].bonusLoot);   // [NEW] 사건 전용 보너스 (늑대 → 가죽)
+                    loot.Add(pool[r.eventIndex].bonusLoot);   // 사건 전용 보너스 (늑대 → 가죽)
                 }
                 break;
             case Outcome::Partial:

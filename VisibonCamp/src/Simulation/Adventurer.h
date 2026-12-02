@@ -10,6 +10,7 @@ namespace vc::sim {
 	enum class Job { Warrior, Ranger, Mage, Cleric };
 	constexpr int kJobCount = 4;
 	enum class StatType { Might, Cunning, Intellect, Vitality };
+	constexpr int kStatCount = 4;   // StatType 개수 (능력치별 배열 크기용)
 
 	//장비 아이템 슬롯 추가
 	enum class EquipSlot { Weapon, Armor, Accessory };

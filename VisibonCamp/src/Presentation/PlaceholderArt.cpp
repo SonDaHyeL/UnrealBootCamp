@@ -1,0 +1,95 @@
+﻿#include "PlaceholderArt.h"
+
+#include <cmath>
+
+#include <imgui.h>
+
+#include "RenderConstants.h"
+
+namespace vc::presentation
+{
+    namespace
+    {
+        // 32x32 그리드 좌표(px, py, w, h)를 화면에 kPixelScale 배율로 칠한다. (이 파일 안에서만 사용)
+        void FillPixels(SDL_Renderer* r, float originX, float originY, int px, int py, int w, int h)
+        {
+            const SDL_FRect rect{
+                originX + static_cast<float>(px * kPixelScale),
+                originY + static_cast<float>(py * kPixelScale),
+                static_cast<float>(w * kPixelScale),
+                static_cast<float>(h * kPixelScale) };
+            SDL_RenderFillRect(r, &rect);
+        }
+    }
+
+    void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float flare)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        // 타오를 때 뒤쪽에 은은한 빛 (반투명)
+        if (flare > 0.0f)
+        {
+            SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(70.0f * flare));
+            FillPixels(r, originX, originY, 4, 6, 24, 24);
+        }
+
+        // 통나무
+        SDL_SetRenderDrawColor(r, 110, 66, 38, 255);
+        FillPixels(r, originX, originY, 6, 27, 20, 3);
+        SDL_SetRenderDrawColor(r, 74, 42, 26, 255);
+        FillPixels(r, originX, originY, 9, 29, 14, 2);
+
+        const int flicker1 = static_cast<int>(std::round(std::sin(timeSec * 7.0) * 1.5));
+        const int flicker2 = static_cast<int>(std::round(std::sin(timeSec * 11.0 + 1.3) * 1.5));
+        const int boost = static_cast<int>(std::round(flare * 7.0f));   // 최대 7칸 더 높게
+        const int widen = boost / 3;                                     // 바깥 불꽃은 조금 넓게
+
+        SDL_SetRenderDrawColor(r, 214, 72, 32, 255);    // 바깥 (빨강)
+        FillPixels(r, originX, originY, 10 - widen, 15 + flicker1 - boost, 12 + widen * 2, 12 - flicker1 + boost);
+        SDL_SetRenderDrawColor(r, 244, 146, 44, 255);   // 중간 (주황)
+        FillPixels(r, originX, originY, 12, 18 + flicker2 - boost, 8, 9 - flicker2 + boost);
+        SDL_SetRenderDrawColor(r, 255, 226, 120, 255);  // 안쪽 (노랑)
+        FillPixels(r, originX, originY, 14, 22 + flicker1 - boost / 2, 4, 5 - flicker1 + boost / 2);
+    }
+
+    void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        static const SDL_Color kWalls[] = { { 150, 110, 70, 255 },{ 120, 120, 140, 255 },{ 140, 100, 60, 255 } };
+        const SDL_Color wall = kWalls[variant % 3];
+
+        SDL_SetRenderDrawColor(r, wall.r, wall.g, wall.b, 255);   // 벽
+        FillPixels(r, originX, originY, 6, 16, 20, 14);
+        SDL_SetRenderDrawColor(r, 150, 50, 40, 255);              // 지붕 (아래 → 위로 좁아짐)
+        FillPixels(r, originX, originY, 4, 13, 24, 3);
+        FillPixels(r, originX, originY, 7, 10, 18, 3);
+        FillPixels(r, originX, originY, 10, 7, 12, 3);
+        SDL_SetRenderDrawColor(r, 60, 40, 25, 255);               // 문
+        FillPixels(r, originX, originY, 14, 22, 4, 8);
+    }
+
+    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha)
+    {
+        const ImVec2 textSize = ImGui::CalcTextSize(text);
+        const float padX = 6.0f;
+        const float padY = 3.0f;
+        const ImVec2 min{ x, y };
+        const ImVec2 max{ x + textSize.x + padX * 2.0f, y + textSize.y + padY * 2.0f };
+
+        auto withAlpha = [alpha](int rr, int gg, int bb, int aa)
+            {
+                return IM_COL32(rr, gg, bb, static_cast<int>(static_cast<float>(aa) * alpha));
+            };
+        const ImU32 background = withAlpha(255, 250, 235, 240);
+        const ImU32 border = withAlpha(60, 40, 25, 255);
+
+        drawList->AddRectFilled(min, max, background, 4.0f);
+        drawList->AddRect(min, max, border, 4.0f);
+        drawList->AddTriangleFilled(ImVec2(min.x + 6.0f, max.y - 1.0f), ImVec2(min.x + 14.0f, max.y - 1.0f),
+            ImVec2(min.x + 1.0f, max.y + 6.0f), background);
+        drawList->AddText(ImVec2(min.x + padX, min.y + padY), withAlpha(40, 30, 20, 255), text);
+    }
+}
