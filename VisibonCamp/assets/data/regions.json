@@ -8,7 +8,8 @@
       "minEvents": 3,
       "maxEvents": 4,
       "specialty": "wood",
-      "baseGold": 5
+      "baseGold": 5,
+      "fatigue": 10
     },
     {
       "id": "mine",
@@ -18,7 +19,8 @@
       "minEvents": 4,
       "maxEvents": 5,
       "specialty": "ore",
-      "baseGold": 15
+      "baseGold": 15,
+      "fatigue": 20
     },
     {
       "id": "castle",
@@ -28,7 +30,8 @@
       "minEvents": 5,
       "maxEvents": 6,
       "specialty": "mana_shard",
-      "baseGold": 40
+      "baseGold": 40,
+      "fatigue": 35
     }
   ]
 }

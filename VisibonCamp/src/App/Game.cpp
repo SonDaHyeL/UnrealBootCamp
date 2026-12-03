@@ -42,6 +42,8 @@ namespace vc::app
             {
                 region.durationSec = std::max<sim::TimeSec>(10, region.durationSec / 45);
             }
+            out.rules.fatigueRecoverSecPerPoint /= 45.0;   // 1분에 1 → 1.3초에 1
+            out.rules.injuryDurationSec = std::max<sim::TimeSec>(10, out.rules.injuryDurationSec / 45);   // 30분 → 40초
 #endif
             return true;
         }

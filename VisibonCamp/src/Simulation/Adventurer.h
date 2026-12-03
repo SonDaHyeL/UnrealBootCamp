@@ -4,6 +4,7 @@
 #include <string>
 #include <array>
 #include "Inventory.h"
+#include "GameTime.h"
 
 namespace vc::sim {
 	//직업 4종
@@ -20,7 +21,8 @@ namespace vc::sim {
 	enum class AdventurerState {
 		Resting, //모닥불에서 휴식 중. 클릭 시 원정 출발
 		OnExpedition, //원정 중인 상태. 화면 밖에 있음
-		Returned //원정에서 돌아옴. 전리품 수령 대기 중. 클릭 시 원정 전리품 정리 후 다시 Resting 상태
+		Returned, //원정에서 돌아옴. 전리품 수령 대기 중. 클릭 시 원정 전리품 정리 후 다시 Resting 상태
+		Injured, //부상 상태. 회복 될 때까지 원정 불가.
 	};
 
 	struct Stats
@@ -60,6 +62,8 @@ namespace vc::sim {
 		AdventurerState state = AdventurerState::Resting;
 		ResourceBag pendingLoot; //정리 되지 않은 전리품
 
+		double fatigue = 0.0;         // 피로 0~100 (쉬는 동안 실제 시간으로 회복)
+		TimeSec injuredUntil = 0;     // 부상이 낫는 시각 
 		//장비 슬롯 장착 상태
 		std::array<int, kEquipSlotCount> equipment = {-1, -1, -1};
 	};

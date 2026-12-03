@@ -57,6 +57,8 @@ namespace vc::sim
             aj["state"] = static_cast<int>(a.state);
             aj["stats"] = { a.stats.might, a.stats.cunning, a.stats.intellect, a.stats.vitality };
             aj["pendingLoot"] = BagToJson(a.pendingLoot);   // 모험가별 주머니
+            aj["fatigue"] = a.fatigue;
+            aj["injuredUntil"] = a.injuredUntil;
             json equipment = json::array();   //부위 순서대로 id ("" = 비어 있음)
             for (int index : a.equipment)
             { equipment.push_back(index >= 0 ? m_data.equipment[index].id : std::string{}); }
@@ -146,8 +148,15 @@ namespace vc::sim
             {
                 Adventurer a;
                 a.name = aj.at("name").get<std::string>();
-                a.job = static_cast<Job>(aj.at("job").get<int>());
-                a.state = static_cast<AdventurerState>(aj.at("state").get<int>());
+                const int jobValue = aj.at("job").get<int>();
+                a.job = (jobValue >= 0 && jobValue < kJobCount) ? static_cast<Job>(jobValue) : Job::Warrior;
+
+                const int stateValue = aj.at("state").get<int>();
+                a.state = (stateValue >= 0 && stateValue <= static_cast<int>(AdventurerState::Injured))
+                    ? static_cast<AdventurerState>(stateValue) : AdventurerState::Resting;
+
+                a.fatigue = std::clamp(aj.value("fatigue", 0.0), 0.0, 100.0);
+                a.injuredUntil = aj.value("injuredUntil", TimeSec{ 0 });
                 const json& s = aj.at("stats");
                 a.stats = Stats{ s.at(0).get<int>(), s.at(1).get<int>(), s.at(2).get<int>(), s.at(3).get<int>() };
                 if (aj.contains("pendingLoot")) a.pendingLoot = BagFromJson(aj.at("pendingLoot"));   // v3~

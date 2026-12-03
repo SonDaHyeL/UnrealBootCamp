@@ -38,20 +38,16 @@ namespace vc::sim
         int target = 0;                    // 목표값
     };
 
-   
+    struct RetreatInfo
+    {
+        bool retreated = false;
+        int eventsDone = 0;     // 실제로 일어난 사건 수 (후퇴하면 그 사건까지)
+        int brokenActor = -1;   // 쓰러진 파티원 (members 안의 위치)
+    };
 
-    // 같은 (모험가, 지역, 시드) → 항상 같은 결과. 상태를 바꾸지 않는 순수 함수.
-    std::vector<EventResult> ResolveExpedition(const Stats& stats,
-        const Region& region,
-        const std::vector<EventDef>& pool,
-        int rollBonus,
-        std::uint64_t seed);
-
-    // 결과 하나를 일지 문장으로
-    std::string DescribeEvent(const EventResult& result,
-        const Adventurer& adventurer,
-        const Region& region,
-        const std::vector<EventDef>& pool);
+    // 파티 체력 = 활력 합 × perVitality. 실패·부분 성공마다 깎이고, 0이 되면 그 사건에서 후퇴
+    RetreatInfo CheckRetreat(const std::vector<EventResult>& results, const std::vector<Stats>& memberStats,
+        int perVitality, int failCost, int partialCost);
 
     //이벤트 결과로 전리품 판정. 같은 조건(결과, 지역, 시드)이면 같은 전리품이 나오도록.
     ResourceBag RollLoot(const std::vector<EventResult>& results,
@@ -59,13 +55,15 @@ namespace vc::sim
         const std::vector<EventDef>& pool,
         std::uint64_t seed);
 
-    // 이벤트마다 그 능력치가 가장 높은 파티원이 나선다
+    // 이벤트마다 그 능력치가 가장 높은 파티원이 나선다.
+    // 같은 (파티 능력치, 지역, 시드) → 항상 같은 결과. 상태를 바꾸지 않는 순수 함수.
     std::vector<EventResult> ResolveExpedition(const std::vector<Stats>& memberStats,   // 파티원별 능력치
         const Region& region,
         const std::vector<EventDef>& pool,
         int rollBonus,
         std::uint64_t seed);
 
+    // 결과 하나를 일지 문장으로
     std::string DescribeEvent(const EventResult& result,
         const std::string& actorName,                           // 나선 사람 이름
         const Region& region,

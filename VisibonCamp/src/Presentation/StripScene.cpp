@@ -225,39 +225,61 @@ namespace vc::presentation
             const bool talking = IsInTalk(i);
             const bool talkStarted = talking && m_talk.started;
 
-            if (simState != AdventurerState::Resting)   // 원정 · 귀환이면 앉아 있지 않고, 자리도 비운다
+            const bool atCamp = simState == AdventurerState::Resting || simState == AdventurerState::Injured;
+            if (!atCamp)   // 원정 · 귀환이면 앉아 있지 않고, 자리도 비운다
             {
                 view.sitting = false;
                 view.seat = -1;
             }
 
-            // 쉬는 중: 돌아다니기 → 빈자리로 걸어가 앉기 → 일어나기 (대화 중에는 그대로)
-            if (view.visual == Visual::Patrol && simState == AdventurerState::Resting && !talking)
+            if (view.visual == Visual::Patrol && atCamp && !talking)
             {
+                const vc::sim::Adventurer& adventurer = camp.GetAdventurer(i);
+                const bool injured = simState == AdventurerState::Injured;
+                const double tiredness = (adventurer.fatigue >= 50.0) ? 1.5 : 1.0;   // 지치면 더 오래 쉬고 덜 걷는다
+
                 if (view.seat >= 0 && !view.sitting && view.walker.HasArrived())   // 자리에 도착 → 앉는다
                 {
                     view.sitting = true;
-                    view.activityUntil = appTime + RandomRange(kRestActivityMin, kRestActivityMax);
+                    view.activityUntil = appTime + RandomRange(kRestActivityMin, kRestActivityMax) * tiredness;
                 }
-                else if (appTime >= view.activityUntil)
+                else if (injured)   // 다쳤다: 바로 자리를 찾아 앉고, 나을 때까지 일어나지 않는다
                 {
-                    if (view.sitting)   // 충분히 쉬었다 → 일어나 자리를 비운다
-                    {
-                        view.sitting = false;
-                        view.seat = -1;
-                        view.activityUntil = appTime + RandomRange(kWalkActivityMin, kWalkActivityMax);
-                    }
-                    else if (view.seat < 0)   // 앉고 싶다 → 빈자리를 찾아 걸어간다
+                    if (!view.sitting && view.seat < 0)
                     {
                         const int seat = FindFreeSeat(view.walker.centerX - layout.fireCenterX);
                         if (seat >= 0)
                         {
                             view.seat = seat;
-                            view.walker.WalkTo(layout.fireCenterX + kSeatOffsets[seat], view.walker.speed);   // 평소 걸음으로
+                            view.walker.WalkTo(layout.fireCenterX + kSeatOffsets[seat], view.walker.speed);
                         }
                         else
                         {
-                            view.activityUntil = appTime + 3.0;   // 자리가 다 찼다 → 조금 더 걷다가 다시
+                            view.sitting = true;               // 자리가 없으면 그 자리에 주저앉는다
+                            view.walker.hasTarget = false;
+                        }
+                    }
+                    view.activityUntil = appTime + kRestActivityMin;   // 나으면 조금 더 쉬다가 일어난다
+                }
+                else if (appTime >= view.activityUntil)
+                {
+                    if (view.sitting)
+                    {
+                        view.sitting = false;
+                        view.seat = -1;
+                        view.activityUntil = appTime + RandomRange(kWalkActivityMin, kWalkActivityMax) / tiredness;
+                    }
+                    else if (view.seat < 0)
+                    {
+                        const int seat = FindFreeSeat(view.walker.centerX - layout.fireCenterX);
+                        if (seat >= 0)
+                        {
+                            view.seat = seat;
+                            view.walker.WalkTo(layout.fireCenterX + kSeatOffsets[seat], view.walker.speed);
+                        }
+                        else
+                        {
+                            view.activityUntil = appTime + 3.0;
                         }
                     }
                 }

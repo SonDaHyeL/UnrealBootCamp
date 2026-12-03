@@ -207,6 +207,7 @@
     <None Include="assets\data\jobs.json" />
     <None Include="assets\data\regions.json" />
     <None Include="assets\data\relations.json" />
+    <None Include="assets\data\rules.json" />
     <None Include="vcpkg.json" />
     <None Include="vcpkg-configuration.json" />
   </ItemGroup>

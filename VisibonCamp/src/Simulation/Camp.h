@@ -45,6 +45,8 @@ namespace vc::sim {
 		const Expedition* GetExpeditionFor(int adventurerIndex) const;
 		int GetMaxExpeditions() const;   // 동시 원정 최대 수
 
+		int GetFatiguePenalty(int adventurerIndex) const;   // 피로 때문에 깎이는 능력치
+
 
 		// 시설 관리
 		bool Build(int facilityIndex);                 // 자원을 내고 짓는다. 이미 있거나 자원 부족이면 false
@@ -110,11 +112,11 @@ namespace vc::sim {
 		bool IsValidFacility(int i) const { return i >= 0 && i < static_cast<int>(m_data.facilities.size()); }
 		bool IsValidEquipment(int i) const { return i >= 0 && i < static_cast<int>(m_data.equipment.size()); }
 
+		void RecoverOverTime(TimeSec now, TimeSec elapsed);   // 피로 회복 · 부상 회복
 		void AddJournal(std::string line);   // 일지 한 줄 추가 (+ 오래된 줄 정리 + dirty 표시)
 		void SortExpeditions();              // 귀환 시각 순서로 정렬 (추가·불러오기 때만)
 
 		bool m_dirty = false;                // 저장이 필요한 변화가 있었나
-
 
 		std::vector<Adventurer> m_adventurers;
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언

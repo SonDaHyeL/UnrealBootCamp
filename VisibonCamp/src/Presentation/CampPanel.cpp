@@ -30,6 +30,7 @@ namespace vc::presentation
             case AdventurerState::Resting:      return "쉬는 중";
             case AdventurerState::OnExpedition: return "원정 중";
             case AdventurerState::Returned:     return "돌아옴 (전리품 정리 대기)";
+            case AdventurerState::Injured:      return "부상";
             }
             return "?";
         }
@@ -118,6 +119,14 @@ namespace vc::presentation
                 {
                     label += " · 남은 " + FormatDuration(e->returnAt - now);
                 }
+                if (a.state == AdventurerState::Injured)
+                {
+                    label += " · 남은 " + FormatDuration(a.injuredUntil - now);
+                }
+                if (a.fatigue >= 1.0)
+                {
+                    label += " · 피로 " + std::to_string(static_cast<int>(a.fatigue));
+                }
 
                 ImGui::PushID(i);
                 bool inParty = std::find(state.party.begin(), state.party.end(), i) != state.party.end();
@@ -195,6 +204,10 @@ namespace vc::presentation
             const Stats stats = camp.GetEffectiveStats(selected);
             ImGui::Text("%s — 힘 %d · 요령 %d · 지능 %d · 활력 %d", adventurer.name.c_str(),
                 stats.might, stats.cunning, stats.intellect, stats.vitality);
+            const int penalty = camp.GetFatiguePenalty(selected);
+            const std::string fatigueText = "피로 " + std::to_string(static_cast<int>(adventurer.fatigue)) + " / 100" +
+                (penalty > 0 ? "  (출발 시 능력치 -" + std::to_string(penalty) + ")" : "");
+            ImGui::ProgressBar(static_cast<float>(adventurer.fatigue / 100.0), ImVec2(-1.0f, 0.0f), fatigueText.c_str());
 
             if (adventurer.state == AdventurerState::OnExpedition)
             {

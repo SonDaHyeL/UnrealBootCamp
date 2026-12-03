@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <array>
+#include <utility>
 
 #include "Adventurer.h"
 #include "Events.h"
@@ -89,8 +90,21 @@ namespace vc::sim
         std::vector<DialogueLine> lines;
     };
 
+    // 피로 · 부상 · 후퇴 규칙 (rules.json)
+    struct GameRules
+    {
+        double fatigueRecoverSecPerPoint = 60.0;
+        int fatiguePerFail = 5;
+        std::vector<std::pair<int, int>> fatiguePenalties;   // (이 피로 이상, 능력치 -)
+        TimeSec injuryDurationSec = 1800;
+        int staminaPerVitality = 3;
+        int staminaFailCost = 3;
+        int staminaPartialCost = 1;
+    };
+
     struct GameData
     {
+        GameRules rules;
         std::vector<JobDef> jobs;
         std::vector<Region> regions;
         std::vector<EventDef> events;

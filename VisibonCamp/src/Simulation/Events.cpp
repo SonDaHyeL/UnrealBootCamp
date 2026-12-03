@@ -123,4 +123,29 @@ namespace vc::sim
         }
         return loot;
     }
+
+    RetreatInfo CheckRetreat(const std::vector<EventResult>& results, const std::vector<Stats>& memberStats,
+        int perVitality, int failCost, int partialCost)
+    {
+        RetreatInfo info;
+        info.eventsDone = static_cast<int>(results.size());
+
+        int stamina = 0;
+        for (const Stats& s : memberStats) stamina += s.vitality * perVitality;
+
+        for (int i = 0; i < static_cast<int>(results.size()); ++i)
+        {
+            if (results[i].outcome == Outcome::Fail)         stamina -= failCost;
+            else if (results[i].outcome == Outcome::Partial) stamina -= partialCost;
+
+            if (stamina <= 0)   // 힘이 다했다 → 여기서 돌아간다
+            {
+                info.retreated = true;
+                info.eventsDone = i + 1;
+                info.brokenActor = results[i].actor;
+                break;
+            }
+        }
+        return info;
+    }
 }

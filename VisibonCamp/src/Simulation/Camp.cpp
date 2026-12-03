@@ -30,6 +30,14 @@ namespace vc::sim
             return (static_cast<std::uint64_t>(rd()) << 32) ^ rd();
         }
       
+        Stats WithPenalty(Stats s, int penalty)   // 모든 능력치 -penalty (0 아래로는 안 내려감)
+        {
+            s.might = std::max(0, s.might - penalty);
+            s.cunning = std::max(0, s.cunning - penalty);
+            s.intellect = std::max(0, s.intellect - penalty);
+            s.vitality = std::max(0, s.vitality - penalty);
+            return s;
+        }
     }
     
     //프로토타입 용도의 모험가 / 지역 선언. 초기화!
@@ -95,11 +103,23 @@ namespace vc::sim
         expedition.goldBonusPercent = GetFacilityBonus(FacilityEffect::GoldBonusPercent);
         for (int index : party)
         {
-            expedition.memberStats.push_back(GetEffectiveStats(index));
+            // 피로가 높으면 능력치가 깎인 채 출발한다 (스냅샷)
+            expedition.memberStats.push_back(WithPenalty(GetEffectiveStats(index), GetFatiguePenalty(index)));
             m_adventurers[index].state = AdventurerState::OnExpedition;
         }
 
-        m_expeditions.push_back(expedition);   // ※ 다 채운 뒤에
+        // 후퇴할지 미리 안다: 시드 + 스냅샷이라 결과가 정해져 있다 → 후퇴하면 그만큼 일찍 돌아온다
+        const std::vector<EventResult> preview = ResolveExpedition(
+            expedition.memberStats, region, m_data.events, expedition.rollBonus, expedition.seed);
+        const RetreatInfo retreat = CheckRetreat(preview, expedition.memberStats, m_data.rules.staminaPerVitality,
+            m_data.rules.staminaFailCost, m_data.rules.staminaPartialCost);
+        if (retreat.retreated && !preview.empty())
+        {
+            const TimeSec full = expedition.returnAt - expedition.departAt;
+            expedition.returnAt = now + std::max<TimeSec>(1, full * retreat.eventsDone / static_cast<TimeSec>(preview.size()));
+        }
+
+        m_expeditions.push_back(expedition);   //다 채운 뒤에!
         SortExpeditions();
 
         AddJournal(FillToken(FillToken("{이름이} {지역을} 향해 떠났다.", "이름", JoinNames(party)),
@@ -122,10 +142,13 @@ namespace vc::sim
     }
     std::vector<int> Camp::Update(TimeSec now)
     {
-        std::vector<int> returned; //이번에 돌아온 모험가들. 
+        std::vector<int> returned;
         if (now < m_lastSeenTime) return returned;   // 시간 조작 방지
-        m_lastSeenTime = now;
 
+        const TimeSec elapsed = (m_lastSeenTime > 0) ? now - m_lastSeenTime : 0;   // 지난번 이후 흐른 시간 (오프라인 포함)
+        m_lastSeenTime = now;
+        if (elapsed > 0) RecoverOverTime(now, elapsed);
+       
         while (!m_expeditions.empty() && m_expeditions.front().IsFinished(now))
         {
             const Expedition finished = m_expeditions.front();   // 복사! 아래 erase 뒤엔 front()가 사라진다
@@ -138,17 +161,24 @@ namespace vc::sim
     void Camp::FinishExpedition(const Expedition& expedition)
     {
         const Region& region = m_data.regions[expedition.regionIndex];
+        const GameRules& rules = m_data.rules;
 
-        const std::vector<EventResult> results = ResolveExpedition(
+        // 출발 때와 같은 시드 · 스냅샷 → 출발 때 미리 본 것과 똑같은 결과
+        std::vector<EventResult> results = ResolveExpedition(
             expedition.memberStats, region, m_data.events, expedition.rollBonus, expedition.seed);
+        const RetreatInfo retreat = CheckRetreat(results, expedition.memberStats,
+            rules.staminaPerVitality, rules.staminaFailCost, rules.staminaPartialCost);
+        results.resize(retreat.eventsDone);   // 후퇴했다면 그 뒤 사건은 일어나지 않았다
 
-        AddJournal(FillToken(FillToken("{이름이} {지역}에서 돌아왔다!", "이름", JoinNames(expedition.members)),
-            "지역", region.name));
+        const std::string names = JoinNames(expedition.members);
+        AddJournal(FillToken(FillToken(retreat.retreated ? "{이름이} {지역}에서 후퇴해 돌아왔다…"
+            : "{이름이} {지역}에서 돌아왔다!",
+            "이름", names), "지역", region.name));
 
         int counts[3] = {};
         for (const EventResult& r : results)
         {
-            const std::string& actorName = m_adventurers[expedition.members[r.actor]].name;   // 나선 사람
+            const std::string& actorName = m_adventurers[expedition.members[r.actor]].name;
             AddJournal("  - " + DescribeEvent(r, actorName, region, m_data.events));
             ++counts[static_cast<int>(r.outcome)];
         }
@@ -156,30 +186,67 @@ namespace vc::sim
             " / 부분 성공 " + std::to_string(counts[1]) +
             " / 실패 " + std::to_string(counts[2]));
 
-        // 함께 다녀온 두 사람마다 친밀도 +
-        for (size_t a = 0; a < expedition.members.size(); ++a)
+        // 피로: 모두에게 (지역 피로 + 실패 수 × perFail)
+        const int fatigueGain = region.fatigue + counts[2] * rules.fatiguePerFail;
+        for (int m : expedition.members)
         {
-            for (size_t b = a + 1; b < expedition.members.size(); ++b)   // b = a + 1부터: 같은 쌍을 두 번 세지 않게
-            {
-                AddAffinity(expedition.members[a], expedition.members[b], m_data.affinityPerExpedition);
-            }
+            m_adventurers[m].fatigue = std::min(100.0, m_adventurers[m].fatigue + fatigueGain);
         }
 
+        // 부상: 후퇴했다면 쓰러진 사람
+        int injured = -1;
+        if (retreat.retreated)
+        {
+            injured = expedition.members[retreat.brokenActor];
+            Adventurer& a = m_adventurers[injured];
+            a.state = AdventurerState::Injured;
+            a.injuredUntil = expedition.returnAt + rules.injuryDurationSec;   // 절대 시각 → 꺼 둬도 낫는다
+            // 1분 미만이면 초로 (Debug 45배속에서는 40초 → "0분"으로 찍히던 문제)
+            const TimeSec sec = rules.injuryDurationSec;
+            const std::string duration = (sec >= 60) ? std::to_string(sec / 60) + "분" : std::to_string(sec) + "초";
+            AddJournal("  " + FillToken("{이름이} 쓰러져 부상을 입었다. (회복까지 ", "이름", a.name) + duration + ")");
+        }
+
+        // 전리품: 다치지 않은 첫 파티원이 주머니를 들고, 나머지는 쉰다
         ResourceBag loot = RollLoot(results, region, m_data.events, expedition.seed);
         if (expedition.goldBonusPercent > 0)
         {
             loot[Resource::Gold] += loot[Resource::Gold] * expedition.goldBonusPercent / 100;
         }
-
-        // 리더가 주머니를 들고 오고, 나머지는 돌아오자마자 쉰다
-        Adventurer& leader = m_adventurers[expedition.members.front()];
-        leader.pendingLoot = loot;
-        leader.state = AdventurerState::Returned;
-        for (size_t k = 1; k < expedition.members.size(); ++k)
+        int carrier = -1;
+        for (int m : expedition.members)
         {
-            m_adventurers[expedition.members[k]].state = AdventurerState::Resting;
+            if (m == injured) continue;
+            if (carrier < 0)
+            {
+                carrier = m;
+                m_adventurers[m].pendingLoot = loot;
+                m_adventurers[m].state = AdventurerState::Returned;
+            }
+            else
+            {
+                m_adventurers[m].state = AdventurerState::Resting;
+            }
         }
-        AddJournal("  전리품 주머니(" + leader.name + "): " + loot.Describe());
+        if (carrier >= 0)
+        {
+            AddJournal("  전리품 주머니(" + m_adventurers[carrier].name + "): " + loot.Describe());
+        }
+        else   // 혼자 가서 다쳤다 → 캠프 사람들이 대신 정리
+        {
+            m_inventory.Add(loot);
+            AddJournal("  전리품은 캠프 사람들이 대신 정리했다: " + loot.Describe());
+        }
+        AddJournal("  피로 +" + std::to_string(fatigueGain));
+
+        // 함께 다녀온 두 사람마다 친밀도 + (3-7 그대로)
+        for (size_t a = 0; a < expedition.members.size(); ++a)
+        {
+            for (size_t b = a + 1; b < expedition.members.size(); ++b)
+            {
+                AddAffinity(expedition.members[a], expedition.members[b], m_data.affinityPerExpedition);
+            }
+        }
     }
 
 
@@ -294,6 +361,35 @@ namespace vc::sim
     int Camp::GetMaxExpeditions() const
     {
         return std::clamp(1 + GetFacilityBonus(FacilityEffect::ExpeditionSlots), 1, kMaxExpeditionSlots);
+    }
+
+    // ========= 피로 · 부상 =========
+    int Camp::GetFatiguePenalty(int adventurerIndex) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return 0;
+        int penalty = 0;
+        for (const auto& [from, statPenalty] : m_data.rules.fatiguePenalties)
+        {
+            if (m_adventurers[adventurerIndex].fatigue >= from) penalty = std::max(penalty, statPenalty);
+        }
+        return penalty;
+    }
+
+    void Camp::RecoverOverTime(TimeSec now, TimeSec elapsed)
+    {
+        const double recovered = static_cast<double>(elapsed) / m_data.rules.fatigueRecoverSecPerPoint;
+        for (Adventurer& a : m_adventurers)
+        {
+            if (a.state == AdventurerState::Resting)   // 모닥불 옆에서 쉬는 동안 피로가 풀린다
+            {
+                a.fatigue = std::max(0.0, a.fatigue - recovered);
+            }
+            else if (a.state == AdventurerState::Injured && now >= a.injuredUntil)
+            {
+                a.state = AdventurerState::Resting;
+                AddJournal(FillToken("{이름이} 부상에서 회복했다.", "이름", a.name));
+            }
+        }
     }
 
     // ========= 장비 관리 =========

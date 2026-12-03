@@ -114,6 +114,7 @@ namespace vc::data
                 r.maxEvents = rj.at("maxEvents").get<int>();
                 r.specialty = LookUp(kResourceTable, rj.at("specialty").get<std::string>(), "자원");
                 r.baseGold = rj.value("baseGold", 0);
+                r.fatigue = rj.value("fatigue", 10);
 
                 if (r.minEvents < 1 || r.maxEvents < r.minEvents)
                 {
@@ -235,6 +236,22 @@ namespace vc::data
                     throw std::runtime_error("관계 단계의 minAffinity는 오름차순이어야 함");
                 }
             }
+
+            // ── 규칙 (피로 · 부상 · 후퇴) ──
+            const json rules = ReadOrThrow(dataDir / "rules.json");
+            const json& fatigue = rules.at("fatigue");
+            data.rules.fatigueRecoverSecPerPoint = fatigue.value("recoverSecPerPoint", 60.0);
+            data.rules.fatiguePerFail = fatigue.value("perFail", 5);
+            for (const json& pj : fatigue.value("penalties", json::array()))
+            {
+                data.rules.fatiguePenalties.push_back({ pj.at("from").get<int>(), pj.at("statPenalty").get<int>() });
+            }
+            data.rules.injuryDurationSec = rules.at("injury").value("durationSec", TimeSec{ 1800 });
+            const json& stamina = rules.at("stamina");
+            data.rules.staminaPerVitality = stamina.value("perVitality", 3);
+            data.rules.staminaFailCost = stamina.value("failCost", 3);
+            data.rules.staminaPartialCost = stamina.value("partialCost", 1);
+            if (data.rules.fatigueRecoverSecPerPoint <= 0.0) throw std::runtime_error("recoverSecPerPoint는 0보다 커야 함");
 
             // ── 모닥불 대화 (관계 다음: minLevel 검사) ──
             const json dialogues = ReadOrThrow(dataDir / "dialogues.json");

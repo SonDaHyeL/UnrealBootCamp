@@ -1,0 +1,22 @@
+﻿{
+  "fatigue": {
+    "recoverSecPerPoint": 60,
+    "perFail": 5,
+    "penalties": [
+      {
+        "from": 50,
+        "statPenalty": 1
+      },
+      {
+        "from": 80,
+        "statPenalty": 2
+      }
+    ]
+  },
+  "injury": { "durationSec": 1800 },
+  "stamina": {
+    "perVitality": 3,
+    "failCost": 3,
+    "partialCost": 1
+  }
+}
