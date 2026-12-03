@@ -69,7 +69,7 @@ namespace vc::app
         // 패널에서 누른 버튼을 캠프에 적용 (저장은 dirty 표시로 루프에서 한 번에)
         void ApplyPanelAction(sim::Camp& camp, const presentation::PanelAction& action, sim::TimeSec now)
         {
-            if (action.startExpedition)     camp.StartExpedition(action.party, action.regionIndex, now);   // [CHANGED]
+            if (action.startExpedition)     camp.StartExpedition(action.party, action.regionIndex, now);
             if (action.collect)             camp.Collect(action.adventurerIndex);
             if (action.buildFacility >= 0)  camp.Build(action.buildFacility);
             if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);
@@ -167,7 +167,7 @@ namespace vc::app
             const StripLayout layout =
                 StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(), m_strip.GetHeight());
             m_scene.Update(m_camp, layout, dt, appTime);
-            UpdateCampfireTalk(appTime);   // [NEW]
+            UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
 
             UpdateClickThrough(layout);
             Render(layout, appTime, nowSec);
@@ -344,7 +344,7 @@ namespace vc::app
         if (m_scene.IsTalking() || appTime < m_nextTalkTime) return;
         ScheduleNextTalk(appTime);   // 성공하든 못 하든 다음 시도는 한참 뒤에
 
-        std::vector<int> idle = m_scene.GetIdleAdventurers(m_camp);
+        std::vector<int> idle = m_scene.GetIdleAdventurers(m_camp, appTime);
         if (idle.size() < 2) return;
         std::shuffle(idle.begin(), idle.end(), m_rng);   // 매번 다른 두 사람이 먼저 시도되도록
 

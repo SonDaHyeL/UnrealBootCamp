@@ -157,6 +157,20 @@ namespace vc::presentation
         m_layout = layout;
         const float offscreenX = layout.width + kSpriteDrawSize;   // 오른쪽 화면 밖
 
+        // ── 모닥불 대화: 끝났거나 누가 자리를 떴으면 종료 (모험가를 움직이기 전에) ──
+        if (m_talk.active)
+        {
+            const bool someoneLeft =
+                camp.GetAdventurer(m_talk.a).state != AdventurerState::Resting ||
+                camp.GetAdventurer(m_talk.b).state != AdventurerState::Resting;
+            const bool finished = m_talk.started &&
+                appTime >= m_talk.startTime + m_talk.lineSec * static_cast<double>(m_talk.lines.size());
+            if (someoneLeft || finished)
+            {
+                m_talk = Talk{};
+            }
+        }
+
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             AdventurerView& view = m_views[i];
@@ -186,23 +200,13 @@ namespace vc::presentation
                                    kSpriteDrawSize, kSpriteDrawSize };
         }
 
-        // ── 모닥불 대화: 끝났거나 누가 자리를 떴으면 종료 ──
-        if (m_talk.active)
+        // ── 모닥불 대화: 둘 다 도착했으면 대사 시작 ──
+        // (종료 검사는 위쪽, 모험가 반복문 "전에" 한다 → 떠나는 사람이 한 프레임도 멈춰 있지 않게)
+        if (m_talk.active && !m_talk.started &&
+            m_views[m_talk.a].walker.HasArrived() && m_views[m_talk.b].walker.HasArrived())
         {
-            const bool someoneLeft =
-                camp.GetAdventurer(m_talk.a).state != AdventurerState::Resting ||
-                camp.GetAdventurer(m_talk.b).state != AdventurerState::Resting;
-            const bool finished = m_talk.started &&
-                appTime >= m_talk.startTime + m_talk.lineSec * static_cast<double>(m_talk.lines.size());
-            if (someoneLeft || finished)
-            {
-                m_talk = Talk{};
-            }
-            else if (!m_talk.started && m_views[m_talk.a].walker.HasArrived() && m_views[m_talk.b].walker.HasArrived())
-            {
-                m_talk.started = true;   // 둘 다 도착 → 대사 시작
-                m_talk.startTime = appTime;
-            }
+            m_talk.started = true;
+            m_talk.startTime = appTime;
         }
 
         // ── 지은 시설 자리 (세계 좌표) ──
@@ -277,13 +281,14 @@ namespace vc::presentation
     }
 
     // 대화
-    std::vector<int> StripScene::GetIdleAdventurers(const vc::sim::Camp& camp) const
+    std::vector<int> StripScene::GetIdleAdventurers(const vc::sim::Camp& camp, double appTime) const
     {
         std::vector<int> idle;
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             const AdventurerView& view = m_views[i];
             if (view.visual != Visual::Patrol || view.pendingBubble || IsInTalk(i)) continue;
+            if (view.bubbleUntil > appTime) continue;   // "다녀왔어요!"가 떠 있으면 대화 말풍선과 겹치므로 제외
             if (camp.GetAdventurer(i).state != AdventurerState::Resting) continue;   // 가방 든 사람은 제외
             idle.push_back(i);
         }

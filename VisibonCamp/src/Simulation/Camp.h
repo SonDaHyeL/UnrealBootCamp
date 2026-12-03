@@ -32,7 +32,7 @@ namespace vc::sim {
 
 		static constexpr int kMaxPartySize = 4;   // 기획서: 파티 1~4명
 
-		// [CHANGED] 쉬고 있는 모험가들을 파티로 보낸다 (첫 번째 = 리더)
+		// 쉬고 있는 모험가들을 파티로 보낸다 (첫 번째 = 리더)
 		bool StartExpedition(const std::vector<int>& party, int regionIndex, TimeSec now);
 
 		//시간을 현재 시간(now)까지 진행함. 끝난 원정이 있다면 귀환 처리한다.

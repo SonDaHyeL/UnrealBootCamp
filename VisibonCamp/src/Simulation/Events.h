@@ -60,14 +60,14 @@ namespace vc::sim
         std::uint64_t seed);
 
     // 이벤트마다 그 능력치가 가장 높은 파티원이 나선다
-    std::vector<EventResult> ResolveExpedition(const std::vector<Stats>& memberStats,   // [CHANGED]
+    std::vector<EventResult> ResolveExpedition(const std::vector<Stats>& memberStats,   // 파티원별 능력치
         const Region& region,
         const std::vector<EventDef>& pool,
         int rollBonus,
         std::uint64_t seed);
 
     std::string DescribeEvent(const EventResult& result,
-        const std::string& actorName,                           // [CHANGED] 나선 사람 이름
+        const std::string& actorName,                           // 나선 사람 이름
         const Region& region,
         const std::vector<EventDef>& pool);
 }

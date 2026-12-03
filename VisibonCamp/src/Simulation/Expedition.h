@@ -33,7 +33,7 @@ namespace vc::sim {
 
 	struct Expedition
 	{
-		std::vector<int> members;        // [CHANGED] 파티 (첫 번째 = 리더: 전리품 주머니를 든다)
+		std::vector<int> members;        // 파티 (첫 번째 = 리더: 전리품 주머니를 든다)
 		int regionIndex = -1;
 		TimeSec departAt = 0;
 		TimeSec returnAt = 0;
@@ -42,7 +42,7 @@ namespace vc::sim {
 		// 출발 시점 스냅샷
 		int rollBonus = 0;
 		int goldBonusPercent = 0;
-		std::vector<Stats> memberStats;  // [CHANGED] 파티원별 능력치 (members와 같은 순서)
+		std::vector<Stats> memberStats;  // 파티원별 능력치 (members와 같은 순서)
 
 		bool IsFinished(TimeSec now) const { return now >= returnAt; }
 

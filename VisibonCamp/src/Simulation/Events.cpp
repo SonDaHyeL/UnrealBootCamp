@@ -83,7 +83,7 @@ namespace vc::sim
             return "(알 수 없는 사건)";
         }
         const EventDef& def = pool[result.eventIndex];
-        std::string text = FillToken(PickText(def, result.outcome), "이름", actorName);   // [CHANGED]
+        std::string text = FillToken(PickText(def, result.outcome), "이름", actorName);   // 나선 사람의 이름으로
         text = FillToken(text, "지역", region.name);
 #ifdef _DEBUG
         text += " (" + std::to_string(result.roll) + "/" + std::to_string(result.target) + ")";

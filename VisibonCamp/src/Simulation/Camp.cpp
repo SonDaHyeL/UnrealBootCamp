@@ -131,7 +131,7 @@ namespace vc::sim
             const Expedition finished = m_expeditions.front();   // 복사! 아래 erase 뒤엔 front()가 사라진다
             m_expeditions.erase(m_expeditions.begin());
             FinishExpedition(finished);
-            returned.insert(returned.end(), finished.members.begin(), finished.members.end());   // [CHANGED] 파티원 전원
+            returned.insert(returned.end(), finished.members.begin(), finished.members.end());   // 파티원 전원 (연출용)
         }
         return returned;
     }

@@ -13,7 +13,7 @@ namespace vc::presentation
     struct PanelAction
     {
         bool startExpedition = false;
-        std::vector<int> party;    // [NEW] 출발할 파티 (첫 번째 = 리더)
+        std::vector<int> party;    // 출발할 파티 (첫 번째 = 리더)
         int adventurerIndex = 0;   // 정리 · 장착 · 해제 대상
         int regionIndex = 0;
         bool collect = false;
@@ -29,7 +29,7 @@ namespace vc::presentation
     struct CampPanelState
     {
         int selectedAdventurer = 0;
-        std::vector<int> party;    // [NEW] 체크한 모험가들 (체크한 순서 = 첫 번째가 리더)
+        std::vector<int> party;    // 체크한 모험가들 (체크한 순서 = 첫 번째가 리더)
         int selectedRegion = 0;
         std::size_t lastJournalSize = 0;
     };

@@ -63,7 +63,8 @@ namespace vc::presentation
         void DrawOverlay(ImDrawList* drawList, double appTime) const; // ImGui 프레임 안에서 호출
 
         // 모닥불 대화
-        std::vector<int> GetIdleAdventurers(const vc::sim::Camp& camp) const;   // 자리에 서서 쉬는 중이고 대화 중이 아닌 사람
+        // 자리에 서서 쉬는 중이고, 대화 중도 아니고, 말풍선도 떠 있지 않은 사람
+        std::vector<int> GetIdleAdventurers(const vc::sim::Camp& camp, double appTime) const;
         void StartTalk(int a, int b, std::vector<vc::sim::TalkLine> lines, double lineSec);
         bool IsTalking() const { return m_talk.active; }
 
