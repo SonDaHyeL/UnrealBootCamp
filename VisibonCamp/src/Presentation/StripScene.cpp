@@ -1,8 +1,10 @@
 ﻿#include "StripScene.h"
 
-#include <filesystem>
-#include <string>
 #include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <iterator>
+#include <string>
 
 #include <imgui.h>
 
@@ -16,7 +18,10 @@ namespace vc::presentation
     {
         using vc::sim::AdventurerState;
 
-        constexpr float kWalkRange = 200.0f;   // 모닥불 중심에서 좌우로 걸어갈 거리(px)
+        // 모닥불 중심에서 좌우로 걸어갈 거리(px).
+        // 대화 위치(모닥불 ± 165 ± 55 = 최대 220)가 범위 안에 들도록 230
+        // (범위 밖에 있다가 걷기 시작하면 Walker가 범위 끝으로 잘라 내서 순간이동처럼 보인다)
+        constexpr float kWalkRange = 230.0f;
         constexpr double kFlareSec = 2.5;      // 귀환 시 모닥불이 타오르는 시간
         constexpr double kBubbleSec = 6.0;     // 말풍선 표시 시간 (마지막 1초는 흐려짐)
 
@@ -31,6 +36,27 @@ namespace vc::presentation
         constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
         constexpr float kFenceSpacing = 70.0f;
         constexpr int kFenceCount = 6;
+
+        // 쉬는 모험가: 돌아다니기 <-> 앉아 쉬기 (초, 무작위 범위)
+        constexpr double kWalkActivityMin = 6.0;
+        constexpr double kWalkActivityMax = 15.0;
+        constexpr double kRestActivityMin = 12.0;
+        constexpr double kRestActivityMax = 30.0;
+
+        // 모닥불 주변 앉을 자리 (모닥불 기준 거리). 간격 60 < 그림 폭 96 → 살짝 겹쳐 앉는다
+        // 110 이상: 모닥불(±48)과 모험가(±48)가 겹치지 않는 거리
+        constexpr float kSeatOffsets[] = { -170.0f, -110.0f, 110.0f, 170.0f };
+        constexpr int kSeatCount = static_cast<int>(std::size(kSeatOffsets));
+
+        // 모닥불 대화
+        constexpr float kTalkHalfGap = 40.0f;          // 마주 선 두 사람의 가운데로부터의 거리 (사이 80px)
+        constexpr float kTalkFireGap = 75.0f;          // 모닥불 중심에서 가까운 사람까지 최소 거리
+                                                       // (실제 그림은 칸보다 좁아서 모닥불 ±30, 사람 ±30 정도)
+        constexpr float kTalkWalkMultiplier = 1.4f;    // 대화하러 갈 때: 평소보다 살짝 빠르게
+
+        // 자세별 애니메이션 빠르기 (걷기는 Walker의 framesPerSecond)
+        constexpr double kRestFps = 2.0;   // 앉아서 숨 쉬는 정도로 천천히
+        constexpr double kIdleFps = 3.0;
 
         // 직업별 임시 색 (직업 그림이 없어서 대체 그림을 쓸 때만)
         SDL_Color JobTint(vc::sim::Job job)
@@ -76,14 +102,18 @@ namespace vc::presentation
         m_fallbackSheet.Load(renderer, vc::core::AssetPath("sprites/travel.png").c_str(), kSpriteSize, kSpriteSize);
         for (const vc::sim::JobDef& def : camp.GetData().jobs)
         {
-            if (def.sprite.empty()) continue;
-            const std::string path = vc::core::AssetPath(def.sprite);
-            if (!std::filesystem::exists(vc::core::PathFromUtf8(path)))
+            for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
             {
-                SDL_Log("Job sprite not found (using fallback): %s", def.sprite.c_str());
-                continue;
+                const std::string& relative = def.sprites[pose];
+                if (relative.empty()) continue;   // 이 자세 그림은 아직 없음
+                const std::string path = vc::core::AssetPath(relative);
+                if (!std::filesystem::exists(vc::core::PathFromUtf8(path)))
+                {
+                    SDL_Log("Job sprite not found: %s", relative.c_str());
+                    continue;
+                }
+                m_jobSheets[static_cast<int>(def.job)][pose].Load(renderer, path.c_str(), kSpriteSize, kSpriteSize);
             }
-            m_jobSheets[static_cast<int>(def.job)].Load(renderer, path.c_str(), kSpriteSize, kSpriteSize);
         }
 
         // 모험가 배치 + 그림 정하기 (직업은 바뀌지 않으니 여기서 한 번만)
@@ -101,29 +131,40 @@ namespace vc::presentation
                 view.visual = Visual::Away;   // 원정 중에 껐다 켰으면 화면 밖에서 시작
             }
 
-            const SpriteSheet& ownSheet = m_jobSheets[static_cast<int>(adventurer.job)];
-            if (ownSheet.IsLoaded())
+            // 그림 정하기: 걷기 그림이 기준. 다른 자세 그림이 없으면 걷기 그림의 첫 칸으로 서 있는다
+            const auto& own = m_jobSheets[static_cast<int>(adventurer.job)];
+            const SpriteSheet& ownWalk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
+            const SpriteSheet* walk = ownWalk.IsLoaded() ? &ownWalk
+                : (m_fallbackSheet.IsLoaded() ? &m_fallbackSheet : nullptr);
+            view.tinted = (walk == &m_fallbackSheet);
+
+            for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
             {
-                view.sheet = &ownSheet;
+                const bool isWalk = (pose == static_cast<int>(vc::sim::SpritePose::Walk));
+                if (!view.tinted && own[pose].IsLoaded())
+                {
+                    view.sprites[pose] = PoseSprite{ &own[pose], true };   // 그 자세 전용 그림
+                }
+                else
+                {
+                    view.sprites[pose] = PoseSprite{ walk, isWalk };       // 없으면 걷기 그림 (걷기 외엔 첫 칸 고정)
+                }
             }
-            else if (m_fallbackSheet.IsLoaded())
-            {
-                view.sheet = &m_fallbackSheet;
-                view.tinted = true;
-            }
+            view.activityUntil = RandomRange(3.0, 10.0);   // 처음엔 잠깐 걷다가 앉는다
+           
         }
     }
 
     void StripScene::Destroy()
     {
-        for (SpriteSheet& sheet : m_jobSheets)
+        for (auto& poses : m_jobSheets)
         {
-            sheet.Destroy();
+            for (SpriteSheet& sheet : poses) sheet.Destroy();
         }
         m_fallbackSheet.Destroy();
         for (AdventurerView& view : m_views)
         {
-            view.sheet = nullptr;   // 지운 그림을 가리키지 않게
+            for (PoseSprite& sprite : view.sprites) sprite.sheet = nullptr;   // 지운 그림을 가리키지 않게
         }
     }
 
@@ -177,16 +218,87 @@ namespace vc::presentation
             view.walker.minX = layout.fireCenterX - kWalkRange;
             view.walker.maxX = layout.fireCenterX + kWalkRange;
 
-            const float homeX = layout.fireCenterX + 60.0f + 30.0f * i;   // 돌아와 설 자리
-            if (IsInTalk(i) && m_talk.started)
+            // 돌아와 설 자리: 모닥불(±48)과 겹치지 않고, 걷는 범위(±kWalkRange) 안쪽
+            // (범위 밖이면 정리 후 걷기 시작할 때 범위 끝으로 순간이동한다)
+            const float homeX = layout.fireCenterX + 120.0f + 25.0f * i;
+            const AdventurerState simState = camp.GetAdventurer(i).state;
+            const bool talking = IsInTalk(i);
+            const bool talkStarted = talking && m_talk.started;
+
+            if (simState != AdventurerState::Resting)   // 원정 · 귀환이면 앉아 있지 않고, 자리도 비운다
             {
-                // 대화 중: 멈춰 서서 상대를 바라본다
-                const int partner = (i == m_talk.a) ? m_talk.b : m_talk.a;
-                view.walker.dir = (m_views[partner].walker.centerX >= view.walker.centerX) ? 1 : -1;
+                view.sitting = false;
+                view.seat = -1;
+            }
+
+            // 쉬는 중: 돌아다니기 → 빈자리로 걸어가 앉기 → 일어나기 (대화 중에는 그대로)
+            if (view.visual == Visual::Patrol && simState == AdventurerState::Resting && !talking)
+            {
+                if (view.seat >= 0 && !view.sitting && view.walker.HasArrived())   // 자리에 도착 → 앉는다
+                {
+                    view.sitting = true;
+                    view.activityUntil = appTime + RandomRange(kRestActivityMin, kRestActivityMax);
+                }
+                else if (appTime >= view.activityUntil)
+                {
+                    if (view.sitting)   // 충분히 쉬었다 → 일어나 자리를 비운다
+                    {
+                        view.sitting = false;
+                        view.seat = -1;
+                        view.activityUntil = appTime + RandomRange(kWalkActivityMin, kWalkActivityMax);
+                    }
+                    else if (view.seat < 0)   // 앉고 싶다 → 빈자리를 찾아 걸어간다
+                    {
+                        const int seat = FindFreeSeat(view.walker.centerX - layout.fireCenterX);
+                        if (seat >= 0)
+                        {
+                            view.seat = seat;
+                            view.walker.WalkTo(layout.fireCenterX + kSeatOffsets[seat], view.walker.speed);   // 평소 걸음으로
+                        }
+                        else
+                        {
+                            view.activityUntil = appTime + 3.0;   // 자리가 다 찼다 → 조금 더 걷다가 다시
+                        }
+                    }
+                }
+            }
+
+            // 멈춰 있는 경우: 대화 중 · 전리품을 들고 기다림 · 앉아 쉼
+            const bool holdingStill = view.visual == Visual::Patrol &&
+                (talkStarted || simState == AdventurerState::Returned || (view.sitting && !talking));
+
+            if (holdingStill)
+            {
+                if (talkStarted)   // 상대를 바라본다
+                {
+                    const int partner = (i == m_talk.a) ? m_talk.b : m_talk.a;
+                    view.walker.dir = (m_views[partner].walker.centerX >= view.walker.centerX) ? 1 : -1;
+                }
+                else   // 전리품을 들고 기다리거나 앉아 쉴 때: 모닥불을 바라본다
+                {
+                    view.walker.dir = (layout.fireCenterX >= view.walker.centerX) ? 1 : -1;
+                }
             }
             else
             {
-                UpdateView(view, camp.GetAdventurer(i).state, dt, offscreenX, homeX);
+                UpdateView(view, simState, dt, offscreenX, homeX);   // 걷기 · 떠나기 · 돌아오기
+            }
+
+            // 자세 정하기 (그림만 바뀌고 게임 상태는 그대로)
+            vc::sim::SpritePose pose = vc::sim::SpritePose::Walk;
+            if (view.visual == Visual::Patrol)
+            {
+                if (talkStarted || simState == AdventurerState::Returned) pose = vc::sim::SpritePose::Idle;
+                else if (view.sitting && !talking)                         pose = vc::sim::SpritePose::Rest;
+            }
+            if (pose != view.pose)
+            {
+                view.pose = pose;
+                view.poseTime = 0.0;   // 자세가 바뀌면 애니메이션을 처음부터
+            }
+            else
+            {
+                view.poseTime += dt;
             }
 
             if (view.pendingBubble && view.visual == Visual::Patrol)   // 자리에 도착한 순간
@@ -306,10 +418,43 @@ namespace vc::presentation
         // 두 사람의 가운데쯤에서 마주 서도록 걸어간다
         Walker& walkerA = m_views[a].walker;
         Walker& walkerB = m_views[b].walker;
-        const float middle = (walkerA.centerX + walkerB.centerX) * 0.5f;
+
+        // 가운데에서 ±kTalkHalfGap (사이 80px: 그림 칸은 살짝 겹치지만 실제 그림은 붙지 않을 정도)
+        // 가까운 사람이 모닥불에서 kTalkFireGap 이상 떨어지도록 가운데를 정한다
+        const float fireX = m_layout.fireCenterX;
+        const float minFromFire = kTalkFireGap + kTalkHalfGap;
+
+        float middle = (walkerA.centerX + walkerB.centerX) * 0.5f;
+        if (std::abs(middle - fireX) < minFromFire)
+        {
+            // 두 사람이 있던 쪽(왼쪽/오른쪽)으로 비켜서 모닥불을 피한다
+            middle = (middle >= fireX) ? fireX + minFromFire : fireX - minFromFire;
+        }
+
         const bool aOnLeft = walkerA.centerX <= walkerB.centerX;
-        walkerA.WalkTo(middle + (aOnLeft ? -35.0f : 35.0f));
-        walkerB.WalkTo(middle + (aOnLeft ? 35.0f : -35.0f));
+        walkerA.WalkTo(middle + (aOnLeft ? -kTalkHalfGap : kTalkHalfGap), walkerA.speed * kTalkWalkMultiplier);
+        walkerB.WalkTo(middle + (aOnLeft ? kTalkHalfGap : -kTalkHalfGap), walkerB.speed * kTalkWalkMultiplier);
+
+        m_views[a].sitting = false;
+        m_views[b].sitting = false;
+        m_views[a].seat = -1;   // 대화하러 일어나면 자리를 비운다
+        m_views[b].seat = -1;
+    }
+
+    int StripScene::FindFreeSeat(float fromOffset) const
+    {
+        int best = -1;
+        for (int seat = 0; seat < kSeatCount; ++seat)
+        {
+            const bool taken = std::any_of(m_views.begin(), m_views.end(),
+                [seat](const AdventurerView& v) { return v.seat == seat; });
+            if (taken) continue;
+            if (best < 0 || std::abs(kSeatOffsets[seat] - fromOffset) < std::abs(kSeatOffsets[best] - fromOffset))
+            {
+                best = seat;   // 지금 위치에서 가장 가까운 빈자리
+            }
+        }
+        return best;
     }
 
     // ───────── 히트 판정 ─────────
@@ -327,7 +472,7 @@ namespace vc::presentation
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             const AdventurerView& view = m_views[i];
-            if (view.visual == Visual::Away || !view.sheet) continue;
+            if (view.visual == Visual::Away || !view.sprites[0].sheet) continue;   // 그릴 그림이 없음
             if (!SDL_PointInRectFloat(&world, &view.rect)) continue;
 
             hit.kind = StripHit::Kind::Adventurer;
@@ -386,15 +531,27 @@ namespace vc::presentation
             const vc::sim::Adventurer& adventurer = camp.GetAdventurer(i);
             const float drawX = ToScreenX(view.rect.x);
 
-            if (view.sheet)
+            const PoseSprite& sprite = view.sprites[static_cast<int>(view.pose)];
+            if (sprite.sheet)
             {
                 if (view.tinted)
                 {
                     const SDL_Color tint = JobTint(adventurer.job);
-                    view.sheet->SetTint(tint.r, tint.g, tint.b);
+                    sprite.sheet->SetTint(tint.r, tint.g, tint.b);
                 }
-                view.sheet->Draw(r, view.walker.GetCurrentFrame(view.sheet->GetFrameCount()),
-                    drawX, view.rect.y, static_cast<float>(kPixelScale),
+
+                int frame = 0;   // 자세 그림이 없어서 걷기 그림을 쓰면 첫 칸에 멈춰 있는다
+                if (view.pose == vc::sim::SpritePose::Walk)
+                {
+                    frame = view.walker.GetCurrentFrame(sprite.sheet->GetFrameCount());
+                }
+                else if (sprite.animate)
+                {
+                    const double fps = (view.pose == vc::sim::SpritePose::Rest) ? kRestFps : kIdleFps;
+                    frame = static_cast<int>(view.poseTime * fps) % sprite.sheet->GetFrameCount();
+                }
+
+                sprite.sheet->Draw(r, frame, drawX, view.rect.y, static_cast<float>(kPixelScale),
                     view.walker.IsFacingLeft());
             }
 

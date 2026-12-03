@@ -1,5 +1,5 @@
 ﻿{
-  "intervalSec": [ 60, 150 ],
+  "intervalSec": [ 10, 25 ],
   "lineSec": 3.5,
   "dialogues": [
     {

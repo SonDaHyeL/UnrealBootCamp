@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include <array>
 
 #include "Adventurer.h"
 #include "Events.h"
@@ -10,13 +11,17 @@
 
 namespace vc::sim
 {
+    // 모험가 그림의 자세 (상태별 스프라이트). 순서를 바꾸지 말 것 (배열 번호로 쓴다)
+    enum class SpritePose { Walk, Rest, Idle };
+    constexpr int kSpritePoseCount = 3;
+
     struct JobDef
     {
         Job job = Job::Warrior;
         std::string id;          // "ranger"
         std::string name;        // "레인저"
         Stats baseStats;         // 새 모험가의 시작 능력치
-        std::string sprite;      // assets 기준 경로
+        std::array<std::string, kSpritePoseCount> sprites;
     };
 
     // 시설 효과 종류 (수치는 데이터에서)

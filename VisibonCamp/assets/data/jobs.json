@@ -3,7 +3,11 @@
     {
       "id": "warrior",
       "name": "전사",
-      "sprite": "sprites/warrior.png",
+      "sprites": {
+        "walk": "sprites/warrior.png",
+        "rest": "sprites/warrior_rest.png",
+        "idle": "sprites/warrior_idle.png"
+      },
       "stats": {
         "might": 4,
         "cunning": 1,
@@ -14,7 +18,11 @@
     {
       "id": "ranger",
       "name": "레인저",
-      "sprite": "sprites/ranger.png",
+      "sprites": {
+        "walk": "sprites/ranger.png",
+        "rest": "sprites/ranger_rest.png",
+        "idle": "sprites/ranger_idle.png"
+      },
       "stats": {
         "might": 2,
         "cunning": 4,
@@ -25,7 +33,11 @@
     {
       "id": "mage",
       "name": "마법사",
-      "sprite": "sprites/mage.png",
+      "sprites": {
+        "walk": "sprites/mage.png",
+        "rest": "sprites/mage_rest.png",
+        "idle": "sprites/mage_idle.png"
+      },
       "stats": {
         "might": 1,
         "cunning": 2,
@@ -36,7 +48,11 @@
     {
       "id": "cleric",
       "name": "성직자",
-      "sprite": "sprites/cleric.png",
+      "sprites": {
+        "walk": "sprites/cleric.png",
+        "rest": "sprites/cleric_rest.png",
+        "idle": "sprites/cleric_idle.png"
+      },
       "stats": {
         "might": 2,
         "cunning": 1,

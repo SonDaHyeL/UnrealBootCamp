@@ -83,7 +83,17 @@ namespace vc::data
                 def.id = jj.at("id").get<std::string>();
                 def.job = LookUp(kJobTable, def.id, "직업");
                 def.name = jj.at("name").get<std::string>();
-                def.sprite = jj.value("sprite", std::string{});
+                if (jj.contains("sprites"))   // 새 형식: 자세별
+                {
+                    const json& s = jj.at("sprites");
+                    def.sprites[static_cast<int>(SpritePose::Walk)] = s.value("walk", std::string{});
+                    def.sprites[static_cast<int>(SpritePose::Rest)] = s.value("rest", std::string{});
+                    def.sprites[static_cast<int>(SpritePose::Idle)] = s.value("idle", std::string{});
+                }
+                else   // 옛 형식: "sprite" 하나 = 걷기
+                {
+                    def.sprites[static_cast<int>(SpritePose::Walk)] = jj.value("sprite", std::string{});
+                }
                 const json& s = jj.at("stats");
                 def.baseStats = Stats{ s.at("might").get<int>(), s.at("cunning").get<int>(),
                                        s.at("intellect").get<int>(), s.at("vitality").get<int>() };

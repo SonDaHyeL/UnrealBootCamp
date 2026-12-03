@@ -5,8 +5,9 @@ namespace vc::presentation
     void Walker::Update(double dt)
     {
         animTime += dt;
-        const float travelSpeed = 200.0f; //프로토타입용 여행 속도. 테스트 용도로 여행 시에만 빠르게 함.
-        const float step = (hasTarget ? travelSpeed : speed)* static_cast<float>(dt);
+        const float travelSpeed = 200.0f; //원정 출입 속도 (목표 속도를 따로 주지 않았을 때)
+        const float moveSpeed = hasTarget ? (targetSpeed > 0.0f ? targetSpeed : travelSpeed) : speed;
+        const float step = moveSpeed * static_cast<float>(dt);
        
 
         //목표 지점이 있다면 목표 지점으로 이동한다.

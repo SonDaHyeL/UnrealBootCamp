@@ -4,6 +4,7 @@
 
 #include <array>
 #include <vector>
+#include <random>
 
 #include <SDL3/SDL.h>
 
@@ -71,14 +72,28 @@ namespace vc::presentation
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };
 
+        // 자세 하나의 그림: 그 자세 그림이 없으면 걷기 그림의 첫 칸으로 가만히 (animate = false)
+        struct PoseSprite
+        {
+            const SpriteSheet* sheet = nullptr;
+            bool animate = true;
+        };
+
         struct AdventurerView
         {
             Walker walker;
             Visual visual = Visual::Patrol;
-            SDL_FRect rect{};                    // 마지막 Update의 화면 영역
-            const SpriteSheet* sheet = nullptr;  // 시작할 때 한 번 정한 그림 (없으면 그리지 않음)
-            bool tinted = false;                 // 대체 그림이라 직업 색을 입혀야 하나
-            bool pendingBubble = false;          // 돌아왔음 → 자리에 서면 말풍선
+            SDL_FRect rect{};                                                  // 마지막 Update의 화면 영역
+            std::array<PoseSprite, vc::sim::kSpritePoseCount> sprites;          // 시작할 때 한 번 정함
+            bool tinted = false;                                               // 대체 그림이라 직업 색을 입혀야 하나
+
+            vc::sim::SpritePose pose = vc::sim::SpritePose::Walk;              // 지금 자세
+            double poseTime = 0.0;                                             // 이 자세가 된 뒤 흐른 시간 (쉬기 · 서 있기 애니메이션)
+            bool sitting = false;                                              // 쉬는 중 앉아 있나 (돌아다니기 ↔ 앉아 쉬기)
+            int seat = -1;                                                     // 앉으려고 잡은 자리 (-1 = 없음). 걸어가는 중에도 잡혀 있어 다른 사람이 못 앉는다
+            double activityUntil = 0.0;                                        // 다음에 돌아다니기/앉기를 바꿀 시각
+
+            bool pendingBubble = false;
             double bubbleUntil = 0.0;
         };
 
@@ -100,13 +115,16 @@ namespace vc::presentation
         static void UpdateView(AdventurerView& view, vc::sim::AdventurerState simState,
             double dt, float offscreenX, float homeX);
 
+        int FindFreeSeat(float fromOffset) const;   // 비어 있는 가장 가까운 자리 (모닥불 기준 거리로 비교, 없으면 -1)
+
         SpriteSheet m_fallbackSheet;                                  // 직업 그림이 없을 때 (색을 입혀 사용)
-        std::array<SpriteSheet, vc::sim::kJobCount> m_jobSheets;
+        std::array<std::array<SpriteSheet, vc::sim::kSpritePoseCount>, vc::sim::kJobCount> m_jobSheets;
         std::vector<AdventurerView> m_views;                          // 모험가마다 하나 (Camp와 같은 순서)
         StripLayout m_layout;
         double m_flareUntil = 0.0;                                    // 모닥불 타오름이 끝나는 시각
 
-
+        std::mt19937 m_rng{ std::random_device{}() };   // 연출용 난수 (언제 앉고 일어날지)
+        double RandomRange(double lo, double hi) { return std::uniform_real_distribution<double>(lo, hi)(m_rng); }
 
         struct Talk
         {
