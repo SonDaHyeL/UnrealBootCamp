@@ -179,6 +179,13 @@ namespace vc::presentation
                     action.party = state.party;
                     action.regionIndex = state.selectedRegion;
                 }
+                else {
+                    const int bonus = camp.GetPartyBonus(state.party);
+                    if (bonus > 0)
+                    {
+                        ImGui::TextColored(ImVec4(0.55f, 0.9f, 0.55f, 1.0f), "친밀도 보너스: 판정 +%d", bonus);
+                    }
+                }
             }
             ImGui::Separator();
 
@@ -313,6 +320,59 @@ namespace vc::presentation
                 ImGui::EndTable();
             }
         }
+        // -- 관계 관리 --
+        void DrawRelationsTab(const Camp& camp)
+        {
+            const std::vector<RelationLevelDef>& levels = camp.GetData().relationLevels;
+            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
+            if (ImGui::BeginTable("relations", 3, flags))
+            {
+                ImGui::TableSetupColumn("두 사람");
+                ImGui::TableSetupColumn("관계");
+                ImGui::TableSetupColumn("친밀도");
+                ImGui::TableHeadersRow();
+
+                const int n = camp.GetAdventurerCount();
+                for (int a = 0; a < n; ++a)
+                {
+                    for (int b = a + 1; b < n; ++b)
+                    {
+                        const int value = camp.GetAffinity(a, b);
+                        const int level = camp.GetRelationLevel(a, b);
+                        ImGui::PushID(a * n + b);
+                        ImGui::TableNextRow();
+
+                        ImGui::TableNextColumn();
+                        ImGui::Text("%s · %s", camp.GetAdventurer(a).name.c_str(), camp.GetAdventurer(b).name.c_str());
+
+                        ImGui::TableNextColumn();
+                        if (levels[level].partyBonus > 0)
+                            ImGui::Text("%s (판정 +%d)", levels[level].name.c_str(), levels[level].partyBonus);
+                        else
+                            ImGui::TextUnformatted(levels[level].name.c_str());
+
+                        ImGui::TableNextColumn();
+                        if (level + 1 < static_cast<int>(levels.size()))   // 다음 단계까지 진행 바
+                        {
+                            const int from = levels[level].minAffinity;
+                            const int to = levels[level + 1].minAffinity;
+                            const std::string overlay = std::to_string(value) + " / " + std::to_string(to);
+                            ImGui::ProgressBar(static_cast<float>(value - from) / static_cast<float>(to - from),
+                                ImVec2(-1.0f, 0.0f), overlay.c_str());
+                        }
+                        else
+                        {
+                            ImGui::Text("%d (최고)", value);
+                        }
+                        ImGui::PopID();
+                    }
+                }
+                ImGui::EndTable();
+            }
+            ImGui::Spacing();
+            ImGui::TextDisabled("함께 원정을 다녀오면 친밀도 +%d. 파티에서 가장 높은 관계의 보너스가 판정에 더해져요.",
+                camp.GetData().affinityPerExpedition);
+        }
         // --- 건설 탭 표시---
         void DrawBuildTab(const Camp& camp, PanelAction& action)
         {
@@ -432,6 +492,11 @@ namespace vc::presentation
             if (ImGui::BeginTabItem("장비"))
             {
                 DrawEquipmentTab(camp, state, action);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("관계"))
+            {
+                DrawRelationsTab(camp);
                 ImGui::EndTabItem();
             }
             if (ImGui::BeginTabItem("건설"))

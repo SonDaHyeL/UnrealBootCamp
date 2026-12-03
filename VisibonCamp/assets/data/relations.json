@@ -1,0 +1,25 @@
+﻿{
+  "affinityPerExpedition": 1,
+  "levels": [
+    {
+      "name": "낯선 사이",
+      "minAffinity": 0,
+      "partyBonus": 0
+    },
+    {
+      "name": "동료",
+      "minAffinity": 2,
+      "partyBonus": 0
+    },
+    {
+      "name": "친구",
+      "minAffinity": 5,
+      "partyBonus": 1
+    },
+    {
+      "name": "전우",
+      "minAffinity": 9,
+      "partyBonus": 2
+    }
+  ]
+}

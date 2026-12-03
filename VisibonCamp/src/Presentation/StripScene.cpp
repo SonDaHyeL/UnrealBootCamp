@@ -164,7 +164,16 @@ namespace vc::presentation
             view.walker.maxX = layout.fireCenterX + kWalkRange;
 
             const float homeX = layout.fireCenterX + 60.0f + 30.0f * i;   // 돌아와 설 자리
-            UpdateView(view, camp.GetAdventurer(i).state, dt, offscreenX, homeX);
+            if (IsInTalk(i) && m_talk.started)
+            {
+                // 대화 중: 멈춰 서서 상대를 바라본다
+                const int partner = (i == m_talk.a) ? m_talk.b : m_talk.a;
+                view.walker.dir = (m_views[partner].walker.centerX >= view.walker.centerX) ? 1 : -1;
+            }
+            else
+            {
+                UpdateView(view, camp.GetAdventurer(i).state, dt, offscreenX, homeX);
+            }
 
             if (view.pendingBubble && view.visual == Visual::Patrol)   // 자리에 도착한 순간
             {
@@ -175,6 +184,25 @@ namespace vc::presentation
             view.rect = SDL_FRect{ view.walker.centerX - kSpriteDrawSize * 0.5f,
                                    layout.fireBottomY - kSpriteDrawSize,
                                    kSpriteDrawSize, kSpriteDrawSize };
+        }
+
+        // ── 모닥불 대화: 끝났거나 누가 자리를 떴으면 종료 ──
+        if (m_talk.active)
+        {
+            const bool someoneLeft =
+                camp.GetAdventurer(m_talk.a).state != AdventurerState::Resting ||
+                camp.GetAdventurer(m_talk.b).state != AdventurerState::Resting;
+            const bool finished = m_talk.started &&
+                appTime >= m_talk.startTime + m_talk.lineSec * static_cast<double>(m_talk.lines.size());
+            if (someoneLeft || finished)
+            {
+                m_talk = Talk{};
+            }
+            else if (!m_talk.started && m_views[m_talk.a].walker.HasArrived() && m_views[m_talk.b].walker.HasArrived())
+            {
+                m_talk.started = true;   // 둘 다 도착 → 대사 시작
+                m_talk.startTime = appTime;
+            }
         }
 
         // ── 지은 시설 자리 (세계 좌표) ──
@@ -246,6 +274,37 @@ namespace vc::presentation
         {
             view.walker.Update(dt);
         }
+    }
+
+    // 대화
+    std::vector<int> StripScene::GetIdleAdventurers(const vc::sim::Camp& camp) const
+    {
+        std::vector<int> idle;
+        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
+        {
+            const AdventurerView& view = m_views[i];
+            if (view.visual != Visual::Patrol || view.pendingBubble || IsInTalk(i)) continue;
+            if (camp.GetAdventurer(i).state != AdventurerState::Resting) continue;   // 가방 든 사람은 제외
+            idle.push_back(i);
+        }
+        return idle;
+    }
+    void StripScene::StartTalk(int a, int b, std::vector<vc::sim::TalkLine> lines, double lineSec)
+    {
+        m_talk = Talk{};
+        m_talk.active = true;
+        m_talk.a = a;
+        m_talk.b = b;
+        m_talk.lines = std::move(lines);
+        m_talk.lineSec = lineSec;
+
+        // 두 사람의 가운데쯤에서 마주 서도록 걸어간다
+        Walker& walkerA = m_views[a].walker;
+        Walker& walkerB = m_views[b].walker;
+        const float middle = (walkerA.centerX + walkerB.centerX) * 0.5f;
+        const bool aOnLeft = walkerA.centerX <= walkerB.centerX;
+        walkerA.WalkTo(middle + (aOnLeft ? -35.0f : 35.0f));
+        walkerB.WalkTo(middle + (aOnLeft ? 35.0f : -35.0f));
     }
 
     // ───────── 히트 판정 ─────────
@@ -379,6 +438,8 @@ namespace vc::presentation
 
     bool StripScene::HasOverlay(double appTime) const
     {
+        if (m_talk.active && m_talk.started) return true;
+
         for (const AdventurerView& view : m_views)
         {
             if (view.bubbleUntil > appTime && view.visual != Visual::Away) return true;
@@ -398,5 +459,24 @@ namespace vc::presentation
             const float bubbleX = SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - 110.0f);
             DrawSpeechBubble(drawList, bubbleX, m_layout.stripTop + 2.0f, "다녀왔어요!", alpha);
         }
+
+        // 모닥불 대화: 지금 줄의 말하는 사람 머리 옆에
+        if (m_talk.active && m_talk.started && !m_talk.lines.empty())
+        {
+            const double elapsed = appTime - m_talk.startTime;
+            const int lineIndex = static_cast<int>(elapsed / m_talk.lineSec);
+            if (lineIndex >= 0 && lineIndex < static_cast<int>(m_talk.lines.size()))
+            {
+                const vc::sim::TalkLine& line = m_talk.lines[lineIndex];
+                const AdventurerView& speaker = m_views[line.speaker];
+                const float screenX = ToScreenX(speaker.rect.x);
+                const float bubbleX = SDL_max(4.0f, SDL_min(screenX + speaker.rect.w * 0.6f, m_layout.width - 300.0f));
+                DrawSpeechBubble(drawList, bubbleX, m_layout.stripTop + 2.0f, line.text.c_str(), 1.0f);
+            }
+        }
     }
+
+
+
+
 }

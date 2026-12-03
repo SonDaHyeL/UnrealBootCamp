@@ -200,11 +200,13 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="assets\data\camp_stages.json" />
+    <None Include="assets\data\dialogues.json" />
     <None Include="assets\data\equipment.json" />
     <None Include="assets\data\events.json" />
     <None Include="assets\data\facilities.json" />
     <None Include="assets\data\jobs.json" />
     <None Include="assets\data\regions.json" />
+    <None Include="assets\data\relations.json" />
     <None Include="vcpkg.json" />
     <None Include="vcpkg-configuration.json" />
   </ItemGroup>

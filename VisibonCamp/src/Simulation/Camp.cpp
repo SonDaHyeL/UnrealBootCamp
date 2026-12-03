@@ -38,8 +38,10 @@ namespace vc::sim
         m_data = data;
         m_adventurers.clear();
         AddMissingStarters(); 
+        ResizeAffinity();
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
         m_equipmentStock.assign(m_data.equipment.size(), 0); //창고 텅 빔
+        m_dialogueSeen.assign(m_data.dialogues.size(), 0);
 
         m_expeditions.clear();
         m_journal.clear();
@@ -48,6 +50,7 @@ namespace vc::sim
         m_lastSeenTime = 0;
 
         m_stage = 0;
+
     }
 
     void Camp::AddJournal(std::string line)
@@ -87,7 +90,8 @@ namespace vc::sim
 
         // 출발 시점 스냅샷: 원정 중에 시설·장비가 바뀌어도 이 원정의 결과는 그대로
         Expedition expedition{ party, regionIndex, now, now + GetExpeditionDuration(regionIndex), MakeSeed() };
-        expedition.rollBonus = GetFacilityBonus(FacilityEffect::RollBonus);
+        const int partyBonus = GetPartyBonus(party);
+        expedition.rollBonus = GetFacilityBonus(FacilityEffect::RollBonus) + partyBonus;   // 시설 + 관계
         expedition.goldBonusPercent = GetFacilityBonus(FacilityEffect::GoldBonusPercent);
         for (int index : party)
         {
@@ -100,6 +104,10 @@ namespace vc::sim
 
         AddJournal(FillToken(FillToken("{이름이} {지역을} 향해 떠났다.", "이름", JoinNames(party)),
             "지역", region.name));
+        if (partyBonus > 0)
+        {
+            AddJournal("  (서로 믿는 사이라 판정 +" + std::to_string(partyBonus) + ")");
+        }
         return true;
     }
     std::string Camp::JoinNames(const std::vector<int>& members) const
@@ -147,6 +155,15 @@ namespace vc::sim
         AddJournal("  결과: 성공 " + std::to_string(counts[0]) +
             " / 부분 성공 " + std::to_string(counts[1]) +
             " / 실패 " + std::to_string(counts[2]));
+
+        // 함께 다녀온 두 사람마다 친밀도 +
+        for (size_t a = 0; a < expedition.members.size(); ++a)
+        {
+            for (size_t b = a + 1; b < expedition.members.size(); ++b)   // b = a + 1부터: 같은 쌍을 두 번 세지 않게
+            {
+                AddAffinity(expedition.members[a], expedition.members[b], m_data.affinityPerExpedition);
+            }
+        }
 
         ResourceBag loot = RollLoot(results, region, m_data.events, expedition.seed);
         if (expedition.goldBonusPercent > 0)
@@ -349,5 +366,151 @@ namespace vc::sim
         ++m_equipmentStock[slot];
         slot = -1;
         return true;
+    }
+
+
+    // ========= 관계 =========
+    void Camp::ResizeAffinity()
+    {
+        const size_t n = m_adventurers.size();
+        m_affinity.assign(n * n, 0);   // ※ 기존 값을 지운다 — Init · Load에서만 부를 것
+    }
+
+    int Camp::GetAffinity(int a, int b) const
+    {
+        if (!IsValidAdventurer(a) || !IsValidAdventurer(b) || a == b) return 0;
+        return m_affinity[a * GetAdventurerCount() + b];
+    }
+
+    void Camp::SetAffinity(int a, int b, int value)
+    {
+        if (!IsValidAdventurer(a) || !IsValidAdventurer(b) || a == b) return;
+        const int n = GetAdventurerCount();
+        m_affinity[a * n + b] = value;   // 양쪽 칸을 같이 → 어느 순서로 읽어도 같은 값
+        m_affinity[b * n + a] = value;
+    }
+
+    void Camp::AddAffinity(int a, int b, int amount)
+    {
+        const int before = GetRelationLevel(a, b);
+        SetAffinity(a, b, GetAffinity(a, b) + amount);
+        const int after = GetRelationLevel(a, b);
+
+        if (after > before)
+        {
+            const std::string text = FillToken(FillToken("{A과} {B은} 이제 [" + m_data.relationLevels[after].name + "] 사이가 되었다.",
+                "A", m_adventurers[a].name),
+                "B", m_adventurers[b].name);
+            AddJournal(text);
+        }
+    }
+
+    int Camp::GetRelationLevel(int a, int b) const
+    {
+        const int value = GetAffinity(a, b);
+        int level = 0;
+        for (int i = 0; i < static_cast<int>(m_data.relationLevels.size()); ++i)
+        {
+            if (value >= m_data.relationLevels[i].minAffinity) level = i;   // 오름차순이므로 마지막으로 통과한 단계
+        }
+        return level;
+    }
+
+    int Camp::GetPartyBonus(const std::vector<int>& party) const
+    {
+        if (m_data.relationLevels.empty()) return 0;
+        int best = 0;
+        for (size_t a = 0; a < party.size(); ++a)
+        {
+            for (size_t b = a + 1; b < party.size(); ++b)
+            {
+                const int level = GetRelationLevel(party[a], party[b]);
+                best = std::max(best, m_data.relationLevels[level].partyBonus);
+            }
+        }
+        return best;
+    }
+
+
+    // ========= 모닥불 대화 =========
+    std::string Camp::JobIdOf(int adventurerIndex) const
+    {
+        const JobDef* def = m_data.FindJob(m_adventurers[adventurerIndex].job);
+        return def ? def->id : std::string{};
+    }
+
+    bool Camp::IsDialogueEligible(int dialogueIndex, int a, int b) const
+    {
+        const DialogueDef& def = m_data.dialogues[dialogueIndex];
+        if (GetRelationLevel(a, b) < def.minLevel) return false;
+        if (!def.jobs.empty())
+        {
+            const std::string jobA = JobIdOf(a);
+            const std::string jobB = JobIdOf(b);
+            const bool match = (jobA == def.jobs[0] && jobB == def.jobs[1]) ||
+                (jobA == def.jobs[1] && jobB == def.jobs[0]);   // 순서는 상관없이
+            if (!match) return false;
+        }
+        return true;
+    }
+
+    int Camp::PickDialogue(int a, int b, std::uint32_t random) const
+    {
+        if (!IsValidAdventurer(a) || !IsValidAdventurer(b) || a == b) return -1;
+
+        // 할 수 있는 대화 중 "가장 덜 본" 것들만 후보로
+        int minSeen = std::numeric_limits<int>::max();
+        std::vector<int> candidates;
+        for (int i = 0; i < static_cast<int>(m_data.dialogues.size()); ++i)
+        {
+            if (!IsDialogueEligible(i, a, b)) continue;
+            if (m_dialogueSeen[i] < minSeen)
+            {
+                minSeen = m_dialogueSeen[i];
+                candidates.clear();
+            }
+            if (m_dialogueSeen[i] == minSeen) candidates.push_back(i);
+        }
+        if (candidates.empty()) return -1;
+        return candidates[random % candidates.size()];
+    }
+
+    int Camp::ResolveSpeaker(const std::string& who, int a, int b) const
+    {
+        if (who == "A") return a;
+        if (who == "B") return b;
+        return (JobIdOf(a) == who) ? a : b;   // 직업 id로 지정한 경우
+    }
+
+    std::string Camp::FillDialogueTokens(const DialogueDef& def, const std::string& text, int a, int b) const
+    {
+        std::string out = FillToken(FillToken(text, "A", m_adventurers[a].name), "B", m_adventurers[b].name);
+        for (const std::string& jobId : def.jobs)
+        {
+            out = FillToken(out, jobId, m_adventurers[ResolveSpeaker(jobId, a, b)].name);   // {warrior} → 브람
+        }
+        return out;
+    }
+
+    std::vector<TalkLine> Camp::BuildDialogue(int dialogueIndex, int a, int b) const
+    {
+        std::vector<TalkLine> lines;
+        const DialogueDef& def = m_data.dialogues[dialogueIndex];
+        for (const DialogueLine& line : def.lines)
+        {
+            lines.push_back(TalkLine{ ResolveSpeaker(line.who, a, b), FillDialogueTokens(def, line.text, a, b) });
+        }
+        return lines;
+    }
+
+    void Camp::RecordDialogue(int dialogueIndex, int a, int b)
+    {
+        ++m_dialogueSeen[dialogueIndex];
+        AddJournal(FillToken(FillToken("모닥불 가에서 {A과} {B이} 이야기를 나눴다.", "A", m_adventurers[a].name),
+            "B", m_adventurers[b].name));
+        for (const TalkLine& line : BuildDialogue(dialogueIndex, a, b))
+        {
+            AddJournal("  " + m_adventurers[line.speaker].name + ": \"" + line.text + "\"");
+        }
     }
 }

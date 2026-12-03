@@ -4,6 +4,7 @@
 // main.cpp는 이 클래스를 만들고 Init · Run만 부른다. 정리는 소멸자가 한다 (RAII)
 
 #include <filesystem>
+#include <random>
 
 #include <SDL3/SDL.h>
 
@@ -56,5 +57,13 @@ namespace vc::app
         bool m_panelOpen = false;
         Uint64 m_startNs = 0;         // 연출 타이머 기준
         Uint64 m_prevNs = 0;          // dt 계산용
+
+
+        //대화 상호작용
+        void UpdateCampfireTalk(double appTime);
+        void ScheduleNextTalk(double appTime);
+
+        std::mt19937 m_rng{ std::random_device{}() };   // 연출용 난수 (저장되지 않으니 시드가 필요 없다)
+        double m_nextTalkTime = 0.0;
     };
 }

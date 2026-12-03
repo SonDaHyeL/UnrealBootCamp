@@ -1,0 +1,120 @@
+﻿{
+  "intervalSec": [ 5, 15 ],
+  "lineSec": 3.5,
+  "dialogues": [
+    {
+      "id": "stranger_wind",
+      "minLevel": 0,
+      "lines": [
+        {
+          "who": "A",
+          "text": "오늘은 바람이 차네요."
+        },
+        {
+          "who": "B",
+          "text": "...그렇군요."
+        }
+      ]
+    },
+
+    {
+      "id": "stranger_firewood",
+      "minLevel": 0,
+      "lines": [
+        {
+          "who": "A",
+          "text": "장작 좀 더 넣을까요?"
+        },
+        {
+          "who": "B",
+          "text": "고마워요, {A}."
+        }
+      ]
+    },
+
+    {
+      "id": "colleague_fog",
+      "minLevel": 1,
+      "lines": [
+        {
+          "who": "A",
+          "text": "{B}, 지난번 안개 기억나요?"
+        },
+        {
+          "who": "B",
+          "text": "다신 헤매지 말아요. 진심으로요."
+        },
+        {
+          "who": "A",
+          "text": "하하, 이번엔 내가 앞장설게요."
+        }
+      ]
+    },
+
+    {
+      "id": "friend_firstmeet",
+      "minLevel": 2,
+      "lines": [
+        {
+          "who": "A",
+          "text": "{B}, 처음 만났을 때 기억나?"
+        },
+        {
+          "who": "B",
+          "text": "말 한마디 안 걸던 사람이 누구였더라."
+        },
+        {
+          "who": "A",
+          "text": "...그건 비밀로 해 줘."
+        }
+      ]
+    },
+
+    {
+      "id": "comrade_promise",
+      "minLevel": 3,
+      "lines": [
+        {
+          "who": "A",
+          "text": "어디를 가든, 등은 내가 지킬게."
+        },
+        {
+          "who": "B",
+          "text": "그럼 앞은 내가 맡지."
+        }
+      ]
+    },
+
+    {
+      "id": "warrior_mage",
+      "minLevel": 1,
+      "jobs": [ "warrior", "mage" ],
+      "lines": [
+        {
+          "who": "warrior",
+          "text": "주문 외울 시간은 내가 벌어 주지."
+        },
+        {
+          "who": "mage",
+          "text": "그럼 이번엔 덜 다쳐서 와요, {warrior}."
+        }
+      ]
+    },
+
+    {
+      "id": "ranger_cleric",
+      "minLevel": 1,
+      "jobs": [ "ranger", "cleric" ],
+      "lines": [
+        {
+          "who": "ranger",
+          "text": "{cleric}, 그 기도 정말 효과 있어요?"
+        },
+        {
+          "who": "cleric",
+          "text": "지난번 함정에서 멀쩡했던 게 누구 덕일까요."
+        }
+      ]
+    }
+  ]
+}

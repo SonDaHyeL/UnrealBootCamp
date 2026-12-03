@@ -112,6 +112,8 @@ namespace vc::app
         m_startNs = SDL_GetTicksNS();
         m_prevNs = m_startNs;
         m_initialized = true;
+
+        ScheduleNextTalk(0.0);
         return true;
     }
 
@@ -165,6 +167,7 @@ namespace vc::app
             const StripLayout layout =
                 StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(), m_strip.GetHeight());
             m_scene.Update(m_camp, layout, dt, appTime);
+            UpdateCampfireTalk(appTime);   // [NEW]
 
             UpdateClickThrough(layout);
             Render(layout, appTime, nowSec);
@@ -327,4 +330,38 @@ namespace vc::app
         return SDL_FRect{ layout.fireCenterX - kPanelWidth * 0.5f, 0.0f,
                           kPanelWidth, static_cast<float>(m_strip.GetPanelHeight()) };
     }
+
+
+    void Game::ScheduleNextTalk(double appTime)
+    {
+        const sim::GameData& data = m_camp.GetData();
+        std::uniform_real_distribution<double> wait(data.dialogueIntervalMinSec, data.dialogueIntervalMaxSec);
+        m_nextTalkTime = appTime + wait(m_rng);
+    }
+
+    void Game::UpdateCampfireTalk(double appTime)
+    {
+        if (m_scene.IsTalking() || appTime < m_nextTalkTime) return;
+        ScheduleNextTalk(appTime);   // 성공하든 못 하든 다음 시도는 한참 뒤에
+
+        std::vector<int> idle = m_scene.GetIdleAdventurers(m_camp);
+        if (idle.size() < 2) return;
+        std::shuffle(idle.begin(), idle.end(), m_rng);   // 매번 다른 두 사람이 먼저 시도되도록
+
+        // 대화할 거리가 있는 첫 번째 쌍
+        for (size_t x = 0; x < idle.size(); ++x)
+        {
+            for (size_t y = x + 1; y < idle.size(); ++y)
+            {
+                const int dialogue = m_camp.PickDialogue(idle[x], idle[y], m_rng());
+                if (dialogue < 0) continue;
+
+                m_scene.StartTalk(idle[x], idle[y], m_camp.BuildDialogue(dialogue, idle[x], idle[y]),
+                    m_camp.GetData().dialogueLineSec);
+                m_camp.RecordDialogue(dialogue, idle[x], idle[y]);   // 일지 → dirty → 저장
+                return;
+            }
+        }
+    }
+
 }

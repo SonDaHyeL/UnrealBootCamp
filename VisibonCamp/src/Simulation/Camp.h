@@ -5,6 +5,7 @@
 
 #include <string>
 #include <vector>
+#include <cstdint>
 
 #include "GameTime.h"
 #include "GameData.h"
@@ -17,6 +18,13 @@
 #include <nlohmann/json_fwd.hpp>
 
 namespace vc::sim {
+	// 완성된 대사 한 줄 (누가 · 무엇을). 이름과 조사가 이미 채워져 있다
+	struct TalkLine
+	{
+		int speaker = -1;   // 모험가 번호
+		std::string text;
+	};
+
 	class Camp {
 	public:
 		// 데이터로 초기화. 프로토타입인 지금은 레인저 1명으로 시작
@@ -59,6 +67,16 @@ namespace vc::sim {
 		int GetEquipmentStock(int equipmentIndex) const;         // 창고에 몇 개
 		Stats GetEffectiveStats(int adventurerIndex) const;      // 기본 + 장비
 
+		// 관계
+		int GetAffinity(int a, int b) const;                      // 두 사람의 친밀도
+		int GetRelationLevel(int a, int b) const;                 // relationLevels의 번호
+		int GetPartyBonus(const std::vector<int>& party) const;   // 파티에서 가장 높은 관계 보너스
+
+		// 모닥불 대화
+		// 이 두 사람이 지금 할 수 있는 대화 중 하나 (덜 본 것 우선, random으로 고름). 없으면 -1
+		int PickDialogue(int a, int b, std::uint32_t random) const;
+		std::vector<TalkLine> BuildDialogue(int dialogueIndex, int a, int b) const;   // 이름 · 조사 채우기
+		void RecordDialogue(int dialogueIndex, int a, int b);                         // 본 횟수 + 일지
 
 		// ======== GETTER ========
 		int GetAdventurerCount() const { return static_cast<int>(m_adventurers.size()); }
@@ -117,6 +135,19 @@ namespace vc::sim {
 		std::string JoinNames(const std::vector<int>& members) const;   // "다인, 브람"
 		int m_stage = 0; //캠프 단계
 		
+		// 관계성 관리 및 대화
+		void ResizeAffinity();                         // 모험가 수에 맞춰 표를 0으로 만든다 (Init · Load)
+		void SetAffinity(int a, int b, int value);     // 양쪽 칸을 같이 쓴다 (대칭)
+		void AddAffinity(int a, int b, int amount);    // + 단계가 오르면 일지
+
+		std::vector<int> m_affinity;   // n×n 대칭 표: [a * n + b]
+
+		bool IsDialogueEligible(int dialogueIndex, int a, int b) const;
+		std::string JobIdOf(int adventurerIndex) const;                       // "warrior" 등
+		int ResolveSpeaker(const std::string& who, int a, int b) const;       // "A" / "B" / 직업 id → 모험가 번호
+		std::string FillDialogueTokens(const DialogueDef& def, const std::string& text, int a, int b) const;
+
+		std::vector<int> m_dialogueSeen;   // 대화별 본 횟수 (m_data.dialogues와 같은 순서)
 
 	};
 }

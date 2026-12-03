@@ -1,6 +1,7 @@
 ﻿
 #include <stdexcept>
 #include <utility>
+#include <algorithm>
 
 #include <nlohmann/json.hpp>
 
@@ -201,6 +202,82 @@ namespace vc::data
                                    b.value("intellect", 0), b.value("vitality", 0) };
                 data.equipment.push_back(def);   // 다 채운 뒤에 마지막으로
             }
+
+            // ── 관계 ──
+            const json relations = ReadOrThrow(dataDir / "relations.json");
+            data.affinityPerExpedition = relations.value("affinityPerExpedition", 1);
+            for (const json& lj : relations.at("levels"))
+            {
+                RelationLevelDef def;
+                def.name = lj.at("name").get<std::string>();
+                def.minAffinity = lj.at("minAffinity").get<int>();
+                def.partyBonus = lj.value("partyBonus", 0);
+                data.relationLevels.push_back(def);
+            }
+            if (data.relationLevels.empty() || data.relationLevels.front().minAffinity != 0)
+            {
+                throw std::runtime_error("관계 단계가 없거나, 첫 단계의 minAffinity가 0이 아님");
+            }
+            for (size_t i = 1; i < data.relationLevels.size(); ++i)
+            {
+                if (data.relationLevels[i].minAffinity <= data.relationLevels[i - 1].minAffinity)
+                {
+                    throw std::runtime_error("관계 단계의 minAffinity는 오름차순이어야 함");
+                }
+            }
+
+            // ── 모닥불 대화 (관계 다음: minLevel 검사) ──
+            const json dialogues = ReadOrThrow(dataDir / "dialogues.json");
+            if (dialogues.contains("intervalSec"))
+            {
+                const json& interval = dialogues.at("intervalSec");
+                data.dialogueIntervalMinSec = interval.at(0).get<int>();
+                data.dialogueIntervalMaxSec = interval.at(1).get<int>();
+            }
+            data.dialogueLineSec = dialogues.value("lineSec", 3.5);
+            if (data.dialogueIntervalMinSec <= 0 || data.dialogueIntervalMaxSec < data.dialogueIntervalMinSec)
+            {
+                throw std::runtime_error("대화 간격(intervalSec)이 이상함");
+            }
+
+            for (const json& dj : dialogues.at("dialogues"))
+            {
+                DialogueDef def;
+                def.id = dj.at("id").get<std::string>();
+                def.minLevel = dj.value("minLevel", 0);
+                def.jobs = dj.value("jobs", std::vector<std::string>{});
+
+                if (def.minLevel < 0 || def.minLevel >= static_cast<int>(data.relationLevels.size()))
+                {
+                    throw std::runtime_error("대화 " + def.id + "의 minLevel이 범위 밖");
+                }
+                if (!def.jobs.empty() && def.jobs.size() != 2)
+                {
+                    throw std::runtime_error("대화 " + def.id + "의 jobs는 두 직업이어야 함");
+                }
+                for (const std::string& jobId : def.jobs)
+                {
+                    LookUp(kJobTable, jobId, "직업");   // 오타 검사 (없는 직업이면 예외)
+                }
+
+                for (const json& lj : dj.at("lines"))
+                {
+                    DialogueLine line;
+                    line.who = lj.at("who").get<std::string>();
+                    line.text = lj.at("text").get<std::string>();
+                    const bool validWho = line.who == "A" || line.who == "B" ||
+                        std::find(def.jobs.begin(), def.jobs.end(), line.who) != def.jobs.end();
+                    if (!validWho)
+                    {
+                        throw std::runtime_error("대화 " + def.id + "의 who가 이상함: " + line.who);
+                    }
+                    def.lines.push_back(line);
+                }
+                if (def.lines.empty()) throw std::runtime_error("대화 " + def.id + "에 대사가 없음");
+
+                data.dialogues.push_back(def);   // 다 채운 뒤에
+            }
+
 
             if (data.regions.empty()) throw std::runtime_error("지역이 하나도 없음");
             if (data.events.empty()) throw std::runtime_error("이벤트가 하나도 없음");

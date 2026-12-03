@@ -62,6 +62,11 @@ namespace vc::presentation
         bool HasOverlay(double appTime) const;                      // 말풍선이 떠 있나 (= ImGui 프레임이 필요한가)
         void DrawOverlay(ImDrawList* drawList, double appTime) const; // ImGui 프레임 안에서 호출
 
+        // 모닥불 대화
+        std::vector<int> GetIdleAdventurers(const vc::sim::Camp& camp) const;   // 자리에 서서 쉬는 중이고 대화 중이 아닌 사람
+        void StartTalk(int a, int b, std::vector<vc::sim::TalkLine> lines, double lineSec);
+        bool IsTalking() const { return m_talk.active; }
+
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };
 
@@ -99,5 +104,21 @@ namespace vc::presentation
         std::vector<AdventurerView> m_views;                          // 모험가마다 하나 (Camp와 같은 순서)
         StripLayout m_layout;
         double m_flareUntil = 0.0;                                    // 모닥불 타오름이 끝나는 시각
+
+
+
+        struct Talk
+        {
+            bool active = false;
+            bool started = false;        // 둘 다 자리에 도착해서 대사가 시작됐나
+            int a = -1;
+            int b = -1;
+            std::vector<vc::sim::TalkLine> lines;
+            double startTime = 0.0;
+            double lineSec = 3.5;
+        };
+        Talk m_talk;
+
+        bool IsInTalk(int index) const { return m_talk.active && (index == m_talk.a || index == m_talk.b); }
     };
 }

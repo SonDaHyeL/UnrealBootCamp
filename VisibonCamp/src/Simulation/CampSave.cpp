@@ -9,6 +9,8 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <algorithm>
+#include <array>
+#include <limits>
 
 #include "Camp.h"
 
@@ -107,6 +109,26 @@ namespace vc::sim
             if (m_equipmentStock[i] > 0) stock[m_data.equipment[i].id] = m_equipmentStock[i];
         }
         j["equipmentStock"] = stock;
+
+        // 친밀도: 0보다 큰 쌍만 [a, b, 값]으로
+        json affinity = json::array();
+        for (int a = 0; a < GetAdventurerCount(); ++a)
+        {
+            for (int b = a + 1; b < GetAdventurerCount(); ++b)
+            {
+                const int value = GetAffinity(a, b);
+                if (value > 0) affinity.push_back(json::array({ a, b, value }));
+            }
+        }
+        j["affinity"] = affinity;
+
+        //대화 저장 관리
+        json seen = json::object();   // { "stranger_wind": 2, ... } — 본 것만
+        for (int i = 0; i < static_cast<int>(m_dialogueSeen.size()); ++i)
+        {
+            if (m_dialogueSeen[i] > 0) seen[m_data.dialogues[i].id] = m_dialogueSeen[i];
+        }
+        j["dialoguesSeen"] = seen;
 
         return j;
     }
@@ -277,9 +299,33 @@ namespace vc::sim
                 }
             }
 
+            // 관계성&대화
+            std::vector<std::array<int, 3>> affinity;   // [a, b, 값]
+            if (j.contains("affinity"))
+            {
+                for (const json& t : j.at("affinity"))
+                {
+                    affinity.push_back({ t.at(0).get<int>(), t.at(1).get<int>(), t.at(2).get<int>() });
+                }
+            }
+            // 본 빈도수가 적은 것 부터
+            std::vector<int> dialogueSeen(m_data.dialogues.size(), 0);
+            if (j.contains("dialoguesSeen"))
+            {
+                for (const auto& item : j.at("dialoguesSeen").items())
+                {
+                    for (int i = 0; i < static_cast<int>(m_data.dialogues.size()); ++i)
+                    {
+                        if (m_data.dialogues[i].id == item.key()) dialogueSeen[i] = item.value().get<int>();
+                    }
+                }
+            }
+
+
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──
             m_adventurers = std::move(adventurers);
             m_expeditions = std::move(expeditions);
+            m_dialogueSeen = std::move(dialogueSeen);
             SortExpeditions();
             m_inventory = inventory;
             m_journal = std::move(journal);
@@ -297,6 +343,13 @@ namespace vc::sim
                 }
             }
             AddMissingStarters();
+
+            ResizeAffinity();
+            for (const auto& [a, b, value] : affinity)   // 구조적 바인딩: std::array도 풀어 쓸 수 있다
+            {
+                if (value > 0) SetAffinity(a, b, value);   // 번호 검사는 SetAffinity 안에서
+            }
+
             return true;
         }
         catch (const json::exception&)

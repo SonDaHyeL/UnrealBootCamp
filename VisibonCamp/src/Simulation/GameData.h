@@ -61,6 +61,29 @@ namespace vc::sim
         ResourceBag upgradeCost;      // 이 단계로 "오르는" 비용
     };
 
+    // 관계 단계 (낯선 사이 → 동료 → 친구 → 전우)
+    struct RelationLevelDef
+    {
+        std::string name;
+        int minAffinity = 0;   // 이 친밀도부터 이 단계
+        int partyBonus = 0;    // 파티에 이 관계가 있으면 판정 +
+    };
+
+    // 모닥불 대화
+    struct DialogueLine
+    {
+        std::string who;    // "A", "B", 또는 jobs에 있는 직업 id
+        std::string text;   // {A} {B} {직업id} 토큰 (조사 토큰도 가능: {A이} 등)
+    };
+
+    struct DialogueDef
+    {
+        std::string id;
+        int minLevel = 0;                // 필요한 관계 단계 (relationLevels 번호)
+        std::vector<std::string> jobs;   // 비어 있으면 아무 두 사람, 아니면 이 두 직업의 조합만
+        std::vector<DialogueLine> lines;
+    };
+
     struct GameData
     {
         std::vector<JobDef> jobs;
@@ -68,6 +91,13 @@ namespace vc::sim
         std::vector<EventDef> events;
         std::vector<EquipmentDef> equipment;
         std::vector<CampStageDef> campStages;
+        std::vector<RelationLevelDef> relationLevels;  
+        int affinityPerExpedition = 1;
+
+        std::vector<DialogueDef> dialogues;
+        int dialogueIntervalMinSec = 60;     // 대화를 시도하는 간격 (무작위 범위)
+        int dialogueIntervalMaxSec = 150;
+        double dialogueLineSec = 3.5;        // 대사 한 줄이 떠 있는 시간
 
         // 없으면 nullptr
         const JobDef* FindJob(Job job) const
