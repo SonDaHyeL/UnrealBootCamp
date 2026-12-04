@@ -280,8 +280,10 @@ namespace vc::app
         // 배경 → 띠 장면 (조명을 입혀서)
         m_background.Update(m_display);
         m_background.DrawBack(r, layout, m_display, m_scene.GetCameraX(),
-            m_scene.GetContentLeft(), m_scene.GetContentRight());
+            m_scene.GetContentLeft(), m_scene.GetContentRight(), m_camp.GetCampStage());
         m_scene.Draw(r, m_camp, appTime, nowSec, m_background.GetLighting());
+
+
 
         // ImGui는 패널이나 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
         if (m_panelOpen || m_scene.HasOverlay(appTime))

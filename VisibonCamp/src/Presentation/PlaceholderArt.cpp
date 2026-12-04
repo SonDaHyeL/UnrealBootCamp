@@ -103,6 +103,52 @@ namespace vc::presentation
         FillPixels(r, originX, originY, 4, 26, 24, 2);
     }
 
+    void DrawPlaceholderWall(SDL_Renderer* r, float centerX, float bottomY, bool gate, const Lighting& light, float fireX)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        SetLitColor(r, { 130, 130, 140, 255 }, light, centerX, fireX);   // 돌벽
+        FillPixels(r, originX, originY, 1, 14, 30, 16);
+        for (int x = 1; x < 31; x += 8)                                   // 위쪽 요철 (총안)
+        {
+            FillPixels(r, originX, originY, x, 10, 4, 4);
+        }
+        SetLitColor(r, { 100, 100, 112, 255 }, light, centerX, fireX);   // 돌 틈 (가로줄)
+        FillPixels(r, originX, originY, 1, 21, 30, 1);
+
+        if (gate)   // 성문: 아치 모양의 어두운 입구 + 나무 문
+        {
+            SetLitColor(r, { 50, 40, 35, 255 }, light, centerX, fireX);
+            FillPixels(r, originX, originY, 11, 19, 10, 11);
+            FillPixels(r, originX, originY, 12, 17, 8, 2);
+            SetLitColor(r, { 110, 75, 45, 255 }, light, centerX, fireX);
+            FillPixels(r, originX, originY, 12, 20, 8, 10);
+        }
+    }
+
+    void DrawPlaceholderTower(SDL_Renderer* r, float centerX, float bottomY, bool flag, const Lighting& light, float fireX)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        SetLitColor(r, { 125, 125, 138, 255 }, light, centerX, fireX);   // 몸통
+        FillPixels(r, originX, originY, 9, 6, 14, 24);
+        FillPixels(r, originX, originY, 8, 4, 3, 3);                     // 꼭대기 요철
+        FillPixels(r, originX, originY, 14, 4, 4, 3);
+        FillPixels(r, originX, originY, 21, 4, 3, 3);
+        SetLitColor(r, { 40, 35, 45, 255 }, light, centerX, fireX);      // 창문
+        FillPixels(r, originX, originY, 14, 12, 4, 6);
+
+        if (flag)
+        {
+            SetLitColor(r, { 90, 70, 50, 255 }, light, centerX, fireX);  // 깃대
+            FillPixels(r, originX, originY, 15, 0, 1, 4);
+            SetLitColor(r, { 200, 50, 50, 255 }, light, centerX, fireX); // 깃발
+            FillPixels(r, originX, originY, 16, 0, 6, 3);
+        }
+    }
+
     void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha)
     {
         const ImVec2 textSize = ImGui::CalcTextSize(text);

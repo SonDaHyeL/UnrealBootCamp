@@ -100,8 +100,35 @@
         "type": "expedition_slots",
         "value": 1
       }
+    },
+    {
+      "id": "wall_storehouse",
+      "name": "성벽 창고",
+      "description": "원정 금화 +25%",
+      "requiredStage": 3,
+      "cost": {
+        "gold": 800,
+        "ore": 40
+      },
+      "effect": {
+        "type": "gold_bonus_percent",
+        "value": 25
+      }
+    },
+    {
+      "id": "hall_of_heroes",
+      "name": "영웅의 전당",
+      "description": "모든 사건 판정 +1",
+      "requiredStage": 4,
+      "cost": {
+        "gold": 2000,
+        "mana_shard": 30
+      },
+      "effect": {
+        "type": "roll_bonus",
+        "value": 1
+      }
     }
-
 
   ]
 }

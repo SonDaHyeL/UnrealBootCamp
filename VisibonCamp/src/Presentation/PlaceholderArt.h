@@ -17,6 +17,12 @@ namespace vc::presentation
         float centerX, float bottomY, int variant, 
         const Lighting& light, float fireX);
 
+    // 성벽 한 칸 (변두리 성부터). gate = true면 가운데에 성문 (거대한 성)
+    void DrawPlaceholderWall(SDL_Renderer* r, float centerX, float bottomY, bool gate, const Lighting& light, float fireX);
+    // 망루. flag = true면 꼭대기에 깃발 (거대한 성)
+    void DrawPlaceholderTower(SDL_Renderer* r, float centerX, float bottomY, bool flag, const Lighting& light, float fireX);
+    
+    
     // 말풍선: (x, y)가 왼쪽 위. alpha(0~1)로 흐려짐. ImGui::NewFrame() ~ Render() 사이에서 호출
     void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha);
 

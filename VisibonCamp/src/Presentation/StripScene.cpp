@@ -34,6 +34,12 @@ namespace vc::presentation
         constexpr float kBuildingSpacing = 90.0f;
         constexpr float kTentOffsets[] = { 280.0f, 380.0f };   // 캠프 단계: 천막 (오른쪽)
         constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
+        // 변두리 성: 성벽 3칸 + 망루 (목책 오른쪽)
+        constexpr float kWallStart = 920.0f;
+        constexpr float kWallSpacing = 90.0f;
+        constexpr int kWallCount = 3;
+        constexpr float kTowerOffset = kWallStart + kWallSpacing * kWallCount;   // 성벽 끝에 망루
+
         constexpr float kFenceSpacing = 70.0f;
         constexpr int kFenceCount = 6;
 
@@ -371,6 +377,10 @@ namespace vc::presentation
             const float fenceEnd = kFenceStart + kFenceSpacing * (kFenceCount - 1);
             contentRight = std::max(contentRight, layout.fireCenterX + fenceEnd + kSpriteDrawSize);
         }
+        if (stage >= 3)   // 변두리 성: 망루까지
+        {
+            contentRight = std::max(contentRight, layout.fireCenterX + kTowerOffset + kSpriteDrawSize);
+        }
 
         // ── 카메라: 내용이 화면보다 넓을 때만 움직인다 ──
         m_contentLeft = contentLeft;     // 배경 레이어가 땅 · 하늘을 이 폭에만 그린다
@@ -540,6 +550,16 @@ namespace vc::presentation
             {
                 DrawPlaceholderFence(r, fireX + kFenceStart + kFenceSpacing * k, l.fireBottomY, light, fireX);
             }
+        }
+        if (stage >= 3)   // 변두리 성: 성벽 + 망루, 거대한 성: 가운데 성벽이 성문 + 깃발
+        {
+            const bool great = stage >= 4;
+            for (int k = 0; k < kWallCount; ++k)
+            {
+                const bool gate = great && k == kWallCount / 2;
+                DrawPlaceholderWall(r, fireX + kWallStart + kWallSpacing * k, l.fireBottomY, gate, light, fireX);
+            }
+            DrawPlaceholderTower(r, fireX + kTowerOffset, l.fireBottomY, great, light, fireX);
         }
 
         // 지은 시설 (Update에서 계산한 자리)

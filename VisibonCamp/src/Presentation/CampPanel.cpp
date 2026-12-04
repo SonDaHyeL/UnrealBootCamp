@@ -515,6 +515,7 @@ namespace vc::presentation
             ImGui::Checkbox("조명: 시간대에 따라 빛의 색 (화면은 가리지 않음)", &display.lighting);
             ImGui::Checkbox("땅: 캠프 아래 한 줄", &display.ground);
             ImGui::Checkbox("하늘: 아래에서 위로 옅어짐 (가장 많이 가림)", &display.sky);
+            ImGui::Checkbox("원경: 멀리 보이는 성 (변두리 성 단계부터)", &display.farView);
             ImGui::Separator();
 
             const int hour = static_cast<int>(currentHour);

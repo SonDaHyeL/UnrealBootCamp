@@ -24,6 +24,26 @@
         "wood": 80,
         "ore": 20
       }
+    },
+    {
+      "id": "outskirts",
+      "name": "변두리 성",
+      "description": "성벽 일부와 망루가 서고, 멀리 성의 윤곽이 보인다",
+      "upgradeCost": {
+        "gold": 2000,
+        "wood": 150,
+        "ore": 80
+      }
+    },
+    {
+      "id": "great_castle",
+      "name": "거대한 성",
+      "description": "성문과 깃발, 원경의 성이 완성된다",
+      "upgradeCost": {
+        "gold": 5000,
+        "ore": 200,
+        "mana_shard": 60
+      }
     }
   ]
 }
