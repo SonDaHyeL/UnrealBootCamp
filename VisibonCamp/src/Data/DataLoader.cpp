@@ -128,6 +128,10 @@ namespace vc::data
                 {
                     throw std::runtime_error("이벤트 수 범위가 이상함: " + r.id);
                 }
+
+                r.isBoss = rj.value("boss", false);
+                r.minPartySize = rj.value("minPartySize", 1);
+                r.fixedEvents = rj.value("fixedEvents", std::vector<std::string>{});
                 data.regions.push_back(r);
             }
 
@@ -155,6 +159,7 @@ namespace vc::data
                         throw std::runtime_error("이벤트 " + def.id + "의 지역 id가 없음: " + regionId);
                     }
                 }
+                def.partyCheck = ej.value("partyCheck", false);
                 data.events.push_back(def);
             }
 
@@ -314,9 +319,10 @@ namespace vc::data
                 data.dialogues.push_back(def);   // 다 채운 뒤에
             }
 
-            // 해금 조건 검사 (오타 방지)
-            for (const Region& r : data.regions)
+            // 지역 검사 + 보스 사건 연결 (지역 · 사건 · 캠프 단계를 다 읽은 뒤라야 할 수 있다)
+            for (Region& r : data.regions)   // const 없이: fixedEventIndices를 채운다
             {
+                // 해금 조건 (오타 방지)
                 if (!r.unlockAfter.empty() && data.FindRegionIndex(r.unlockAfter) < 0)
                 {
                     throw std::runtime_error("지역 " + r.id + "의 afterRegion이 없음: " + r.unlockAfter);
@@ -324,6 +330,22 @@ namespace vc::data
                 if (r.unlockStage < 0 || r.unlockStage >= static_cast<int>(data.campStages.size()))
                 {
                     throw std::runtime_error("지역 " + r.id + "의 campStage가 범위 밖");
+                }
+
+                // 보스 원정의 정해진 사건: id → 사건 목록 번호
+                for (const std::string& eventId : r.fixedEvents)
+                {
+                    int found = -1;
+                    for (int i = 0; i < static_cast<int>(data.events.size()); ++i)
+                    {
+                        if (data.events[i].id == eventId) { found = i; break; }
+                    }
+                    if (found < 0) throw std::runtime_error("지역 " + r.id + "의 fixedEvents에 없는 사건: " + eventId);
+                    r.fixedEventIndices.push_back(found);
+                }
+                if (r.minPartySize < 1 || r.minPartySize > 4)
+                {
+                    throw std::runtime_error("지역 " + r.id + "의 minPartySize는 1~4");
                 }
             }
 

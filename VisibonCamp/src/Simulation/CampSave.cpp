@@ -47,6 +47,7 @@ namespace vc::sim
         json clears = json::object();
         j["version"] = kSaveVersion;
         j["savedAt"] = m_lastSeenTime;
+        j["bossDefeated"] = m_bossDefeated;
 
         for (int i = 0; i < static_cast<int>(m_regionClears.size()); ++i)
         {
@@ -257,6 +258,7 @@ namespace vc::sim
                     return e;
                 };
 
+
             std::vector<Expedition> expeditions;
             auto addExpedition = [&](const json& ej)
                 {
@@ -347,6 +349,8 @@ namespace vc::sim
                 }
             }
 
+            const bool bossDefeated = j.value("bossDefeated", false);
+
 
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──
             m_adventurers = std::move(adventurers);
@@ -361,6 +365,7 @@ namespace vc::sim
             m_equipmentStock = std::move(stock);
             m_stage = stage;
 
+            m_bossDefeated = bossDefeated;
 
             // 정합성: 원정 목록에 없는데 "원정 중"인 모험가는 쉬게 한다
             for (int i = 0; i < GetAdventurerCount(); ++i)

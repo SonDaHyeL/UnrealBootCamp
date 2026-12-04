@@ -148,14 +148,17 @@
       "durationSec": 3000,
       "difficulty": 14,
       "minEvents": 6,
-      "maxEvents": 8,
+      "maxEvents": 6,
       "specialty": "mana_shard",
-      "baseGold": 150,
-      "fatigue": 60,
+      "baseGold": 500,
+      "fatigue": 70,
+      "boss": true,
+      "minPartySize": 3,
+      "fixedEvents": [ "nest_gate", "dragon_minions", "dragon_breath", "ancient_ward", "dragon_hoard", "dragon_final" ],
       "unlock": {
         "afterRegion": "ember_canyon",
         "clears": 3,
-        "campStage": 2
+        "campStage": 4
       }
     }
   ]

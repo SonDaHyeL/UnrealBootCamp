@@ -106,6 +106,8 @@ namespace vc::sim {
 
 		TimeSec GetLastSeenTime() const { return m_lastSeenTime; }
 
+		bool IsBossDefeated() const { return m_bossDefeated; }
+
 	private:
 		GameData m_data;  // 정의 데이터 사본. 데이터의 양이 작아 복사가 쌈. + 수명 주기 관리 용이함
 		
@@ -120,6 +122,7 @@ namespace vc::sim {
 		void SortExpeditions();              // 귀환 시각 순서로 정렬 (추가·불러오기 때만)
 
 		bool m_dirty = false;                // 저장이 필요한 변화가 있었나
+		bool m_bossDefeated = false;   // 최종 보스를 쓰러뜨렸나 (4-4 엔딩의 조건)
 
 		std::vector<Adventurer> m_adventurers;
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언

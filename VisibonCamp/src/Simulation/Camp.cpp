@@ -59,7 +59,7 @@ namespace vc::sim
         m_lastSeenTime = 0;
 
         m_stage = 0;
-
+        m_bossDefeated = false;
     }
 
     void Camp::AddJournal(std::string line)
@@ -84,6 +84,7 @@ namespace vc::sim
         if (static_cast<int>(m_expeditions.size()) >= GetMaxExpeditions()) return false;   // 슬롯이 꽉 참
         if (!IsValidRegion(regionIndex)) return false;
         if (!IsRegionUnlocked(regionIndex)) return false;   // 아직 잠긴 지역
+        if (static_cast<int>(party.size()) < m_data.regions[regionIndex].minPartySize) return false;   // 인원 부족
 
         if (party.empty() || static_cast<int>(party.size()) > kMaxPartySize) return false;
 
@@ -195,6 +196,21 @@ namespace vc::sim
         AddJournal("  결과: 성공 " + std::to_string(counts[0]) +
             " / 부분 성공 " + std::to_string(counts[1]) +
             " / 실패 " + std::to_string(counts[2]));
+
+        // 최종 보스: 후퇴 없이 마지막 사건(최종 결전)에서 성공하면 승리
+        const bool bossVictory = region.isBoss && !retreat.retreated && !results.empty() &&
+            results.back().outcome == Outcome::Success;
+        if (bossVictory)
+        {
+            const bool first = !m_bossDefeated;
+            m_bossDefeated = true;
+            AddJournal("★★★ " + FillToken("{이름이} 마침내 용을 쓰러뜨렸다! ★★★", "이름", names));
+            if (first) AddJournal("  캠프에 전설이 시작된다. 이 이야기는 오래도록 전해질 것이다.");
+        }
+        else if (region.isBoss && !retreat.retreated)
+        {
+            AddJournal("  용은 아직 쓰러지지 않았다. 더 강해져서 다시 도전하자.");
+        }
 
         // 피로: 모두에게 (지역 피로 + 실패 수 × perFail)
         const int fatigueGain = region.fatigue + counts[2] * rules.fatiguePerFail;

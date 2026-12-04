@@ -277,6 +277,54 @@
         "partial": "{이름이} 용의 숨결에 망토가 타 버렸다.",
         "fail": "{이름은} 용의 숨결에 휩쓸려 정신을 잃었다."
       }
+    },
+    {
+      "id": "nest_gate",
+      "stat": "cunning",
+      "difficultyBonus": 1,
+      "regions": [ "dragon_nest" ],
+      "text": {
+        "success": "{이름이} 둥지를 지키는 파수꾼의 눈을 피해 안으로 숨어들었다.",
+        "partial": "{이름이} 파수꾼에게 들킬 뻔했지만 바위 뒤로 몸을 숨겼다.",
+        "fail": "{이름은} 파수꾼에게 들켜 정면으로 뚫고 들어가야 했다."
+      }
+    },
+
+    {
+      "id": "dragon_minions",
+      "stat": "might",
+      "difficultyBonus": 1,
+      "regions": [ "dragon_nest" ],
+      "text": {
+        "success": "{이름이} 몰려드는 용의 하수인들을 베어 넘겼다.",
+        "partial": "{이름이} 하수인들을 밀어냈지만 상처가 늘었다.",
+        "fail": "{이름은} 하수인들에게 둘러싸여 한참을 버텨야 했다."
+      }
+    },
+
+    {
+      "id": "ancient_ward",
+      "stat": "intellect",
+      "difficultyBonus": 2,
+      "regions": [ "dragon_nest" ],
+      "bonusLoot": { "mana_shard": 3 },
+      "text": {
+        "success": "{이름이} 용의 거처를 감싼 고대의 결계를 풀었다!",
+        "partial": "{이름이} 결계에 틈을 냈지만 마력에 손이 그을렸다.",
+        "fail": "{이름은} 결계에 튕겨 나가 한동안 일어서지 못했다."
+      }
+    },
+    {
+      "id": "dragon_final",
+      "stat": "might",
+      "difficultyBonus": 6,
+      "regions": [ "dragon_nest" ],
+      "partyCheck": true,
+      "text": {
+        "success": "{이름이} 앞장선 일행이 마침내 용을 쓰러뜨렸다!",
+        "partial": "{이름이} 이끈 일행이 용에게 깊은 상처를 입혔지만, 용은 하늘로 달아났다.",
+        "fail": "{이름은} 용의 꼬리에 휩쓸렸고, 일행은 물러설 수밖에 없었다."
+      }
     }
   ]
 }

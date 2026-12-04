@@ -35,6 +35,12 @@ namespace vc::sim {
 		std::string unlockAfter;   // 이 지역을
 		int unlockClears = 0;      // 몇 번 완주(후퇴 없이)해야 하고
 		int unlockStage = 0;       // 캠프 단계가 이 이상이어야 열린다
+
+		// 보스 원정
+		bool isBoss = false;                   // 최종 결전에서 성공하면 승리
+		int minPartySize = 1;                  // 출발에 필요한 최소 인원
+		std::vector<std::string> fixedEvents;  // 정해진 순서의 사건 id (비어 있으면 무작위)
+		std::vector<int> fixedEventIndices;    // 위 id를 사건 목록 번호로 (DataLoader가 채운다)
 	};
 
 	struct Expedition

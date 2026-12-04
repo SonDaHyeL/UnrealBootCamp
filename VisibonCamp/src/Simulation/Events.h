@@ -26,6 +26,8 @@ namespace vc::sim
         std::string successText;           // 토큰: {이름이}, {이름은}, {지역} ...
         std::string partialText;
         std::string failText;
+
+        bool partyCheck = false;   // true면 파티 전원의 능력치 합으로 판정 (최종 결전)
     };
 
     // 이벤트 하나의 판정 결과

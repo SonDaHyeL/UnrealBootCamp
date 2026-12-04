@@ -102,6 +102,11 @@ namespace vc::presentation
                     return i < 0 || i >= camp.GetAdventurerCount() ||
                         camp.GetAdventurer(i).state != AdventurerState::Resting;
                 });
+            if (camp.IsBossDefeated())
+            {
+                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
+                ImGui::Separator();
+            }
 
             const int activeCount = static_cast<int>(camp.GetExpeditions().size());
             const int maxCount = camp.GetMaxExpeditions();
@@ -170,7 +175,9 @@ namespace vc::presentation
                     ImGui::TextDisabled("  [잠김] %s — %s", region.name.c_str(), need.c_str());
                     continue;
                 }
-                const std::string label = region.name + "   (" + FormatDuration(camp.GetExpeditionDuration(i)) +
+                const std::string bossTag = region.isBoss
+                    ? "[최종 원정 · " + std::to_string(region.minPartySize) + "명 이상] " : "";
+                const std::string label = bossTag + region.name + "   (" + FormatDuration(camp.GetExpeditionDuration(i)) +
                     ", 난이도 " + std::to_string(region.difficulty) +
                     ", 특산: " + GetResourceName(region.specialty) +
                     ", 완주 " + std::to_string(camp.GetRegionClears(i)) + "회)";
@@ -184,6 +191,7 @@ namespace vc::presentation
             ImGui::Spacing();
 
             // ── 출발 ──
+            const int minParty = camp.GetRegion(state.selectedRegion).minPartySize;
             if (slotsFull)
             {
                 ImGui::TextDisabled("원정 슬롯이 가득 찼어요. (%d / %d)", activeCount, maxCount);
@@ -191,6 +199,11 @@ namespace vc::presentation
             else if (state.party.empty())
             {
                 ImGui::TextDisabled("함께 떠날 모험가를 체크하세요. (최대 %d명, 처음 체크한 사람이 리더)", Camp::kMaxPartySize);
+            }
+            else if (static_cast<int>(state.party.size()) < minParty)   // 보스 원정 등 최소 인원 미달
+            {
+                ImGui::TextDisabled("이 원정은 최소 %d명이 함께 가야 해요. (지금 %d명)",
+                    minParty, static_cast<int>(state.party.size()));
             }
             else
             {

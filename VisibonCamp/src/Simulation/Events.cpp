@@ -26,49 +26,68 @@ namespace vc::sim
     {
         std::vector<EventResult> results;
         if (memberStats.empty()) return results;
-        // 이 지역에서 나올 수 있는 이벤트만 골라 pool에서의 위치를 저장한다.
-        std::vector<int> candidates;
-        for (int i = 0; i < static_cast<int>(pool.size()); ++i) {
-            const std::vector<std::string>& allowed = pool[i].regions;
-            if (allowed.empty() || std::find(allowed.begin(), allowed.end(), region.id) != allowed.end()) {
-                candidates.push_back(i);
-            }
-        }
-
-        if (candidates.empty()) return results;
 
         // 결정성 주의: rng 호출 순서가 바뀌면 같은 시드라도 결과가 바뀐다
         Rng rng(seed);
+
+        // 사건 하나 판정 (주사위 한 번)
+        auto judge = [&](int index)
+            {
+                const EventDef& def = pool[index];
+                EventResult r;
+                r.eventIndex = index;
+                r.target = region.difficulty + def.difficultyBonus;
+
+                // 그 능력치가 가장 높은 파티원이 나선다 (이름 · 일반 판정용)
+                int actor = 0;
+                for (int m = 1; m < static_cast<int>(memberStats.size()); ++m)
+                {
+                    if (memberStats[m].Get(def.stat) > memberStats[actor].Get(def.stat)) actor = m;
+                }
+                r.actor = actor;
+
+                int statValue = memberStats[actor].Get(def.stat);
+                if (def.partyCheck)   // 최종 결전: 파티 전원의 능력치 합
+                {
+                    statValue = 0;
+                    for (const Stats& s : memberStats) statValue += s.Get(def.stat);
+                }
+                r.roll = statValue + rng.RangeInt(1, 6) + rollBonus;
+
+                if (r.roll >= r.target)          r.outcome = Outcome::Success;
+                else if (r.roll >= r.target - 2) r.outcome = Outcome::Partial;
+                else                             r.outcome = Outcome::Fail;
+                results.push_back(r);
+            };
+
+        // 보스 원정: 정해진 순서대로
+        if (!region.fixedEventIndices.empty())
+        {
+            for (int index : region.fixedEventIndices) judge(index);
+            return results;
+        }
+
+        // 일반 원정: 이 지역에서 나올 수 있는 사건 중 무작위
+        std::vector<int> candidates;
+        for (int i = 0; i < static_cast<int>(pool.size()); ++i)
+        {
+            const std::vector<std::string>& allowed = pool[i].regions;
+            if (allowed.empty() || std::find(allowed.begin(), allowed.end(), region.id) != allowed.end())
+            {
+                candidates.push_back(i);
+            }
+        }
+        if (candidates.empty()) return results;
+
         const int count = rng.RangeInt(region.minEvents, region.maxEvents);
         const int candidateCount = static_cast<int>(candidates.size());
-
         int prevPick = -1;
         for (int i = 0; i < count; ++i)
         {
             int pick = rng.RangeInt(0, candidateCount - 1);
-            if (pick == prevPick) pick = (pick+ 1) % candidateCount;   // 같은 이벤트 연속 방지
+            if (pick == prevPick) pick = (pick + 1) % candidateCount;   // 같은 사건 연속 방지
             prevPick = pick;
-
-            const int index = candidates[pick];
-            const EventDef& def = pool[index];
-            EventResult r;
-            r.eventIndex = index;
-            r.target = region.difficulty + def.difficultyBonus;
-
-            // 이 사건에 가장 잘 맞는 파티원이 나선다 (난수를 쓰지 않으므로 결정성은 그대로)
-            int actor = 0;
-            for (int m = 1; m < static_cast<int>(memberStats.size()); ++m)
-            {
-                if (memberStats[m].Get(def.stat) > memberStats[actor].Get(def.stat)) actor = m;
-            }
-            r.actor = actor;
-            r.roll = memberStats[actor].Get(def.stat) + rng.RangeInt(1, 6) + rollBonus;
-
-            if (r.roll >= r.target)          r.outcome = Outcome::Success;
-            else if (r.roll >= r.target - 2) r.outcome = Outcome::Partial;
-            else                             r.outcome = Outcome::Fail;
-
-            results.push_back(r);
+            judge(candidates[pick]);
         }
         return results;
     }
