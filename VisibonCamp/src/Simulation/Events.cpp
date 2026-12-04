@@ -143,6 +143,31 @@ namespace vc::sim
         return loot;
     }
 
+    std::vector<int> RollRelics(const std::vector<EventResult>& results,
+        const std::vector<RelicDef>& relics,
+        std::uint64_t seed)
+    {
+        // 판정 · 전리품과 또 다른 난수 줄기 → 유물을 추가해도 기존 결과가 바뀌지 않는다
+        Rng rng(seed ^ 0x52454C49'43535321ull);   // "RELICSS!"
+
+        std::vector<int> found;
+        for (const EventResult& r : results)
+        {
+            if (r.outcome != Outcome::Success) continue;
+            for (int i = 0; i < static_cast<int>(relics.size()); ++i)
+            {
+                if (relics[i].eventIndex != r.eventIndex) continue;
+                const int roll = rng.RangeInt(1, 100);   // ※ 이미 찾았어도 굴린다 (줄기가 밀리지 않게)
+                if (roll <= relics[i].chancePercent &&
+                    std::find(found.begin(), found.end(), i) == found.end())
+                {
+                    found.push_back(i);
+                }
+            }
+        }
+        return found;
+    }
+
     RetreatInfo CheckRetreat(const std::vector<EventResult>& results, const std::vector<Stats>& memberStats,
         int perVitality, int failCost, int partialCost)
     {

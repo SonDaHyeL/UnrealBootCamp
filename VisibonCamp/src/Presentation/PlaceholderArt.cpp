@@ -1,5 +1,6 @@
 ﻿#include "PlaceholderArt.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include <imgui.h>
@@ -101,6 +102,53 @@ namespace vc::presentation
         FillPixels(r, originX, originY, 22, 20, 3, 10);
         FillPixels(r, originX, originY, 4, 22, 24, 2);    // 가로대
         FillPixels(r, originX, originY, 4, 26, 24, 2);
+    }
+
+    void DrawPlaceholderRelicShelf(SDL_Renderer* r, float centerX, float bottomY,
+        const std::vector<bool>& found, double timeSec, const Lighting& light, float fireX)
+    {
+        const float originX = centerX - 10.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        // 나무 틀: 기둥 둘 + 지붕
+        SetLitColor(r, { 105, 72, 44, 255 }, light, centerX, fireX);
+        FillPixels(r, originX, originY, 6, 13, 2, 17);    // 왼쪽 기둥
+        FillPixels(r, originX, originY, 25, 13, 2, 17);   // 오른쪽 기둥
+        FillPixels(r, originX, originY, 5, 12, 23, 2);    // 지붕
+        // 선반 두 줄 (조금 밝은 나무)
+        SetLitColor(r, { 140, 100, 62, 255 }, light, centerX, fireX);
+        FillPixels(r, originX, originY, 8, 20, 17, 1);    // 윗선반
+        FillPixels(r, originX, originY, 8, 27, 17, 1);    // 아랫선반
+
+        // 유물 칸: 선반마다 6칸 (2x2 도트, 1칸 간격)
+        constexpr int kSlotsPerShelf = 6;
+        constexpr int kMaxSlots = kSlotsPerShelf * 2;
+        static const SDL_Color kGems[kMaxSlots] = {
+            { 170, 220, 255, 255 }, { 220, 220, 235, 255 }, { 255, 200, 90, 255 },  { 120, 255, 170, 255 },
+            { 200, 160, 120, 255 }, { 180, 240, 255, 255 }, { 240, 210, 130, 255 }, { 90, 200, 220, 255 },
+            { 255, 120, 70, 255 },  { 255, 215, 60, 255 },  { 170, 130, 255, 255 }, { 255, 60, 60, 255 },
+        };
+
+        const int slots = std::min(static_cast<int>(found.size()), kMaxSlots);   // 유물이 12개를 넘으면 앞 12개만
+        for (int i = 0; i < slots; ++i)
+        {
+            const int px = 8 + (i % kSlotsPerShelf) * 3;
+            const int py = (i < kSlotsPerShelf) ? 18 : 25;   // 선반 바로 위에 올려 둔다
+
+            if (found[i])
+            {
+                // 찾은 유물: 조명을 받지 않고(밤에도 보이게) 칸마다 다른 박자로 은은하게 깜빡인다
+                const SDL_Color& c = kGems[i];
+                const float pulse = 0.8f + 0.2f * static_cast<float>(std::sin(timeSec * 2.0 + i * 1.7));
+                SDL_SetRenderDrawColor(r, static_cast<Uint8>(c.r * pulse), static_cast<Uint8>(c.g * pulse),
+                    static_cast<Uint8>(c.b * pulse), 255);
+            }
+            else
+            {
+                SetLitColor(r, { 60, 45, 32, 255 }, light, centerX, fireX);   // 빈 자리
+            }
+            FillPixels(r, originX, originY, px, py, 2, 2);
+        }
     }
 
     void DrawPlaceholderWall(SDL_Renderer* r, float centerX, float bottomY, bool gate, const Lighting& light, float fireX)

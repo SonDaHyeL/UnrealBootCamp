@@ -675,6 +675,53 @@ namespace vc::presentation
                 for (const std::string& tale : legacy.tales) ImGui::TextWrapped("· %s", tale.c_str());
             }
         }
+
+        // 못 찾은 유물의 힌트: 어느 지역의 사건인가
+        std::string RelicHint(const Camp& camp, const RelicDef& relic)
+        {
+            const std::vector<std::string>& regions = camp.GetData().events[relic.eventIndex].regions;
+            if (regions.empty()) return "어느 원정에서든, 아주 드물게";
+
+            const int region = camp.GetData().FindRegionIndex(regions.front());
+            if (region < 0 || !camp.IsRegionUnlocked(region)) return "아직 가 보지 못한 곳 어딘가에";
+            return "[" + camp.GetRegion(region).name + "] 어딘가에 잠들어 있다";
+        }
+
+        // 유물 도감: 찾은 것은 이름 · 설명 · 개수, 못 찾은 것은 ??? + 힌트
+        void DrawCodexTab(const Camp& camp)
+        {
+            const std::vector<RelicDef>& relics = camp.GetData().relics;
+            ImGui::TextColored(kGold, "유물 도감  %d / %d", camp.GetRelicsFound(), static_cast<int>(relics.size()));
+            ImGui::SameLine();
+            ImGui::TextDisabled("  (전설로 남겨도 도감은 남아요)");
+            ImGui::Separator();
+
+            ImGui::BeginChild("codex", ImVec2(0.0f, 0.0f));   // 남은 공간을 채우는 스크롤 영역
+            for (int i = 0; i < static_cast<int>(relics.size()); ++i)
+            {
+                const RelicDef& relic = relics[i];
+                const int count = camp.GetRelicCount(i);
+                ImGui::PushID(i);
+                if (count > 0)
+                {
+                    ImGui::TextColored(kGold, "%s", relic.name.c_str());
+                    if (count > 1)
+                    {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("x%d", count);
+                    }
+                    ImGui::TextWrapped("  %s", relic.description.c_str());
+                }
+                else
+                {
+                    ImGui::TextDisabled("???");
+                    ImGui::TextDisabled("  %s", RelicHint(camp, relic).c_str());
+                }
+                ImGui::Spacing();
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+        }
       
     }
 

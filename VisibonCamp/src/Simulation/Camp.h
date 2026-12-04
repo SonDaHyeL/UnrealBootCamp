@@ -32,6 +32,7 @@ namespace vc::sim {
 		int legends = 0;                  // 전설로 남긴 횟수
 		std::vector<int> perkLevels;      // 특전별 단계 (m_data.perks와 같은 순서)
 		std::vector<std::string> tales;   // 지난 회차 한 줄 기록
+		std::vector<int> relicCounts;     // 유물별 찾은 개수 (m_data.relics와 같은 순서) — 도감
 	};
 
 	class Camp {
@@ -129,6 +130,10 @@ namespace vc::sim {
 		int GetPerkCost(int perkIndex) const;                      // 다음 단계 비용 (최고 단계면 0)
 		bool CanBuyPerk(int perkIndex) const;
 		bool BuyPerk(int perkIndex);
+
+		// ── 유물 도감 (전설과 함께 회차가 바뀌어도 남는다) ──
+		int GetRelicCount(int relicIndex) const;   // 찾은 개수 (0 = 아직)
+		int GetRelicsFound() const;                // 도감에 등록된 종류 수
 
 	private:
 		GameData m_data;  // 정의 데이터 사본. 데이터의 양이 작아 복사가 쌈. + 수명 주기 관리 용이함

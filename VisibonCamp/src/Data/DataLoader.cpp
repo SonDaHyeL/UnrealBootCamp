@@ -173,6 +173,29 @@ namespace vc::data
                 }
             }
 
+            // ── 유물 (사건 다음: 어떤 사건에서 나오는지 연결) ──
+            const json relics = ReadOrThrow(dataDir / "relics.json");
+            for (const json& lj : relics.at("relics"))
+            {
+                RelicDef def;
+                def.id = lj.at("id").get<std::string>();
+                def.name = lj.at("name").get<std::string>();
+                def.description = lj.value("description", std::string{});
+                def.eventId = lj.at("event").get<std::string>();
+                def.chancePercent = lj.at("chance").get<int>();
+
+                for (int i = 0; i < static_cast<int>(data.events.size()); ++i)
+                {
+                    if (data.events[i].id == def.eventId) { def.eventIndex = i; break; }
+                }
+                if (def.eventIndex < 0) throw std::runtime_error("유물 " + def.id + "의 event가 없음: " + def.eventId);
+                if (def.chancePercent < 1 || def.chancePercent > 100)
+                {
+                    throw std::runtime_error("유물 " + def.id + "의 chance는 1~100");
+                }
+                data.relics.push_back(def);   // 다 채운 뒤에
+            }
+
             // ── 캠프 단계 (시설보다 먼저: 시설의 requiredStage를 검사하려고) ──
             const json stages = ReadOrThrow(dataDir / "camp_stages.json");
             for (const json& sj : stages.at("stages"))

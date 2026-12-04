@@ -28,6 +28,18 @@ namespace vc::sim
         std::string failText;
 
         bool partyCheck = false;   // true면 파티 전원의 능력치 합으로 판정 (최종 결전)
+
+    };
+
+    // 유물: 희귀 사건에서 성공했을 때 드물게 (relics.json)
+    struct RelicDef
+    {
+        std::string id;
+        std::string name;
+        std::string description;
+        std::string eventId;     // 이 사건에서 성공하면
+        int eventIndex = -1;     // 로더가 채운다 (pool에서의 위치)
+        int chancePercent = 10;  // 이 확률로 나온다
     };
 
     // 이벤트 하나의 판정 결과
@@ -55,6 +67,11 @@ namespace vc::sim
     ResourceBag RollLoot(const std::vector<EventResult>& results,
         const Region& region,
         const std::vector<EventDef>& pool,
+        std::uint64_t seed);
+
+    // 이번 원정에서 찾은 유물 번호들 (같은 원정에서 같은 유물은 한 번만). 시드가 같으면 결과도 같다
+    std::vector<int> RollRelics(const std::vector<EventResult>& results,
+        const std::vector<RelicDef>& relics,
         std::uint64_t seed);
 
     // 이벤트마다 그 능력치가 가장 높은 파티원이 나선다.

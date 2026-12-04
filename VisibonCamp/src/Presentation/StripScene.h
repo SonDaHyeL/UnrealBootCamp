@@ -117,7 +117,7 @@ namespace vc::presentation
         // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)
         struct SceneObject
         {
-            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower };
+            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower, RelicShelf };
             Kind kind = Kind::Campfire;
             Interaction interaction = Interaction::Scroll;
             float centerX = 0.0f;       // 세계 좌표 (그리기용)

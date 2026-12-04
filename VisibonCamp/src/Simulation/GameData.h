@@ -143,6 +143,16 @@ namespace vc::sim
         LegacyRules legacy;
         std::vector<LegacyPerkDef> perks;
 
+        std::vector<RelicDef> relics;
+        int FindRelicIndex(const std::string& id) const   // 없으면 -1
+        {
+            for (int i = 0; i < static_cast<int>(relics.size()); ++i)
+            {
+                if (relics[i].id == id) return i;
+            }
+            return -1;
+        }
+
         int FindPerkIndex(const std::string& id) const   // 없으면 -1
         {
             for (int i = 0; i < static_cast<int>(perks.size()); ++i)

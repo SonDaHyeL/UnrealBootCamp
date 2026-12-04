@@ -46,6 +46,7 @@ namespace vc::sim
         m_data = data;
         m_legacy = LegacyState{};                             // 완전히 새 게임일 때만 전설도 비운다
         m_legacy.perkLevels.assign(m_data.perks.size(), 0);
+        m_legacy.relicCounts.assign(m_data.relics.size(), 0);
         ResetRun();
     }
 
@@ -279,6 +280,21 @@ namespace vc::sim
         {
             m_inventory.Add(loot);
             AddJournal("  전리품은 캠프 사람들이 대신 정리했다: " + loot.Describe());
+        }
+        // 유물: 희귀 사건에서 드물게. 도감은 전설에 들어 있어 회차가 바뀌어도 남는다
+        for (int relic : RollRelics(results, m_data.relics, expedition.seed))
+        {
+            const RelicDef& def = m_data.relics[relic];
+            const int count = ++m_legacy.relicCounts[relic];
+            if (count == 1)
+            {
+                AddJournal("  ★ " + FillToken("유물 발견! {유물을} 손에 넣었다. (도감 등록)", "유물", def.name));
+            }
+            else
+            {
+                AddJournal("  ★ " + FillToken("{유물을} 또 찾았다.", "유물", def.name) +
+                    " (" + std::to_string(count) + "개째)");
+            }
         }
         AddJournal("  피로 +" + std::to_string(fatigueGain));
 
@@ -817,5 +833,19 @@ namespace vc::sim
             if (m_data.perks[i].startGold) gold += m_data.perks[i].valuePerLevel * m_legacy.perkLevels[i];
         }
         return gold;
+    }
+
+
+    // ========= 유물 도감 =========
+    int Camp::GetRelicCount(int relicIndex) const
+    {
+        const bool valid = relicIndex >= 0 && relicIndex < static_cast<int>(m_legacy.relicCounts.size());
+        return valid ? m_legacy.relicCounts[relicIndex] : 0;
+    }
+
+    int Camp::GetRelicsFound() const
+    {
+        return static_cast<int>(std::count_if(m_legacy.relicCounts.begin(), m_legacy.relicCounts.end(),
+            [](int c) { return c > 0; }));
     }
 }

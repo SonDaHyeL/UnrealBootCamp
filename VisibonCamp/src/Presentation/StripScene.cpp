@@ -33,6 +33,7 @@ namespace vc::presentation
         // 시설 · 장식 배치 (Update와 Draw가 같은 값을 쓰도록 한 곳에)
         constexpr float kFirstBuildingOffset = 300.0f;   // 모닥불 → 첫 건물 (왼쪽)
         constexpr float kBuildingSpacing = 90.0f;
+        constexpr float kRelicShelfOffset = -235.0f;   // 유물 진열대: 모닥불 왼쪽, 첫 건물(-300) 앞
         constexpr float kTentOffsets[] = { 280.0f, 380.0f };   // 캠프 단계: 천막 (오른쪽)
         constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
         // 변두리 성: 성벽 3칸 + 망루 (목책 오른쪽)
@@ -495,6 +496,13 @@ namespace vc::presentation
         // 모닥불 (활성: 클릭하면 패널)
         m_objects.push_back({ Kind::Campfire, Interaction::Click, fire, layout.campfireRect });
 
+        // 유물 진열대 (장식): 유물을 하나라도 찾았으면. 도감은 전설이라 새 회차에도 남아 있다
+        if (camp.GetRelicsFound() > 0)
+        {
+            const float x = fire + kRelicShelfOffset;
+            m_objects.push_back({ Kind::RelicShelf, Interaction::Scroll, x, ArtRect(x, bottom, 5, 12, 28) });
+        }
+
         // 지은 시설: 모닥불 왼쪽으로 (interactive면 활성, 아니면 장식)
         int slot = 0;
         for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
@@ -624,6 +632,14 @@ namespace vc::presentation
             case SceneObject::Kind::Fence:    DrawPlaceholderFence(r, x, l.fireBottomY, light, fireX); break;
             case SceneObject::Kind::Wall:     DrawPlaceholderWall(r, x, l.fireBottomY, object.variant, light, fireX); break;
             case SceneObject::Kind::Tower:    DrawPlaceholderTower(r, x, l.fireBottomY, object.variant, light, fireX); break;
+            case SceneObject::Kind::RelicShelf:
+            {
+                // 어떤 유물을 찾았나 (12칸, 프레임마다 다시 만들어도 아주 작다)
+                std::vector<bool> found(camp.GetData().relics.size());
+                for (int i = 0; i < static_cast<int>(found.size()); ++i) found[i] = camp.GetRelicCount(i) > 0;
+                DrawPlaceholderRelicShelf(r, x, l.fireBottomY, found, appTime, light, fireX);
+                break;
+            }
             }
         }
 

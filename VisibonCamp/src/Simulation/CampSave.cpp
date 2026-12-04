@@ -52,6 +52,12 @@ namespace vc::sim
         j["expeditionCount"] = m_expeditionCount;
         j["bossSlayers"] = m_bossSlayers;
 
+        json relics = json::object();   // { "fog_vial": 2, ... } — 못 찾은 것은 안 적음
+        for (int i = 0; i < static_cast<int>(m_legacy.relicCounts.size()); ++i)
+        {
+            if (m_legacy.relicCounts[i] > 0) relics[m_data.relics[i].id] = m_legacy.relicCounts[i];
+        }
+
         // 전설 (회차가 바뀌어도 남는 것)
         json perks = json::object();   // { "swift_roads": 2, ... } — 0단계는 안 적음
         for (int i = 0; i < static_cast<int>(m_legacy.perkLevels.size()); ++i)
@@ -63,6 +69,7 @@ namespace vc::sim
             { "legends", m_legacy.legends },
             { "perks",   perks },
             { "tales",   m_legacy.tales },
+            { "relics",  relics },
         };
 
         for (int i = 0; i < static_cast<int>(m_regionClears.size()); ++i)
@@ -372,6 +379,7 @@ namespace vc::sim
 
             LegacyState legacy;
             legacy.perkLevels.assign(m_data.perks.size(), 0);
+            legacy.relicCounts.assign(m_data.relics.size(), 0);
             if (j.contains("legacy"))
             {
                 const json& lj = j.at("legacy");
@@ -388,6 +396,13 @@ namespace vc::sim
                     {
                         legacy.perkLevels[index] = std::clamp(item.value().get<int>(), 0, m_data.perks[index].maxLevel);
                     }
+                }
+
+                const json relics = lj.value("relics", json::object());   // 지역 변수로 (임시 객체 주의)
+                for (const auto& item : relics.items())
+                {
+                    const int index = m_data.FindRelicIndex(item.key());
+                    if (index >= 0) legacy.relicCounts[index] = std::max(0, item.value().get<int>());
                 }
             }
 

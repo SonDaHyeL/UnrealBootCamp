@@ -1,6 +1,8 @@
 ﻿#pragma once
 // 임시 그림 모음 (진짜 스프라이트가 생기기 전까지 도형으로 그린다)
 
+#include <vector>
+
 #include <SDL3/SDL.h>
 #include "Presentation/Lighting.h"
 
@@ -31,8 +33,14 @@ namespace vc::presentation
         float centerX, float bottomY, 
         const Lighting& light, float fireX);
     // 목책 한 칸 (작은 마을 단계부터)
-    void DrawPlaceholderFence(SDL_Renderer* r, 
-        float centerX, float bottomY, 
+    void DrawPlaceholderFence(SDL_Renderer* r,
+        float centerX, float bottomY,
+        const Lighting& light, float fireX);
+
+    // 유물 진열대: found[i] = i번 유물을 찾았나. 찾은 칸은 고유 색으로 은은하게 빛난다 (최대 12칸)
+    void DrawPlaceholderRelicShelf(SDL_Renderer* r,
+        float centerX, float bottomY,
+        const std::vector<bool>& found, double timeSec,
         const Lighting& light, float fireX);
 
 

@@ -1,0 +1,88 @@
+﻿{
+  "relics": [
+    {
+      "id": "fog_vial",
+      "name": "안개 유리병",
+      "event": "fog",
+      "chance": 95,
+      "description": "숲의 안개를 담아 온 작은 병. 마개를 열면 젖은 이끼 냄새가 난다."
+    },
+    {
+      "id": "silver_fang",
+      "name": "은빛 늑대 이빨",
+      "event": "howling_pack",
+      "chance": 15,
+      "description": "무리의 우두머리가 남긴 이빨. 달밤이면 희미하게 빛난다."
+    },
+    {
+      "id": "miner_lamp",
+      "name": "광부의 등잔",
+      "event": "ore_vein",
+      "chance": 15,
+      "description": "기름이 다 말랐는데도 꺼지지 않는 등잔."
+    },
+    {
+      "id": "wisp_lantern",
+      "name": "도깨비불 등롱",
+      "event": "will_o_wisp",
+      "chance": 12,
+      "description": "늪의 불빛 하나가 따라 들어와 살고 있다."
+    },
+    {
+      "id": "rusted_crest",
+      "name": "녹슨 기사 문장",
+      "event": "ghost",
+      "chance": 12,
+      "description": "성채를 지키던 기사단의 문장. 주인은 아직 성을 떠나지 못했다."
+    },
+    {
+      "id": "frost_bloom",
+      "name": "녹지 않는 얼음꽃",
+      "event": "ice_bridge",
+      "chance": 12,
+      "description": "모닥불 곁에 두어도 녹지 않는다. 손을 대면 조금 차갑다."
+    },
+    {
+      "id": "sand_hourglass",
+      "name": "모래시계 부적",
+      "event": "sand_riddle",
+      "chance": 10,
+      "description": "뒤집어도 모래가 떨어지지 않는다. 신전의 수수께끼 정답이었을까."
+    },
+    {
+      "id": "mermaid_compass",
+      "name": "인어의 나침반",
+      "event": "drowned_chest",
+      "chance": 10,
+      "description": "북쪽 대신 바다를 가리킨다."
+    },
+    {
+      "id": "salamander_scale",
+      "name": "도롱뇽 비늘",
+      "event": "fire_salamander",
+      "chance": 10,
+      "description": "쥐고 있으면 손이 따뜻하다. 겨울 원정의 필수품."
+    },
+    {
+      "id": "crown_shard",
+      "name": "이름 모를 왕관 조각",
+      "event": "chest",
+      "chance": 5,
+      "description": "어느 나라의 왕관이었는지 아무도 모른다."
+    },
+    {
+      "id": "silent_rune",
+      "name": "읽을 수 없는 룬석",
+      "event": "rune",
+      "chance": 5,
+      "description": "마법사도 고개를 젓는 문자. 가끔 혼자 따뜻해진다."
+    },
+    {
+      "id": "dragon_heart",
+      "name": "용의 심장석",
+      "event": "dragon_final",
+      "chance": 100,
+      "description": "쓰러진 용이 남긴 붉은 돌. 아직도 천천히 뛰고 있다."
+    }
+  ]
+}
