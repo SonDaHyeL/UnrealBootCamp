@@ -11,6 +11,7 @@
 #include "Presentation/SpriteSheet.h"
 #include "Presentation/Walker.h"
 #include "Simulation/Camp.h"
+#include "Presentation/Lighting.h"  
 
 struct ImDrawList;
 
@@ -58,7 +59,14 @@ namespace vc::presentation
         void Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime);
 
         StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준
-        void Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec) const;
+        void Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,
+            const Lighting& light) const; //조명 추가
+
+        // 배경 레이어용: 카메라 위치와 캠프가 차지하는 범위 (세계 좌표, 마지막 Update 기준)
+        float GetCameraX() const { return m_cameraX; }
+        float GetContentLeft() const { return m_contentLeft; }
+        float GetContentRight() const { return m_contentRight; }
+
 
         bool HasOverlay(double appTime) const;                      // 말풍선이 떠 있나 (= ImGui 프레임이 필요한가)
         void DrawOverlay(ImDrawList* drawList, double appTime) const; // ImGui 프레임 안에서 호출
@@ -108,6 +116,9 @@ namespace vc::presentation
 
         float m_cameraX = 0.0f;         // 지금 카메라 위치
         float m_cameraTarget = 0.0f;    // 가고 싶은 위치 (휠 · 자동 복귀가 바꾼다)
+
+        float m_contentLeft = 0.0f;
+        float m_contentRight = 0.0f;
 
         float ToScreenX(float worldX) const { return worldX - m_cameraX; }
 

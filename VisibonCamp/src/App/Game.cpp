@@ -277,7 +277,11 @@ namespace vc::app
         SDL_Renderer* r = m_strip.GetRenderer();
         SDL_SetRenderDrawColor(r, 0, 0, 0, 0);   // 완전 투명으로 지움
         SDL_RenderClear(r);
-        m_scene.Draw(r, m_camp, appTime, nowSec);
+        // 배경 → 띠 장면 (조명을 입혀서)
+        m_background.Update(m_display);
+        m_background.DrawBack(r, layout, m_display, m_scene.GetCameraX(),
+            m_scene.GetContentLeft(), m_scene.GetContentRight());
+        m_scene.Draw(r, m_camp, appTime, nowSec, m_background.GetLighting());
 
         // ImGui는 패널이나 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
         if (m_panelOpen || m_scene.HasOverlay(appTime))
@@ -303,7 +307,9 @@ namespace vc::app
         if (ImGui::Begin("모닥불 캠프", &m_panelOpen, flags))
         {
             // 즉시 모드 UI: 그리면서 눌린 버튼을 바로 캠프에 적용한다
-            ApplyPanelAction(m_camp, presentation::DrawCampPanel(m_camp, m_panelState, nowSec), nowSec);
+            ApplyPanelAction(m_camp,
+                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour()),
+                nowSec);   // 이렇게
         }
         ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
     }

@@ -51,6 +51,7 @@ namespace vc::sim
         m_equipmentStock.assign(m_data.equipment.size(), 0); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
 
+        m_regionClears.assign(m_data.regions.size(), 0);
         m_expeditions.clear();
         m_journal.clear();
         m_dirty = true;
@@ -82,6 +83,8 @@ namespace vc::sim
     {
         if (static_cast<int>(m_expeditions.size()) >= GetMaxExpeditions()) return false;   // 슬롯이 꽉 참
         if (!IsValidRegion(regionIndex)) return false;
+        if (!IsRegionUnlocked(regionIndex)) return false;   // 아직 잠긴 지역
+
         if (party.empty() || static_cast<int>(party.size()) > kMaxPartySize) return false;
 
         for (size_t a = 0; a < party.size(); ++a)
@@ -169,6 +172,13 @@ namespace vc::sim
         const RetreatInfo retreat = CheckRetreat(results, expedition.memberStats,
             rules.staminaPerVitality, rules.staminaFailCost, rules.staminaPartialCost);
         results.resize(retreat.eventsDone);   // 후퇴했다면 그 뒤 사건은 일어나지 않았다
+        // 완주(후퇴 없이)했으면 기록 → 다음 지역이 열릴 수 있다
+        if (!retreat.retreated)
+        {
+            const std::vector<bool> before = UnlockSnapshot();
+            ++m_regionClears[expedition.regionIndex];
+            AnnounceNewUnlocks(before);
+        }
 
         const std::string names = JoinNames(expedition.members);
         AddJournal(FillToken(FillToken(retreat.retreated ? "{이름이} {지역}에서 후퇴해 돌아왔다…"
@@ -334,11 +344,12 @@ namespace vc::sim
         if (!CanUpgradeCamp()) return false;
 
         const CampStageDef& next = m_data.campStages[m_stage + 1];
-        m_inventory.Subtract(next.upgradeCost);
+        const std::vector<bool> before = UnlockSnapshot();
         ++m_stage;
 
         AddJournal("캠프가 성장했다! 이제 [" + next.name + "] — " + next.description);
         AddJournal("  사용: " + next.upgradeCost.Describe());
+        AnnounceNewUnlocks(before);
         return true;
     }
 
@@ -607,6 +618,41 @@ namespace vc::sim
         for (const TalkLine& line : BuildDialogue(dialogueIndex, a, b))
         {
             AddJournal("  " + m_adventurers[line.speaker].name + ": \"" + line.text + "\"");
+        }
+    }
+
+    // ========= 지역 해금 =========
+    bool Camp::IsRegionUnlocked(int regionIndex) const
+    {
+        if (!IsValidRegion(regionIndex)) return false;
+        const Region& region = m_data.regions[regionIndex];
+        if (m_stage < region.unlockStage) return false;
+        if (region.unlockAfter.empty()) return true;   // 처음부터 열린 지역
+
+        const int previous = m_data.FindRegionIndex(region.unlockAfter);
+        return previous >= 0 && m_regionClears[previous] >= region.unlockClears;
+    }
+
+    int Camp::GetRegionClears(int regionIndex) const
+    {
+        return IsValidRegion(regionIndex) ? m_regionClears[regionIndex] : 0;
+    }
+
+    std::vector<bool> Camp::UnlockSnapshot() const
+    {
+        std::vector<bool> unlocked(m_data.regions.size());
+        for (int i = 0; i < static_cast<int>(unlocked.size()); ++i) unlocked[i] = IsRegionUnlocked(i);
+        return unlocked;
+    }
+
+    void Camp::AnnounceNewUnlocks(const std::vector<bool>& before)
+    {
+        for (int i = 0; i < static_cast<int>(before.size()); ++i)
+        {
+            if (!before[i] && IsRegionUnlocked(i))
+            {
+                AddJournal("새 원정지가 열렸다: [" + m_data.regions[i].name + "]");
+            }
         }
     }
 }

@@ -91,6 +91,7 @@ namespace vc::presentation
         // ---원정 탭 표시---
         void DrawExpeditionTab(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
         {
+            if (!camp.IsRegionUnlocked(state.selectedRegion)) state.selectedRegion = 0;   // 잠긴 지역은 고를 수 없게
             if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
             {
                 state.selectedAdventurer = 0;
@@ -152,9 +153,28 @@ namespace vc::presentation
             for (int i = 0; i < camp.GetRegionCount(); ++i)
             {
                 const Region& region = camp.GetRegion(i);
+                if (!camp.IsRegionUnlocked(i))   // 잠긴 지역: 한 줄로 조건만
+                {
+                    std::string need;
+                    if (!region.unlockAfter.empty())
+                    {
+                        const int prev = camp.GetData().FindRegionIndex(region.unlockAfter);
+                        need = camp.GetRegion(prev).name + " 완주 " + std::to_string(camp.GetRegionClears(prev)) +
+                            " / " + std::to_string(region.unlockClears);
+                    }
+                    if (region.unlockStage > camp.GetCampStage())
+                    {
+                        if (!need.empty()) need += " · ";
+                        need += "캠프 [" + camp.GetData().campStages[region.unlockStage].name + "] 단계";
+                    }
+                    ImGui::TextDisabled("  [잠김] %s — %s", region.name.c_str(), need.c_str());
+                    continue;
+                }
                 const std::string label = region.name + "   (" + FormatDuration(camp.GetExpeditionDuration(i)) +
                     ", 난이도 " + std::to_string(region.difficulty) +
-                    ", 특산: " + GetResourceName(region.specialty) + ")";
+                    ", 특산: " + GetResourceName(region.specialty) +
+                    ", 완주 " + std::to_string(camp.GetRegionClears(i)) + "회)";
+
                 ImGui::PushID(1000 + i);   // 모험가 ID(0~)와 겹치지 않게
                 ImGui::RadioButton(label.c_str(), &state.selectedRegion, i);
                 ImGui::TextDisabled("      주로 요구: %s", RegionFocusText(region).c_str());
@@ -488,11 +508,28 @@ namespace vc::presentation
             }
             ImGui::EndChild();
         }
+        // ---보기 탭 표시---
+        void DrawDisplayTab(DisplaySettings& display, float currentHour)
+        {
+            ImGui::TextUnformatted("배경 (화면을 얼마나 가릴지 직접 비교해 보세요)");
+            ImGui::Checkbox("조명: 시간대에 따라 빛의 색 (화면은 가리지 않음)", &display.lighting);
+            ImGui::Checkbox("땅: 캠프 아래 한 줄", &display.ground);
+            ImGui::Checkbox("하늘: 아래에서 위로 옅어짐 (가장 많이 가림)", &display.sky);
+            ImGui::Separator();
 
+            const int hour = static_cast<int>(currentHour);
+            const int minute = static_cast<int>((currentHour - hour) * 60.0f);
+            ImGui::Text("지금 보이는 시각: %02d:%02d", hour, minute);
+            ImGui::Checkbox("실제 시각 사용", &display.useRealTime);
+            ImGui::BeginDisabled(display.useRealTime);
+            ImGui::SliderFloat("미리보기 시각", &display.previewHour, 0.0f, 24.0f, "%.1f시");
+            ImGui::EndDisabled();
+        }
       
     }
 
-    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now)
+    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now,
+        DisplaySettings& display, float currentHour)
     {
         PanelAction action;
         if (ImGui::BeginTabBar("campTabs"))
@@ -525,6 +562,11 @@ namespace vc::presentation
             if (ImGui::BeginTabItem("모험 일지"))
             {
                 DrawJournalTab(camp, state);
+                ImGui::EndTabItem();
+            }
+            if (ImGui::BeginTabItem("보기"))
+            {
+                DrawDisplayTab(display, currentHour);
                 ImGui::EndTabItem();
             }
             ImGui::EndTabBar();

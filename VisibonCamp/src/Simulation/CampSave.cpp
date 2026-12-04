@@ -44,8 +44,15 @@ namespace vc::sim
     json Camp::ToJson() const
     {
         json j;
+        json clears = json::object();
         j["version"] = kSaveVersion;
         j["savedAt"] = m_lastSeenTime;
+
+        for (int i = 0; i < static_cast<int>(m_regionClears.size()); ++i)
+        {
+            if (m_regionClears[i] > 0) clears[m_data.regions[i].id] = m_regionClears[i];
+        }
+        j["regionClears"] = clears;
 
         // 모험가 (enum은 정수로 저장 → ※ enum 순서를 바꾸면 옛 세이브가 엉뚱하게 읽힌다. 뒤에만 추가할 것)
         json adventurers = json::array();
@@ -176,6 +183,16 @@ namespace vc::sim
                 adventurers.push_back(a);
             }
             if (adventurers.empty()) return false;
+
+            std::vector<int> regionClears(m_data.regions.size(), 0);
+            if (j.contains("regionClears"))
+            {
+                for (const auto& item : j.at("regionClears").items())
+                {
+                    const int index = m_data.FindRegionIndex(item.key());
+                    if (index >= 0) regionClears[index] = item.value().get<int>();
+                }
+            }
 
             // 원정 하나를 읽는 람다 (v1·v2의 단일 원정, v3의 배열 원소 모두에 사용)
             auto parseExpedition = [&](const json& ej) -> std::optional<Expedition>
@@ -335,6 +352,7 @@ namespace vc::sim
             m_adventurers = std::move(adventurers);
             m_expeditions = std::move(expeditions);
             m_dialogueSeen = std::move(dialogueSeen);
+            m_regionClears = std::move(regionClears);
             SortExpeditions();
             m_inventory = inventory;
             m_journal = std::move(journal);
@@ -342,6 +360,7 @@ namespace vc::sim
             m_built = std::move(built);
             m_equipmentStock = std::move(stock);
             m_stage = stage;
+
 
             // 정합성: 원정 목록에 없는데 "원정 중"인 모험가는 쉬게 한다
             for (int i = 0; i < GetAdventurerCount(); ++i)

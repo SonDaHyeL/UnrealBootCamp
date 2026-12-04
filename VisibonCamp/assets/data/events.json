@@ -108,6 +108,175 @@
         "partial": "{이름이} 골렘의 주먹을 피하며 간신히 지나갔다.",
         "fail": "{이름은} 골렘에게 쫓겨 왔던 길로 되돌아갔다."
       }
+    },
+
+    {
+      "id": "howling_pack",
+      "stat": "might",
+      "difficultyBonus": 1,
+      "regions": [ "wolf_hills" ],
+      "bonusLoot": { "leather": 2 },
+      "text": {
+        "success": "{이름이} 울부짖는 늑대 떼를 물리쳤다.",
+        "partial": "{이름이} 늑대 떼를 겨우 따돌렸다.",
+        "fail": "{이름은} 늑대 떼에 쫓겨 언덕을 굴러 내려갔다."
+      }
+    },
+    {
+      "id": "trail_tracks",
+      "stat": "cunning",
+      "difficultyBonus": 0,
+      "regions": [ "wolf_hills" ],
+      "text": {
+        "success": "{이름이} 풀숲의 발자국을 따라 지름길을 찾았다.",
+        "partial": "{이름이} 발자국을 놓쳤다가 간신히 다시 찾았다.",
+        "fail": "{이름은} 엉뚱한 발자국을 따라 한참을 헤맸다."
+      }
+    },
+
+    {
+      "id": "will_o_wisp",
+      "stat": "intellect",
+      "difficultyBonus": 1,
+      "regions": [ "whisper_swamp" ],
+      "bonusLoot": { "mana_shard": 1 },
+      "text": {
+        "success": "{이름이} 도깨비불의 속임수를 꿰뚫어 보았다.",
+        "partial": "{이름이} 도깨비불에 홀릴 뻔했지만 정신을 차렸다.",
+        "fail": "{이름은} 도깨비불을 따라가다 늪에 빠졌다."
+      }
+    },
+    {
+      "id": "sinking_mud",
+      "stat": "vitality",
+      "difficultyBonus": 0,
+      "regions": [ "whisper_swamp" ],
+      "text": {
+        "success": "{이름이} 질척한 늪을 거뜬히 건넜다.",
+        "partial": "{이름이} 진흙에 발이 빠져 한참 고생했다.",
+        "fail": "{이름은} 진흙탕에 빠져 기운이 다 빠졌다."
+      }
+    },
+
+    {
+      "id": "blizzard",
+      "stat": "vitality",
+      "difficultyBonus": 1,
+      "regions": [ "frozen_pass" ],
+      "text": {
+        "success": "{이름이} 눈보라를 뚫고 고개를 넘었다.",
+        "partial": "{이름이} 눈보라에 손발이 얼었지만 버텼다.",
+        "fail": "{이름은} 눈보라 속에서 길을 잃고 얼어붙었다."
+      }
+    },
+    {
+      "id": "ice_bridge",
+      "stat": "cunning",
+      "difficultyBonus": 1,
+      "regions": [ "frozen_pass" ],
+      "bonusLoot": { "ore": 2 },
+      "text": {
+        "success": "{이름이} 얼음 다리의 금 간 곳을 피해 건넜다.",
+        "partial": "{이름이} 얼음 다리에서 미끄러질 뻔했다.",
+        "fail": "{이름은} 얼음 다리가 무너져 먼 길을 돌아갔다."
+      }
+    },
+
+    {
+      "id": "sand_riddle",
+      "stat": "intellect",
+      "difficultyBonus": 2,
+      "regions": [ "sand_temple" ],
+      "bonusLoot": { "mana_shard": 2 },
+      "text": {
+        "success": "{이름이} 신전 문의 수수께끼를 풀었다!",
+        "partial": "{이름이} 수수께끼를 반쯤 풀어 문을 살짝 열었다.",
+        "fail": "{이름은} 수수께끼 앞에서 해가 질 때까지 서 있었다."
+      }
+    },
+    {
+      "id": "scorpion_nest",
+      "stat": "might",
+      "difficultyBonus": 1,
+      "regions": [ "sand_temple" ],
+      "bonusLoot": { "leather": 2 },
+      "text": {
+        "success": "{이름이} 거대 전갈을 물리쳤다.",
+        "partial": "{이름이} 전갈에게 쏘였지만 끝까지 싸웠다.",
+        "fail": "{이름은} 전갈 떼를 피해 신전 밖으로 도망쳤다."
+      }
+    },
+
+    {
+      "id": "drowned_chest",
+      "stat": "cunning",
+      "difficultyBonus": 2,
+      "regions": [ "sunken_harbor" ],
+      "bonusLoot": { "gold": 15 },
+      "text": {
+        "success": "{이름이} 가라앉은 배에서 보물 상자를 건져 올렸다!",
+        "partial": "{이름이} 상자를 건졌지만 반은 물에 젖어 있었다.",
+        "fail": "{이름은} 상자를 놓쳐 바닷속으로 떨어뜨렸다."
+      }
+    },
+    {
+      "id": "sea_serpent",
+      "stat": "might",
+      "difficultyBonus": 2,
+      "regions": [ "sunken_harbor" ],
+      "text": {
+        "success": "{이름이} 항구를 맴도는 바다뱀을 쫓아냈다.",
+        "partial": "{이름이} 바다뱀의 꼬리에 맞았지만 버텼다.",
+        "fail": "{이름은} 바다뱀을 피해 부두에서 뛰어내렸다."
+      }
+    },
+
+    {
+      "id": "lava_flow",
+      "stat": "vitality",
+      "difficultyBonus": 2,
+      "regions": [ "ember_canyon" ],
+      "text": {
+        "success": "{이름이} 흘러내리는 용암을 피해 협곡을 지났다.",
+        "partial": "{이름이} 뜨거운 바람에 그을렸지만 지나갔다.",
+        "fail": "{이름은} 용암의 열기에 지쳐 쓰러질 뻔했다."
+      }
+    },
+    {
+      "id": "fire_salamander",
+      "stat": "intellect",
+      "difficultyBonus": 2,
+      "regions": [ "ember_canyon" ],
+      "bonusLoot": { "mana_shard": 2 },
+      "text": {
+        "success": "{이름이} 불도마뱀을 냉기 주문으로 잠재웠다.",
+        "partial": "{이름이} 불도마뱀을 쫓아냈지만 소매가 탔다.",
+        "fail": "{이름은} 불도마뱀의 불꽃에 혼비백산했다."
+      }
+    },
+
+    {
+      "id": "dragon_hoard",
+      "stat": "cunning",
+      "difficultyBonus": 3,
+      "regions": [ "dragon_nest" ],
+      "bonusLoot": { "gold": 30 },
+      "text": {
+        "success": "{이름이} 잠든 용 몰래 보물 더미에서 금화를 챙겼다!",
+        "partial": "{이름이} 금화 몇 닢을 챙기다 들킬 뻔했다.",
+        "fail": "{이름은} 동전 소리에 용이 눈을 떠 허겁지겁 달아났다."
+      }
+    },
+    {
+      "id": "dragon_breath",
+      "stat": "vitality",
+      "difficultyBonus": 3,
+      "regions": [ "dragon_nest" ],
+      "text": {
+        "success": "{이름이} 용의 숨결을 바위 뒤에서 버텨 냈다.",
+        "partial": "{이름이} 용의 숨결에 망토가 타 버렸다.",
+        "fail": "{이름은} 용의 숨결에 휩쓸려 정신을 잃었다."
+      }
     }
   ]
 }

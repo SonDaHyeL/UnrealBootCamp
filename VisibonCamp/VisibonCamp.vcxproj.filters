@@ -56,6 +56,7 @@
     <ClCompile Include="src\App\Game.cpp" />
     <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
     <ClCompile Include="src\Presentation\StripScene.cpp" />
+    <ClCompile Include="src\Presentation\BackgroundLayer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -103,6 +104,9 @@
     <ClInclude Include="src\App\Game.h" />
     <ClInclude Include="src\Presentation\ImGuiLayer.h" />
     <ClInclude Include="src\Presentation\StripScene.h" />
+    <ClInclude Include="src\Presentation\DisplaySettings.h" />
+    <ClInclude Include="src\Presentation\Lighting.h" />
+    <ClInclude Include="src\Presentation\BackgroundLayer.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">
@@ -118,5 +122,7 @@
     <None Include="assets\data\equipment.json" />
     <None Include="assets\data\facilities.json" />
     <None Include="assets\data\relations.json" />
+    <None Include="assets\data\dialogues.json" />
+    <None Include="assets\data\rules.json" />
   </ItemGroup>
 </Project>

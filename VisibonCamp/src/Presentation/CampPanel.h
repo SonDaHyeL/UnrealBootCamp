@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Simulation/Camp.h"
+#include "Presentation/DisplaySettings.h"
 
 namespace vc::presentation
 {
@@ -35,5 +36,6 @@ namespace vc::presentation
     };
 
     // ImGui::Begin() ~ ImGui::End() 사이에서 호출
-    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now);
+    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
+        DisplaySettings& display, float currentHour);
 }

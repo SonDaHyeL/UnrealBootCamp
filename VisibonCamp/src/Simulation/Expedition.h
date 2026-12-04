@@ -30,6 +30,11 @@ namespace vc::sim {
 
 		// 이 지역 전용 이벤트들이 판정하는 능력치 (DataLoader가 사건을 읽은 뒤 채운다. 패널 표시용)
 		std::array<bool, kStatCount> focusStats{};
+
+		// 해금 조건 (unlockAfter가 비어 있으면 처음부터 열림)
+		std::string unlockAfter;   // 이 지역을
+		int unlockClears = 0;      // 몇 번 완주(후퇴 없이)해야 하고
+		int unlockStage = 0;       // 캠프 단계가 이 이상이어야 열린다
 	};
 
 	struct Expedition

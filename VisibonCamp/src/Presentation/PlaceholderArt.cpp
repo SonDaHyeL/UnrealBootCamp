@@ -20,6 +20,12 @@ namespace vc::presentation
                 static_cast<float>(h * kPixelScale) };
             SDL_RenderFillRect(r, &rect);
         }
+        // 조명을 입힌 색으로 칠하기 준비
+        void SetLitColor(SDL_Renderer* r, SDL_Color base, const Lighting& light, float x, float fireX)
+        {
+            const SDL_Color c = LitColor(base, light, x, fireX);
+            SDL_SetRenderDrawColor(r, c.r, c.g, c.b, c.a);
+        }
     }
 
     void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float flare)
@@ -53,7 +59,7 @@ namespace vc::presentation
         FillPixels(r, originX, originY, 14, 22 + flicker1 - boost / 2, 4, 5 - flicker1 + boost / 2);
     }
 
-    void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant)
+    void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant, const Lighting& light, float fireX)
     {
         const float originX = centerX - 16.0f * kPixelScale;
         const float originY = bottomY - 32.0f * kPixelScale;
@@ -61,36 +67,36 @@ namespace vc::presentation
         static const SDL_Color kWalls[] = { { 150, 110, 70, 255 },{ 120, 120, 140, 255 },{ 140, 100, 60, 255 } };
         const SDL_Color wall = kWalls[variant % 3];
 
-        SDL_SetRenderDrawColor(r, wall.r, wall.g, wall.b, 255);   // 벽
+        SetLitColor(r, wall, light, centerX, fireX); // 벽
         FillPixels(r, originX, originY, 6, 16, 20, 14);
-        SDL_SetRenderDrawColor(r, 150, 50, 40, 255);              // 지붕 (아래 → 위로 좁아짐)
+        SetLitColor(r, { 150, 50, 40, 255 }, light, centerX, fireX); // 지붕 
         FillPixels(r, originX, originY, 4, 13, 24, 3);
         FillPixels(r, originX, originY, 7, 10, 18, 3);
         FillPixels(r, originX, originY, 10, 7, 12, 3);
-        SDL_SetRenderDrawColor(r, 60, 40, 25, 255);               // 문
+        SetLitColor(r, { 60, 40, 25, 255 }, light, centerX, fireX); // 문
         FillPixels(r, originX, originY, 14, 22, 4, 8);
     }
 
-    void DrawPlaceholderTent(SDL_Renderer* r, float centerX, float bottomY)
+    void DrawPlaceholderTent(SDL_Renderer* r, float centerX, float bottomY, const Lighting& light, float fireX)
     {
         const float originX = centerX - 16.0f * kPixelScale;
         const float originY = bottomY - 32.0f * kPixelScale;
-
-        SDL_SetRenderDrawColor(r, 200, 180, 130, 255);   // 천 (위로 갈수록 좁아짐)
+        
+        SetLitColor(r, { 200, 180, 130, 255 }, light, centerX, fireX);   // 천 (위로 갈수록 좁아짐)
         FillPixels(r, originX, originY, 14, 12, 4, 3);
         FillPixels(r, originX, originY, 11, 15, 10, 4);
         FillPixels(r, originX, originY, 8, 19, 16, 5);
         FillPixels(r, originX, originY, 5, 24, 22, 6);
-        SDL_SetRenderDrawColor(r, 90, 70, 50, 255);      // 입구
+        SetLitColor(r, { 90, 70, 50, 255 }, light, centerX, fireX);      // 입구
         FillPixels(r, originX, originY, 14, 23, 4, 7);
     }
 
-    void DrawPlaceholderFence(SDL_Renderer* r, float centerX, float bottomY)
+    void DrawPlaceholderFence(SDL_Renderer* r, float centerX, float bottomY, const Lighting& light, float fireX)
     {
         const float originX = centerX - 16.0f * kPixelScale;
         const float originY = bottomY - 32.0f * kPixelScale;
 
-        SDL_SetRenderDrawColor(r, 120, 85, 50, 255);
+        SetLitColor(r, { 120, 85, 50, 255 }, light, centerX, fireX);
         FillPixels(r, originX, originY, 6, 20, 3, 10);    // 기둥
         FillPixels(r, originX, originY, 22, 20, 3, 10);
         FillPixels(r, originX, originY, 4, 22, 24, 2);    // 가로대
@@ -118,4 +124,6 @@ namespace vc::presentation
             ImVec2(min.x + 1.0f, max.y + 6.0f), background);
         drawList->AddText(ImVec2(min.x + padX, min.y + padY), withAlpha(40, 30, 20, 255), text);
     }
+
+    
 }

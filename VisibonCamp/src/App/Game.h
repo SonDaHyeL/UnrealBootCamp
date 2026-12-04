@@ -10,9 +10,13 @@
 
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
+
 #include "Presentation/CampPanel.h"
 #include "Presentation/ImGuiLayer.h"
 #include "Presentation/StripScene.h"
+#include "Presentation/BackgroundLayer.h"
+#include "Presentation/DisplaySettings.h"
+
 #include "Simulation/Camp.h"
 
 namespace vc::app
@@ -47,6 +51,8 @@ namespace vc::app
         platform::TrayIcon m_tray;
         presentation::ImGuiLayer m_imgui;
         presentation::StripScene m_scene;
+        presentation::BackgroundLayer m_background;   // 배경
+        presentation::DisplaySettings m_display;
         sim::Camp m_camp;
         presentation::CampPanelState m_panelState;
         std::filesystem::path m_savePath;

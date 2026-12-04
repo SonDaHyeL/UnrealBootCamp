@@ -116,6 +116,14 @@ namespace vc::data
                 r.baseGold = rj.value("baseGold", 0);
                 r.fatigue = rj.value("fatigue", 10);
 
+                if (rj.contains("unlock"))
+                {
+                    const json& u = rj.at("unlock");
+                    r.unlockAfter = u.value("afterRegion", std::string{});
+                    r.unlockClears = u.value("clears", 1);
+                    r.unlockStage = u.value("campStage", 0);
+                }
+
                 if (r.minEvents < 1 || r.maxEvents < r.minEvents)
                 {
                     throw std::runtime_error("이벤트 수 범위가 이상함: " + r.id);
@@ -305,6 +313,18 @@ namespace vc::data
                 data.dialogues.push_back(def);   // 다 채운 뒤에
             }
 
+            // 해금 조건 검사 (오타 방지)
+            for (const Region& r : data.regions)
+            {
+                if (!r.unlockAfter.empty() && data.FindRegionIndex(r.unlockAfter) < 0)
+                {
+                    throw std::runtime_error("지역 " + r.id + "의 afterRegion이 없음: " + r.unlockAfter);
+                }
+                if (r.unlockStage < 0 || r.unlockStage >= static_cast<int>(data.campStages.size()))
+                {
+                    throw std::runtime_error("지역 " + r.id + "의 campStage가 범위 밖");
+                }
+            }
 
             if (data.regions.empty()) throw std::runtime_error("지역이 하나도 없음");
             if (data.events.empty()) throw std::runtime_error("이벤트가 하나도 없음");

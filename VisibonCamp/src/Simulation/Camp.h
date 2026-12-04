@@ -61,6 +61,9 @@ namespace vc::sim {
 		bool UpgradeCamp();
 		bool IsFacilityUnlocked(int facilityIndex) const;  // 지금 단계에서 지을 수 있는 시설인가
 
+		bool IsRegionUnlocked(int regionIndex) const;
+		int GetRegionClears(int regionIndex) const;   // 그 지역을 완주한 횟수
+
 		//장비 관리
 		bool CanCraft(int equipmentIndex) const;                 // 자원이 충분한가
 		bool Craft(int equipmentIndex);                          // 만들어서 창고에
@@ -132,6 +135,11 @@ namespace vc::sim {
 		void AddMissingStarters();
 		
 		
+		std::vector<bool> UnlockSnapshot() const;                    // 지금 열린 지역들
+		void AnnounceNewUnlocks(const std::vector<bool>& before);    // 새로 열린 지역을 일지에
+
+		std::vector<int> m_regionClears;   // 지역별 완주 횟수 (m_data.regions와 같은 순서)
+
 		void FinishExpedition(const Expedition& expedition);	// 원정 한 건의 귀환 처리
 		std::vector<Expedition> m_expeditions;                 // 진행 중인 원정들
 		std::string JoinNames(const std::vector<int>& members) const;   // "다인, 브람"

@@ -373,6 +373,8 @@ namespace vc::presentation
         }
 
         // ── 카메라: 내용이 화면보다 넓을 때만 움직인다 ──
+        m_contentLeft = contentLeft;     // 배경 레이어가 땅 · 하늘을 이 폭에만 그린다
+        m_contentRight = contentRight;
         const float minCamera = std::min(0.0f, contentLeft - kEdgeMargin);                   // 왼쪽 끝까지
         const float maxCamera = std::max(0.0f, contentRight + kEdgeMargin - layout.width);   // 오른쪽 끝까지
         m_cameraTarget = std::clamp(m_cameraTarget, minCamera, maxCamera);
@@ -516,7 +518,8 @@ namespace vc::presentation
 
     // ───────── 그리기 ─────────
 
-    void StripScene::Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec) const
+    void StripScene::Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,
+        const Lighting& light) const
     {
         const StripLayout& l = m_layout;
         const float fireX = ToScreenX(l.fireCenterX);   // 카메라가 적용된 모닥불 위치
@@ -529,20 +532,20 @@ namespace vc::presentation
         const int stage = camp.GetCampStage();
         if (stage >= 1)
         {
-            for (float offset : kTentOffsets) DrawPlaceholderTent(r, fireX + offset, l.fireBottomY);
+            for (float offset : kTentOffsets) DrawPlaceholderTent(r, fireX + offset, l.fireBottomY, light, fireX);
         }
         if (stage >= 2)
         {
             for (int k = 0; k < kFenceCount; ++k)
             {
-                DrawPlaceholderFence(r, fireX + kFenceStart + kFenceSpacing * k, l.fireBottomY);
+                DrawPlaceholderFence(r, fireX + kFenceStart + kFenceSpacing * k, l.fireBottomY, light, fireX);
             }
         }
 
         // 지은 시설 (Update에서 계산한 자리)
         for (const BuildingSlot& slot : m_buildings)
         {
-            DrawPlaceholderBuilding(r, ToScreenX(slot.centerX), l.fireBottomY, slot.facilityIndex);
+            DrawPlaceholderBuilding(r, ToScreenX(slot.centerX), l.fireBottomY, slot.facilityIndex, light, fireX);
         }
 
         // 모험가 + 전리품 가방
@@ -556,11 +559,10 @@ namespace vc::presentation
             const PoseSprite& sprite = view.sprites[static_cast<int>(view.pose)];
             if (sprite.sheet)
             {
-                if (view.tinted)
-                {
-                    const SDL_Color tint = JobTint(adventurer.job);
-                    sprite.sheet->SetTint(tint.r, tint.g, tint.b);
-                }
+                // 직업 색(대체 그림일 때만) × 시간대 조명 × 모닥불 빛
+                const SDL_Color base = view.tinted ? JobTint(adventurer.job) : SDL_Color{ 255, 255, 255, 255 };
+                const SDL_Color lit = LitColor(base, light, drawX + view.rect.w * 0.5f, fireX);
+                sprite.sheet->SetTint(lit.r, lit.g, lit.b);
 
                 int frame = 0;   // 자세 그림이 없어서 걷기 그림을 쓰면 첫 칸에 멈춰 있는다
                 if (view.pose == vc::sim::SpritePose::Walk)
@@ -577,13 +579,15 @@ namespace vc::presentation
                     view.walker.IsFacingLeft());
             }
 
+            // 돌아와서 정리 대기 중이면 발밑에 전리품 가방 (조명을 받는다)
             if (view.visual == Visual::Patrol && adventurer.state == AdventurerState::Returned)
             {
                 const SDL_FRect bag{ drawX + view.rect.w - 6.0f * kPixelScale,
                                      l.fireBottomY - 7.0f * kPixelScale,
                                      6.0f * kPixelScale, 6.0f * kPixelScale };
-                SDL_SetRenderDrawColor(r, 196, 150, 60, 255);
-                SDL_RenderFillRect(r, &bag);
+                const SDL_Color bagColor = LitColor({ 196, 150, 60, 255 }, light, drawX, fireX);
+                SDL_SetRenderDrawColor(r, bagColor.r, bagColor.g, bagColor.b, 255);   // 색 정하기
+                SDL_RenderFillRect(r, &bag);                                          // 실제로 칠하기
             }
         }
 

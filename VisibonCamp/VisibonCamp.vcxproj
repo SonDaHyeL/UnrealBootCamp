@@ -158,6 +158,7 @@
     <ClCompile Include="src\Core\Paths.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
     <ClCompile Include="src\Data\DataLoader.cpp" />
+    <ClCompile Include="src\Presentation\BackgroundLayer.cpp" />
     <ClCompile Include="src\Presentation\CampPanel.cpp" />
     <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
     <ClCompile Include="src\Presentation\PlaceholderArt.cpp" />
@@ -171,8 +172,11 @@
     <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Core\SaveFile.h" />
     <ClInclude Include="src\Data\DataLoader.h" />
+    <ClInclude Include="src\Presentation\BackgroundLayer.h" />
     <ClInclude Include="src\Presentation\CampPanel.h" />
+    <ClInclude Include="src\Presentation\DisplaySettings.h" />
     <ClInclude Include="src\Presentation\ImGuiLayer.h" />
+    <ClInclude Include="src\Presentation\Lighting.h" />
     <ClInclude Include="src\Presentation\PlaceholderArt.h" />
     <ClInclude Include="src\Presentation\RenderConstants.h" />
     <ClInclude Include="src\Presentation\StripScene.h" />
