@@ -13,6 +13,7 @@ namespace vc::platform
         struct Config
         {
             int height = 96;          // 띠 높이 (논리 픽셀)
+            int headroom = 48;        // 띠 위 투명 공간 (높은 지붕 · 해 · 새). 그린 곳만 화면을 가린다
             bool alwaysOnTop = true;
         };
 
@@ -39,10 +40,12 @@ namespace vc::platform
         void SetClickThrough(bool enabled);
 
 
-        // 현재 띠 위에 펼칠 패널 높이.(0이면 닫힌 상태.) 창 전체 = 패널 + 띠, 작업 표시줄 위에 다시 붙인다!
-        void SetPanelHeight(int height);
+        // 창 전체 = 패널 + 머리 공간 + 띠. 아래(띠)는 그대로 두고 위로 늘어난다 (작업 표시줄 위에 다시 붙인다)
+        void SetPanelHeight(int height);   // 0이면 패널 닫힘
         int GetPanelHeight() const { return m_panelHeight; }
-        int GetTotalHeight() const { return m_panelHeight + m_config.height; }
+        void SetHeadroom(int height);      // 0이면 머리 공간 없음
+        int GetHeadroom() const { return m_headroom; }
+        int GetTotalHeight() const { return m_panelHeight + m_headroom + m_config.height; }
 
 
     private:
@@ -51,6 +54,7 @@ namespace vc::platform
         SDL_Renderer* m_renderer = nullptr;
         int m_width = 0;
         int m_panelHeight = 0;
+        int m_headroom = 0;
 
         void* m_hwnd = nullptr; //실제 타입은 HWND
         bool m_clickThrough = false;

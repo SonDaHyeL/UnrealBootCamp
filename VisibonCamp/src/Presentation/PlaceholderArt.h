@@ -37,6 +37,13 @@ namespace vc::presentation
         float centerX, float bottomY,
         const Lighting& light, float fireX);
 
+    // 모닥불 뒤 은은한 빛 (귀환 알림). 임시 그림 · 스프라이트 둘 다 쓴다
+    void DrawCampfireGlow(SDL_Renderer* r, float centerX, float bottomY, float flare);
+
+    // 진열대 위의 유물 칸만 (진열대 그림 위에 얹는다). 칸 위치: 32x32 기준 x = 8 + 3k, y = 18 / 25
+    void DrawRelicGems(SDL_Renderer* r, float centerX, float bottomY,
+        const std::vector<bool>& found, double timeSec, const Lighting& light, float fireX);
+
     // 유물 진열대: found[i] = i번 유물을 찾았나. 찾은 칸은 고유 색으로 은은하게 빛난다 (최대 12칸)
     void DrawPlaceholderRelicShelf(SDL_Renderer* r,
         float centerX, float bottomY,

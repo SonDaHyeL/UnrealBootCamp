@@ -29,17 +29,21 @@ namespace vc::presentation
         }
     }
 
+    void DrawCampfireGlow(SDL_Renderer* r, float centerX, float bottomY, float flare)
+    {
+        if (flare <= 0.0f) return;
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+        SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(70.0f * flare));   // 반투명
+        FillPixels(r, originX, originY, 4, 6, 24, 24);
+    }
+
     void DrawPlaceholderCampfire(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float flare)
     {
         const float originX = centerX - 16.0f * kPixelScale;
         const float originY = bottomY - 32.0f * kPixelScale;
 
-        // 타오를 때 뒤쪽에 은은한 빛 (반투명)
-        if (flare > 0.0f)
-        {
-            SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(70.0f * flare));
-            FillPixels(r, originX, originY, 4, 6, 24, 24);
-        }
+        DrawCampfireGlow(r, centerX, bottomY, flare);   // 타오를 때 뒤쪽에 은은한 빛
 
         // 통나무
         SDL_SetRenderDrawColor(r, 110, 66, 38, 255);
@@ -119,6 +123,16 @@ namespace vc::presentation
         SetLitColor(r, { 140, 100, 62, 255 }, light, centerX, fireX);
         FillPixels(r, originX, originY, 8, 20, 17, 1);    // 윗선반
         FillPixels(r, originX, originY, 8, 27, 17, 1);    // 아랫선반
+
+        // 유물 칸: 이 임시 틀은 32칸 격자에서 6도트 오른쪽으로 옮겨져 있으니(-10) 칸도 같이 옮긴다
+        DrawRelicGems(r, centerX + 6.0f * kPixelScale, bottomY, found, timeSec, light, fireX);
+    }
+
+    void DrawRelicGems(SDL_Renderer* r, float centerX, float bottomY,
+        const std::vector<bool>& found, double timeSec, const Lighting& light, float fireX)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;   // 32x32 격자 기준 (진열대 스프라이트와 같은 자리)
+        const float originY = bottomY - 32.0f * kPixelScale;
 
         // 유물 칸: 선반마다 6칸 (2x2 도트, 1칸 간격)
         constexpr int kSlotsPerShelf = 6;

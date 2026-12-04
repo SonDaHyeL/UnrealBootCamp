@@ -38,7 +38,8 @@ namespace vc::app
         void HandleEvents();
         void HandleClick(SDL_FPoint point);
         void SyncPanelHeight();
-        void UpdateClickThrough(const presentation::StripLayout& layout);
+        void UpdateClickThrough(bool overPanel, SDL_FPoint mouse);
+        SDL_FPoint GetMouseInWindow() const;   // 전역 마우스 → 창 안 좌표
         void Render(const presentation::StripLayout& layout, double appTime, sim::TimeSec nowSec);
         void DrawPanel(const presentation::StripLayout& layout, sim::TimeSec nowSec);
         void LimitFrameRate(Uint64 frameStartNs) const;

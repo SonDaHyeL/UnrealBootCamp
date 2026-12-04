@@ -3,6 +3,8 @@
 // Simulation(Camp)을 "읽기만" 하고, 게임 상태는 바꾸지 않는다.
 
 #include <array>
+#include <memory>
+#include <string>
 #include <vector>
 #include <random>
 
@@ -21,12 +23,14 @@ namespace vc::presentation
     struct StripLayout
     {
         float width = 0.0f;
-        float stripTop = 0.0f;      // 띠의 윗변 (패널이 열리면 패널 높이만큼 아래)
+        float skyTop = 0.0f;        // 머리 공간의 윗변 (해 · 새를 그릴 수 있는 맨 위)
+        float stripTop = 0.0f;      // 띠의 윗변 (= 머리 공간의 아랫변. 패널이 열리면 그만큼 아래)
         float fireCenterX = 0.0f;
         float fireBottomY = 0.0f;
+        float bubbleY = 0.0f;       // 말풍선 윗변 (머리 공간이 있으면 그 안으로 올린다)
         SDL_FRect campfireRect{};
 
-        static StripLayout Make(int windowWidth, int panelHeight, int stripHeight);
+        static StripLayout Make(int windowWidth, int panelHeight, int headroom, int stripHeight);
     };
 
     // 마우스에 어떻게 반응하나 (배경 / 장식 / 활성)
@@ -40,7 +44,7 @@ namespace vc::presentation
     // 마우스 아래에 무엇이 있나
     struct StripHit
     {
-        enum class Kind { None, Campfire, Building, Decoration, Adventurer };
+        enum class Kind { None, Campfire, Building, Decoration, Adventurer, RelicShelf };
         Kind kind = Kind::None;
         Interaction interaction = Interaction::None;
         int adventurerIndex = -1;
@@ -86,6 +90,9 @@ namespace vc::presentation
         void StartTalk(int a, int b, std::vector<vc::sim::TalkLine> lines, double lineSec);
         bool IsTalking() const { return m_talk.active; }
 
+        // 마우스를 올린 물체의 말풍선 (건물 · 유물 진열대). enabled = false면 끈다 (패널 위 등)
+        void UpdateHover(const vc::sim::Camp& camp, SDL_FPoint mouse, bool enabled, double appTime);
+
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };
 
@@ -129,6 +136,18 @@ namespace vc::presentation
 
         void BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout);
 
+        // ── 건물 · 장식 그림 (파일이 없으면 임시 그림) ──
+        enum class DecorArt { Campfire, Tent, Fence, Wall, WallGate, Tower, TowerFlag, RelicShelf, Count };
+        static constexpr int kDecorArtCount = static_cast<int>(DecorArt::Count);
+
+        std::array<SpriteSheet, kDecorArtCount> m_decorSheets;
+        std::vector<std::unique_ptr<SpriteSheet>> m_buildingSheets;   // 시설 순서. SpriteSheet는 복사 · 이동이 안 돼서 포인터로
+
+        void LoadObjectArt(SDL_Renderer* renderer, const vc::sim::GameData& data);
+        const SpriteSheet* ArtFor(const SceneObject& object) const;   // 이 물체의 그림 (없으면 nullptr)
+        void DrawArt(SDL_Renderer* r, const SpriteSheet& sheet, const SceneObject& object,
+            double appTime, const Lighting& light, float fireX) const;
+
         float m_cameraX = 0.0f;         // 지금 카메라 위치
         float m_cameraTarget = 0.0f;    // 가고 싶은 위치 (휠 · 자동 복귀가 바꾼다)
 
@@ -166,6 +185,11 @@ namespace vc::presentation
 
         void UpdateDrawOrder(const vc::sim::Camp& camp);   // 모험가를 그릴 순서 (뒤 → 앞)
         std::vector<int> m_drawOrder;                     // 모험가 번호. 뒤쪽일수록 위에 그려진다
+
+        std::string m_hoverText;      // 띄울 글 (비어 있으면 없음)
+        float m_hoverX = 0.0f;        // 마우스의 화면 x
+        double m_hoverSince = 0.0;    // 지금 대상 위에 올라온 시각 (잠깐 머물러야 뜬다)
+        bool IsHoverVisible(double appTime) const;
 
         bool IsInTalk(int index) const { return m_talk.active && (index == m_talk.a || index == m_talk.b); }
     };

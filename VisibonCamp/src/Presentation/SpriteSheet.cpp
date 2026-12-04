@@ -29,9 +29,9 @@ namespace vc::presentation
         SDL_GetTextureSize(m_texture, &texW, &texH);
 
         m_frameW = frameW;
-        m_frameH = frameH;
+        m_frameH = (frameH > 0) ? frameH : static_cast<int>(texH);   // 0이면 이미지 높이 그대로 (32 또는 48 그림)
         m_frameCount = static_cast<int>(texW) / frameW;
-        if (m_frameCount <= 0 || static_cast<int>(texH) < frameH)
+        if (m_frameCount <= 0 || static_cast<int>(texH) < m_frameH)
         {
             SDL_Log("Sprite sheet too small (%s): %dx%d", path, static_cast<int>(texW), static_cast<int>(texH));
             Destroy();

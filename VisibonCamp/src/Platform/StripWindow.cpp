@@ -14,6 +14,7 @@ namespace vc::platform
     bool StripWindow::Create(const Config& config) //TRANSPARENT | BORDERLESS | UTILITY | ALWAYS_ON_TOP 옵션으로 윈도우 창을 만듦
     {
         m_config = config;
+        m_headroom = config.headroom < 0 ? 0 : config.headroom;
 
         SDL_WindowFlags flags = SDL_WINDOW_TRANSPARENT   // 픽셀 알파 0인 곳은 바탕화면이 보임
                               | SDL_WINDOW_BORDERLESS
@@ -126,5 +127,11 @@ namespace vc::platform
     {
         m_panelHeight = height < 0 ? 0 : height;
         DockToWorkArea();   // 아래쪽(띠)은 그대로 두고 위로 늘어나도록 위치를 다시 잡는다
+    }
+
+    void StripWindow::SetHeadroom(int height)
+    {
+        m_headroom = height < 0 ? 0 : height;
+        DockToWorkArea();   // 띠 위치는 그대로, 위로만 늘었다 줄었다
     }
 }

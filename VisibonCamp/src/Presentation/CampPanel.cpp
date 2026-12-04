@@ -529,6 +529,7 @@ namespace vc::presentation
             ImGui::Checkbox("땅: 캠프 아래 한 줄", &display.ground);
             ImGui::Checkbox("하늘: 아래에서 위로 옅어짐 (가장 많이 가림)", &display.sky);
             ImGui::Checkbox("원경: 멀리 보이는 성 (변두리 성 단계부터)", &display.farView);
+            ImGui::Checkbox("머리 공간: 띠 위 48px (높은 지붕 · 나중에 해 · 새, 그린 곳만 가림)", &display.headroom);
             ImGui::Separator();
 
             const int hour = static_cast<int>(currentHour);

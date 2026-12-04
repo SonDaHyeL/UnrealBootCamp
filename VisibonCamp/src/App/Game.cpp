@@ -18,6 +18,7 @@ namespace vc::app
         using presentation::StripLayout;
 
         constexpr int kStripHeight = 96;        // 기획서: 띠 높이 약 96px
+        constexpr int kHeadroom = 48;           // 띠 위 투명 공간 (16도트). 그린 곳만 화면을 가린다
         constexpr int kTargetFps = 15;          // 기획서: 애니메이션 12~15fps
         constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
         constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
@@ -104,7 +105,7 @@ namespace vc::app
         sim::GameData gameData;
         if (!LoadGameDataOrAlert(gameData)) return false;
 
-        if (!m_strip.Create({ .height = kStripHeight, .alwaysOnTop = true })) return false;
+        if (!m_strip.Create({ .height = kStripHeight, .headroom = kHeadroom, .alwaysOnTop = true })) return false;
 
         m_camp.Init(gameData);   // Camp가 데이터를 복사해 가지므로 gameData는 지역 변수로 충분
         m_savePath = platform::GetSavePath();
@@ -170,12 +171,18 @@ namespace vc::app
 
             // 시뮬레이션 → 연출
             m_scene.OnReturned(m_camp.Update(nowSec), appTime);
-            const StripLayout layout =
-                StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(), m_strip.GetHeight());
+            const StripLayout layout = StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(),
+                m_strip.GetHeadroom(), m_strip.GetHeight());
             m_scene.Update(m_camp, layout, dt, appTime);
             UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
 
-            UpdateClickThrough(layout);
+            // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
+            const SDL_FPoint mouse = GetMouseInWindow();
+            const SDL_FRect panelRect = PanelRect(layout);
+            const bool overPanel = m_panelOpen && SDL_PointInRectFloat(&mouse, &panelRect);
+            m_scene.UpdateHover(m_camp, mouse, !overPanel, appTime);
+            UpdateClickThrough(overPanel, mouse);
+
             Render(layout, appTime, nowSec);
 
             // 저장: 이번 프레임에 상태가 바뀌었으면
@@ -254,27 +261,28 @@ namespace vc::app
 
     void Game::SyncPanelHeight()
     {
-        // 패널의 X 버튼으로 닫힌 경우도 여기서 반영된다
-        const int want = m_panelOpen ? kPanelHeight : 0;
-        if (m_strip.GetPanelHeight() != want)
-        {
-            m_strip.SetPanelHeight(want);
-        }
+        // 패널(X 버튼으로 닫힌 경우 포함)과 머리 공간 설정을 창 높이에 반영. 바뀔 때만
+        const int wantPanel = m_panelOpen ? kPanelHeight : 0;
+        if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
+
+        const int wantHeadroom = m_display.headroom ? kHeadroom : 0;
+        if (m_strip.GetHeadroom() != wantHeadroom) m_strip.SetHeadroom(wantHeadroom);
     }
 
-    void Game::UpdateClickThrough(const StripLayout& layout)
+    SDL_FPoint Game::GetMouseInWindow() const
     {
         float gx = 0.0f;
         float gy = 0.0f;
-        SDL_GetGlobalMouseState(&gx, &gy);
+        SDL_GetGlobalMouseState(&gx, &gy);   // 창이 클릭 통과 중이어도 위치는 알 수 있다
         int wx = 0;
         int wy = 0;
         SDL_GetWindowPosition(m_strip.GetWindow(), &wx, &wy);
-        const SDL_FPoint local{ gx - wx, gy - wy };
+        return SDL_FPoint{ gx - static_cast<float>(wx), gy - static_cast<float>(wy) };
+    }
 
-        const SDL_FRect panelRect = PanelRect(layout);
-        const bool overPanel = m_panelOpen && SDL_PointInRectFloat(&local, &panelRect);
-        const bool overScene = m_scene.HitTest(local).kind != StripHit::Kind::None;
+    void Game::UpdateClickThrough(bool overPanel, SDL_FPoint mouse)
+    {
+        const bool overScene = m_scene.HitTest(mouse).kind != StripHit::Kind::None;
         m_strip.SetClickThrough(!overPanel && !overScene);   // 아무것도 없으면 바탕화면으로
     }
 

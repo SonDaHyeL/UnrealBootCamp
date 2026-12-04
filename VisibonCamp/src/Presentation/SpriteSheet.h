@@ -14,7 +14,7 @@ namespace vc::presentation
         SpriteSheet(const SpriteSheet&) = delete;
         SpriteSheet& operator=(const SpriteSheet&) = delete;
 
-        // PNG를 불러와 frameW x frameH 칸으로 나눈다. 프레임 수 = 이미지 폭 / frameW
+        // PNG를 불러와 frameW x frameH 칸으로 나눈다. 프레임 수 = 이미지 폭 / frameW. frameH가 0이면 이미지 높이
         bool Load(SDL_Renderer* renderer, const char* path, int frameW, int frameH);
 
         // ※ 렌더러가 지워지기 "전에" 호출해야 한다

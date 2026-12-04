@@ -23,6 +23,7 @@ namespace vc::presentation
         // 대화 위치(모닥불 ± 165 ± 55 = 최대 220)가 범위 안에 들도록 230
         // (범위 밖에 있다가 걷기 시작하면 Walker가 범위 끝으로 잘라 내서 순간이동처럼 보인다)
         constexpr float kWalkRange = 230.0f;
+        constexpr double kHoverDelaySec = 0.35;   // 이만큼 머물러야 말풍선 (지나가기만 할 땐 안 뜬다)
         constexpr double kFlareSec = 2.5;      // 귀환 시 모닥불이 타오르는 시간
         constexpr double kBubbleSec = 6.0;     // 말풍선 표시 시간 (마지막 1초는 흐려짐)
 
@@ -86,17 +87,36 @@ namespace vc::presentation
             return SDL_FRect{ centerX + static_cast<float>(left - 16) * s, bottomY + static_cast<float>(top - 32) * s,
                               static_cast<float>(right - left) * s, static_cast<float>(30 - top) * s };
         }
+
+        // 장식 그림 파일 (assets/sprites/decor/). StripScene::DecorArt와 같은 순서
+        constexpr const char* kDecorFiles[] = {
+            "campfire.png", "tent.png", "fence.png", "wall.png", "wall_gate.png",
+            "tower.png", "tower_flag.png", "relic_shelf.png",
+        };
+        constexpr double kArtFps = 6.0;   // 여러 프레임인 건물 · 장식 그림의 애니메이션 빠르기
+
+        // 스프라이트가 차지하는 세계 좌표 사각형 (아래 2줄 여백 제외) — 판정용
+        SDL_FRect SpriteRect(const SpriteSheet& sheet, float centerX, float bottomY)
+        {
+            const float s = static_cast<float>(kPixelScale);
+            const float w = static_cast<float>(sheet.GetFrameWidth()) * s;
+            const float h = static_cast<float>(sheet.GetFrameHeight() - 2) * s;
+            return SDL_FRect{ centerX - w * 0.5f, bottomY - 2.0f * s - h, w, h };
+        }
     }
 
     // ───────── StripLayout ─────────
 
-    StripLayout StripLayout::Make(int windowWidth, int panelHeight, int stripHeight)
+    StripLayout StripLayout::Make(int windowWidth, int panelHeight, int headroom, int stripHeight)
     {
         StripLayout layout;
         layout.width = static_cast<float>(windowWidth);
-        layout.stripTop = static_cast<float>(panelHeight);
+        layout.skyTop = static_cast<float>(panelHeight);
+        layout.stripTop = static_cast<float>(panelHeight + headroom);
         layout.fireCenterX = layout.width * 0.5f;
         layout.fireBottomY = layout.stripTop + static_cast<float>(stripHeight);
+        // 말풍선(약 22px)이 머리 공간에 들어가면 위로 올려서 모험가 머리를 가리지 않게
+        layout.bubbleY = (headroom >= 28) ? layout.stripTop - 26.0f : layout.stripTop + 2.0f;
         layout.campfireRect = SDL_FRect{
             layout.fireCenterX - 16.0f * kPixelScale,
             layout.fireBottomY - 32.0f * kPixelScale,
@@ -131,6 +151,7 @@ namespace vc::presentation
                 m_jobSheets[static_cast<int>(def.job)][pose].Load(renderer, path.c_str(), kSpriteSize, kSpriteSize);
             }
         }
+        LoadObjectArt(renderer, camp.GetData());   // 건물 · 장식 그림 (없으면 임시 그림)
 
         // 모험가 배치 + 그림 정하기 (직업은 바뀌지 않으니 여기서 한 번만)
         m_views.assign(camp.GetAdventurerCount(), AdventurerView{});
@@ -173,6 +194,8 @@ namespace vc::presentation
 
     void StripScene::Destroy()
     {
+        for (SpriteSheet& sheet : m_decorSheets) sheet.Destroy();
+        m_buildingSheets.clear();   // unique_ptr가 지워지면서 SpriteSheet 소멸자가 텍스처를 정리
         for (auto& poses : m_jobSheets)
         {
             for (SpriteSheet& sheet : poses) sheet.Destroy();
@@ -483,6 +506,82 @@ namespace vc::presentation
         return best;
     }
 
+    // ───────── 건물 · 장식 그림 ─────────
+
+    void StripScene::LoadObjectArt(SDL_Renderer* renderer, const vc::sim::GameData& data)
+    {
+        static_assert(std::size(kDecorFiles) == kDecorArtCount, "kDecorFiles와 DecorArt의 순서 · 개수를 맞출 것");
+
+        // 파일이 있으면 불러오고, 없으면 조용히 넘어간다 (그 물체는 임시 그림)
+        auto tryLoad = [&](SpriteSheet& sheet, const std::string& relative)
+            {
+                const std::string path = vc::core::AssetPath(relative);
+                if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) return;
+                sheet.Load(renderer, path.c_str(), kSpriteSize, 0);   // 폭 32도트, 높이는 이미지 그대로
+            };
+
+        m_buildingSheets.clear();
+        for (const vc::sim::FacilityDef& def : data.facilities)
+        {
+            m_buildingSheets.push_back(std::make_unique<SpriteSheet>());
+            tryLoad(*m_buildingSheets.back(), "sprites/buildings/" + def.id + ".png");
+        }
+        for (int i = 0; i < kDecorArtCount; ++i)
+        {
+            tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i]);
+        }
+    }
+
+    const SpriteSheet* StripScene::ArtFor(const SceneObject& object) const
+    {
+        // 변형(성문 · 깃발) 그림이 없으면 기본 그림으로
+        auto decor = [&](DecorArt preferred, DecorArt fallback) -> const SpriteSheet*
+            {
+                const SpriteSheet& sheet = m_decorSheets[static_cast<int>(preferred)];
+                return sheet.IsLoaded() ? &sheet : &m_decorSheets[static_cast<int>(fallback)];
+            };
+
+        const SpriteSheet* sheet = nullptr;
+        switch (object.kind)
+        {
+        case SceneObject::Kind::Building:
+            if (object.facilityIndex >= 0 && object.facilityIndex < static_cast<int>(m_buildingSheets.size()))
+            {
+                sheet = m_buildingSheets[object.facilityIndex].get();
+            }
+            break;
+        case SceneObject::Kind::Campfire:   sheet = decor(DecorArt::Campfire, DecorArt::Campfire); break;
+        case SceneObject::Kind::Tent:       sheet = decor(DecorArt::Tent, DecorArt::Tent); break;
+        case SceneObject::Kind::Fence:      sheet = decor(DecorArt::Fence, DecorArt::Fence); break;
+        case SceneObject::Kind::Wall:
+            sheet = object.variant ? decor(DecorArt::WallGate, DecorArt::Wall) : decor(DecorArt::Wall, DecorArt::Wall);
+            break;
+        case SceneObject::Kind::Tower:
+            sheet = object.variant ? decor(DecorArt::TowerFlag, DecorArt::Tower) : decor(DecorArt::Tower, DecorArt::Tower);
+            break;
+        case SceneObject::Kind::RelicShelf: sheet = decor(DecorArt::RelicShelf, DecorArt::RelicShelf); break;
+        }
+        return (sheet && sheet->IsLoaded()) ? sheet : nullptr;
+    }
+
+    void StripScene::DrawArt(SDL_Renderer* r, const SpriteSheet& sheet, const SceneObject& object,
+        double appTime, const Lighting& light, float fireX) const
+    {
+        const float s = static_cast<float>(kPixelScale);
+        const float screenX = ToScreenX(object.centerX);
+        const float x = screenX - static_cast<float>(sheet.GetFrameWidth()) * s * 0.5f;
+        const float y = m_layout.fireBottomY - static_cast<float>(sheet.GetFrameHeight()) * s;   // 바닥 맞춤
+
+        // 모닥불은 스스로 빛나니 조명을 받지 않는다. 나머지는 시간대 + 모닥불 빛
+        const SDL_Color lit = (object.kind == SceneObject::Kind::Campfire)
+            ? SDL_Color{ 255, 255, 255, 255 }
+            : LitColor({ 255, 255, 255, 255 }, light, screenX, fireX);
+        sheet.SetTint(lit.r, lit.g, lit.b);
+
+        const int frame = static_cast<int>(appTime * kArtFps);   // 1프레임 그림이면 Draw가 항상 0번으로
+        sheet.Draw(r, frame, x, y, s, false);
+    }
+
     // ───────── 장면 물체 ─────────
 
     void StripScene::BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout)
@@ -545,6 +644,13 @@ namespace vc::presentation
             m_objects.push_back({ Kind::Tower, Interaction::Scroll, towerX,
                                   ArtRect(towerX, bottom, 8, great ? 0 : 4, 24), -1, great });
         }
+
+        // 그림 파일이 있는 물체는 그림 크기로 판정 (48도트 건물은 머리 공간까지)
+        for (SceneObject& object : m_objects)
+        {
+            if (object.kind == SceneObject::Kind::Campfire) continue;   // 모닥불은 layout 기준 그대로
+            if (const SpriteSheet* sheet = ArtFor(object)) object.hitRect = SpriteRect(*sheet, object.centerX, bottom);
+        }
     }
 
     // ───────── 그리는 순서 ─────────
@@ -597,9 +703,10 @@ namespace vc::presentation
 
                 switch (object.kind)
                 {
-                case SceneObject::Kind::Campfire: hit.kind = StripHit::Kind::Campfire; break;
-                case SceneObject::Kind::Building: hit.kind = StripHit::Kind::Building; break;
-                default:                          hit.kind = StripHit::Kind::Decoration; break;
+                case SceneObject::Kind::Campfire:   hit.kind = StripHit::Kind::Campfire; break;
+                case SceneObject::Kind::Building:   hit.kind = StripHit::Kind::Building; break;
+                case SceneObject::Kind::RelicShelf: hit.kind = StripHit::Kind::RelicShelf; break;
+                default:                            hit.kind = StripHit::Kind::Decoration; break;
                 }
                 hit.interaction = object.interaction;
                 hit.facilityIndex = object.facilityIndex;
@@ -620,10 +727,32 @@ namespace vc::presentation
         // 모닥불 (귀환 직후엔 크게 타오름)
         const float flare = (m_flareUntil > appTime) ? static_cast<float>((m_flareUntil - appTime) / kFlareSec) : 0.0f;
 
+        // 진열대의 유물 칸 (임시 그림 · 스프라이트 둘 다 쓴다)
+        auto relicFound = [&]
+            {
+                std::vector<bool> found(camp.GetData().relics.size());
+                for (int i = 0; i < static_cast<int>(found.size()); ++i) found[i] = camp.GetRelicCount(i) > 0;
+                return found;
+            };
+
         // 장면 물체: 목록 순서대로 (모닥불 → 건물 → 장식), 모험가보다 먼저 = 뒤에
         for (const SceneObject& object : m_objects)
         {
             const float x = ToScreenX(object.centerX);
+
+            // 그림 파일이 있으면 그림으로
+            if (const SpriteSheet* sheet = ArtFor(object))
+            {
+                if (object.kind == SceneObject::Kind::Campfire) DrawCampfireGlow(r, x, l.fireBottomY, flare);
+                DrawArt(r, *sheet, object, appTime, light, fireX);
+                if (object.kind == SceneObject::Kind::RelicShelf)
+                {
+                    DrawRelicGems(r, x, l.fireBottomY, relicFound(), appTime, light, fireX);
+                }
+                continue;
+            }
+
+            // 없으면 임시 그림
             switch (object.kind)
             {
             case SceneObject::Kind::Campfire: DrawPlaceholderCampfire(r, x, l.fireBottomY, appTime, flare); break;
@@ -633,13 +762,8 @@ namespace vc::presentation
             case SceneObject::Kind::Wall:     DrawPlaceholderWall(r, x, l.fireBottomY, object.variant, light, fireX); break;
             case SceneObject::Kind::Tower:    DrawPlaceholderTower(r, x, l.fireBottomY, object.variant, light, fireX); break;
             case SceneObject::Kind::RelicShelf:
-            {
-                // 어떤 유물을 찾았나 (12칸, 프레임마다 다시 만들어도 아주 작다)
-                std::vector<bool> found(camp.GetData().relics.size());
-                for (int i = 0; i < static_cast<int>(found.size()); ++i) found[i] = camp.GetRelicCount(i) > 0;
-                DrawPlaceholderRelicShelf(r, x, l.fireBottomY, found, appTime, light, fireX);
+                DrawPlaceholderRelicShelf(r, x, l.fireBottomY, relicFound(), appTime, light, fireX);
                 break;
-            }
             }
         }
 
@@ -719,8 +843,42 @@ namespace vc::presentation
         SDL_RenderDebugText(r, textX, textY, goldText);
     }
 
+    // ───────── 마우스 말풍선 ─────────
+
+    void StripScene::UpdateHover(const vc::sim::Camp& camp, SDL_FPoint mouse, bool enabled, double appTime)
+    {
+        std::string text;
+        if (enabled)
+        {
+            const StripHit hit = HitTest(mouse);   // 모험가가 앞에 있으면 모험가가 잡힌다 → 건물 말풍선 없음
+            if (hit.kind == StripHit::Kind::Building && hit.facilityIndex >= 0)
+            {
+                const vc::sim::FacilityDef& def = camp.GetData().facilities[hit.facilityIndex];
+                text = def.name + " — " + def.description;
+            }
+            else if (hit.kind == StripHit::Kind::RelicShelf)
+            {
+                text = "유물 진열대 — " + std::to_string(camp.GetRelicsFound()) + " / " +
+                    std::to_string(camp.GetData().relics.size());
+            }
+        }
+
+        if (text != m_hoverText)   // 대상이 바뀌었으면 기다리기를 처음부터
+        {
+            m_hoverText = std::move(text);
+            m_hoverSince = appTime;
+        }
+        m_hoverX = mouse.x;
+    }
+
+    bool StripScene::IsHoverVisible(double appTime) const
+    {
+        return !m_hoverText.empty() && appTime - m_hoverSince >= kHoverDelaySec;
+    }
+
     bool StripScene::HasOverlay(double appTime) const
     {
+        if (IsHoverVisible(appTime)) return true;
         if (m_talk.active && m_talk.started) return true;
 
         for (const AdventurerView& view : m_views)
@@ -740,7 +898,7 @@ namespace vc::presentation
             const float alpha = static_cast<float>(remaining < 1.0 ? remaining : 1.0);   // 마지막 1초 흐려짐
             const float screenX = ToScreenX(view.rect.x);
             const float bubbleX = SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - 110.0f);
-            DrawSpeechBubble(drawList, bubbleX, m_layout.stripTop + 2.0f, "다녀왔어요!", alpha);
+            DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, "다녀왔어요!", alpha);
         }
 
         // 모닥불 대화: 지금 줄의 말하는 사람 머리 옆에
@@ -754,8 +912,16 @@ namespace vc::presentation
                 const AdventurerView& speaker = m_views[line.speaker];
                 const float screenX = ToScreenX(speaker.rect.x);
                 const float bubbleX = SDL_max(4.0f, SDL_min(screenX + speaker.rect.w * 0.6f, m_layout.width - 300.0f));
-                DrawSpeechBubble(drawList, bubbleX, m_layout.stripTop + 2.0f, line.text.c_str(), 1.0f);
+                DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, line.text.c_str(), 1.0f);
             }
+        }
+
+        // 마우스를 올린 물체의 말풍선 (마지막에 그려서 맨 위에)
+        if (IsHoverVisible(appTime))
+        {
+            const float width = ImGui::CalcTextSize(m_hoverText.c_str()).x + 12.0f;   // 말풍선 좌우 여백 포함
+            const float x = SDL_clamp(m_hoverX + 10.0f, 4.0f, m_layout.width - width - 4.0f);
+            DrawSpeechBubble(drawList, x, m_layout.bubbleY, m_hoverText.c_str(), 1.0f);
         }
     }
 
