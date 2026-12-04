@@ -76,6 +76,14 @@ namespace vc::presentation
             }
             return { 255, 255, 255, 255 };
         }
+
+        // 32x32 칸 중 그림이 있는 범위(left ~ right 칸, top ~ 30번째 칸)를 세계 좌표 사각형으로 (판정용)
+        SDL_FRect ArtRect(float centerX, float bottomY, int left, int top, int right)
+        {
+            const float s = static_cast<float>(kPixelScale);
+            return SDL_FRect{ centerX + static_cast<float>(left - 16) * s, bottomY + static_cast<float>(top - 32) * s,
+                              static_cast<float>(right - left) * s, static_cast<float>(30 - top) * s };
+        }
     }
 
     // ───────── StripLayout ─────────
@@ -349,37 +357,16 @@ namespace vc::presentation
             m_talk.startTime = appTime;
         }
 
-        // ── 지은 시설 자리 (세계 좌표) ──
-        m_buildings.clear();   // clear는 메모리를 유지하므로 매 프레임 다시 할당하지 않는다
-        for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
-        {
-            if (!camp.IsBuilt(i)) continue;
-            BuildingSlot slot;
-            slot.facilityIndex = i;
-            slot.centerX = layout.fireCenterX - kFirstBuildingOffset
-                - kBuildingSpacing * static_cast<float>(m_buildings.size());
-            slot.rect = SDL_FRect{ slot.centerX - kSpriteDrawSize * 0.5f, layout.fireBottomY - kSpriteDrawSize,
-                                   kSpriteDrawSize, kSpriteDrawSize };
-            m_buildings.push_back(slot);
-        }
+        // ── 장면 물체 (그리기 · 판정 · 내용 범위가 함께 쓴다) ──
+        BuildObjects(camp, layout);
 
-        // ── 캠프 내용의 범위 (세계 좌표) ──
-        float contentLeft = layout.fireCenterX - kWalkRange - kSpriteDrawSize;    // 모험가가 걷는 범위
+        // ── 캠프 내용의 범위 (세계 좌표): 모험가가 걷는 범위 + 모든 물체 ──
+        float contentLeft = layout.fireCenterX - kWalkRange - kSpriteDrawSize;
         float contentRight = layout.fireCenterX + kWalkRange + kSpriteDrawSize;
-        if (!m_buildings.empty())
+        for (const SceneObject& object : m_objects)
         {
-            contentLeft = std::min(contentLeft, m_buildings.back().rect.x - kEdgeMargin);   // 가장 왼쪽 건물
-        }
-        const int stage = camp.GetCampStage();
-        if (stage >= 1) contentRight = std::max(contentRight, layout.fireCenterX + kTentOffsets[1] + kSpriteDrawSize);
-        if (stage >= 2)
-        {
-            const float fenceEnd = kFenceStart + kFenceSpacing * (kFenceCount - 1);
-            contentRight = std::max(contentRight, layout.fireCenterX + fenceEnd + kSpriteDrawSize);
-        }
-        if (stage >= 3)   // 변두리 성: 망루까지
-        {
-            contentRight = std::max(contentRight, layout.fireCenterX + kTowerOffset + kSpriteDrawSize);
+            contentLeft = std::min(contentLeft, object.centerX - kSpriteDrawSize * 0.5f);
+            contentRight = std::max(contentRight, object.centerX + kSpriteDrawSize * 0.5f);
         }
 
         // ── 카메라: 내용이 화면보다 넓을 때만 움직인다 ──
@@ -491,18 +478,71 @@ namespace vc::presentation
         return best;
     }
 
+    // ───────── 장면 물체 ─────────
+
+    void StripScene::BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout)
+    {
+        using Kind = SceneObject::Kind;
+        m_objects.clear();   // clear는 메모리를 유지 → 매 프레임 다시 할당하지 않는다
+
+        const float fire = layout.fireCenterX;
+        const float bottom = layout.fireBottomY;
+
+        // 모닥불 (활성: 클릭하면 패널)
+        m_objects.push_back({ Kind::Campfire, Interaction::Click, fire, layout.campfireRect });
+
+        // 지은 시설: 모닥불 왼쪽으로 (interactive면 활성, 아니면 장식)
+        int slot = 0;
+        for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
+        {
+            if (!camp.IsBuilt(i)) continue;
+            const float x = fire - kFirstBuildingOffset - kBuildingSpacing * static_cast<float>(slot++);
+            const Interaction interaction =
+                camp.GetData().facilities[i].interactive ? Interaction::Click : Interaction::Scroll;
+            m_objects.push_back({ Kind::Building, interaction, x, ArtRect(x, bottom, 4, 7, 28), i });
+        }
+
+        // 캠프 단계 장식: 모닥불 오른쪽 (모두 장식)
+        const int stage = camp.GetCampStage();
+        if (stage >= 1)   // 캠프: 천막
+        {
+            for (float offset : kTentOffsets)
+            {
+                m_objects.push_back({ Kind::Tent, Interaction::Scroll, fire + offset,
+                                      ArtRect(fire + offset, bottom, 5, 12, 27) });
+            }
+        }
+        if (stage >= 2)   // 작은 마을: 목책
+        {
+            for (int k = 0; k < kFenceCount; ++k)
+            {
+                const float x = fire + kFenceStart + kFenceSpacing * k;
+                m_objects.push_back({ Kind::Fence, Interaction::Scroll, x, ArtRect(x, bottom, 4, 20, 28) });
+            }
+        }
+        if (stage >= 3)   // 변두리 성: 성벽 + 망루, 거대한 성: 가운데 성벽이 성문 + 깃발
+        {
+            const bool great = stage >= 4;
+            for (int k = 0; k < kWallCount; ++k)
+            {
+                const float x = fire + kWallStart + kWallSpacing * k;
+                const bool gate = great && k == kWallCount / 2;
+                m_objects.push_back({ Kind::Wall, Interaction::Scroll, x, ArtRect(x, bottom, 1, 10, 31), -1, gate });
+            }
+            const float towerX = fire + kTowerOffset;
+            m_objects.push_back({ Kind::Tower, Interaction::Scroll, towerX,
+                                  ArtRect(towerX, bottom, 8, great ? 0 : 4, 24), -1, great });
+        }
+    }
+
     // ───────── 히트 판정 ─────────
 
     StripHit StripScene::HitTest(SDL_FPoint point) const
     {
-        const SDL_FPoint world{ point.x + m_cameraX, point.y };   // 화면 > 세계 좌표로 변환
-
+        const SDL_FPoint world{ point.x + m_cameraX, point.y };   // 화면 → 세계 좌표
         StripHit hit;
-        if (SDL_PointInRectFloat(&world, &m_layout.campfireRect))
-        {
-            hit.kind = StripHit::Kind::Campfire;
-            return hit;
-        }
+
+        // 1) 모험가 (활성, 가장 앞에 그려지니 먼저)
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             const AdventurerView& view = m_views[i];
@@ -510,20 +550,31 @@ namespace vc::presentation
             if (!SDL_PointInRectFloat(&world, &view.rect)) continue;
 
             hit.kind = StripHit::Kind::Adventurer;
+            hit.interaction = Interaction::Click;
             hit.adventurerIndex = i;
             hit.canInteract = (view.visual == Visual::Patrol);
             return hit;
         }
-        for (const BuildingSlot& slot : m_buildings)   // 모험가가 건물 앞에 있으면 모험가가 먼저
+
+        // 2) 장면 물체: 활성(Click) 먼저, 그다음 장식(Scroll)
+        for (const Interaction pass : { Interaction::Click, Interaction::Scroll })
         {
-            if (SDL_PointInRectFloat(&world, &slot.rect))
+            for (const SceneObject& object : m_objects)
             {
-                hit.kind = StripHit::Kind::Building;
-                hit.facilityIndex = slot.facilityIndex;
+                if (object.interaction != pass || !SDL_PointInRectFloat(&world, &object.hitRect)) continue;
+
+                switch (object.kind)
+                {
+                case SceneObject::Kind::Campfire: hit.kind = StripHit::Kind::Campfire; break;
+                case SceneObject::Kind::Building: hit.kind = StripHit::Kind::Building; break;
+                default:                          hit.kind = StripHit::Kind::Decoration; break;
+                }
+                hit.interaction = object.interaction;
+                hit.facilityIndex = object.facilityIndex;
                 return hit;
             }
         }
-        return hit;
+        return hit;   // 아무것도 없음 = None (바탕화면)
     }
 
     // ───────── 그리기 ─────────
@@ -536,36 +587,20 @@ namespace vc::presentation
 
         // 모닥불 (귀환 직후엔 크게 타오름)
         const float flare = (m_flareUntil > appTime) ? static_cast<float>((m_flareUntil - appTime) / kFlareSec) : 0.0f;
-        DrawPlaceholderCampfire(r, fireX, l.fireBottomY, appTime, flare);
 
-        // 캠프 단계 장식: 모닥불 오른쪽
-        const int stage = camp.GetCampStage();
-        if (stage >= 1)
+        // 장면 물체: 목록 순서대로 (모닥불 → 건물 → 장식), 모험가보다 먼저 = 뒤에
+        for (const SceneObject& object : m_objects)
         {
-            for (float offset : kTentOffsets) DrawPlaceholderTent(r, fireX + offset, l.fireBottomY, light, fireX);
-        }
-        if (stage >= 2)
-        {
-            for (int k = 0; k < kFenceCount; ++k)
+            const float x = ToScreenX(object.centerX);
+            switch (object.kind)
             {
-                DrawPlaceholderFence(r, fireX + kFenceStart + kFenceSpacing * k, l.fireBottomY, light, fireX);
+            case SceneObject::Kind::Campfire: DrawPlaceholderCampfire(r, x, l.fireBottomY, appTime, flare); break;
+            case SceneObject::Kind::Building: DrawPlaceholderBuilding(r, x, l.fireBottomY, object.facilityIndex, light, fireX); break;
+            case SceneObject::Kind::Tent:     DrawPlaceholderTent(r, x, l.fireBottomY, light, fireX); break;
+            case SceneObject::Kind::Fence:    DrawPlaceholderFence(r, x, l.fireBottomY, light, fireX); break;
+            case SceneObject::Kind::Wall:     DrawPlaceholderWall(r, x, l.fireBottomY, object.variant, light, fireX); break;
+            case SceneObject::Kind::Tower:    DrawPlaceholderTower(r, x, l.fireBottomY, object.variant, light, fireX); break;
             }
-        }
-        if (stage >= 3)   // 변두리 성: 성벽 + 망루, 거대한 성: 가운데 성벽이 성문 + 깃발
-        {
-            const bool great = stage >= 4;
-            for (int k = 0; k < kWallCount; ++k)
-            {
-                const bool gate = great && k == kWallCount / 2;
-                DrawPlaceholderWall(r, fireX + kWallStart + kWallSpacing * k, l.fireBottomY, gate, light, fireX);
-            }
-            DrawPlaceholderTower(r, fireX + kTowerOffset, l.fireBottomY, great, light, fireX);
-        }
-
-        // 지은 시설 (Update에서 계산한 자리)
-        for (const BuildingSlot& slot : m_buildings)
-        {
-            DrawPlaceholderBuilding(r, ToScreenX(slot.centerX), l.fireBottomY, slot.facilityIndex, light, fireX);
         }
 
         // 모험가 + 전리품 가방

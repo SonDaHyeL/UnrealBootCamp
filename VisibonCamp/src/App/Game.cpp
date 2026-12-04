@@ -227,6 +227,8 @@ namespace vc::app
         if (m_panelOpen && m_imgui.WantsMouse()) return;   // 패널 위의 클릭은 ImGui 몫
 
         const StripHit hit = m_scene.HitTest(point);
+        if (hit.interaction != presentation::Interaction::Click) return;   // 장식 · 빈 곳: 클릭은 막되 아무 일 없음
+
         if (hit.kind == StripHit::Kind::Campfire)
         {
             m_panelOpen = !m_panelOpen;   // 모닥불 클릭 = 패널 열기/닫기
@@ -242,7 +244,7 @@ namespace vc::app
         }
         else if (hit.kind == StripHit::Kind::Building)
         {
-            m_panelOpen = true;   // 건물 클릭 = 패널 열기 (나중에 건설 탭으로 바로 가게 할 수도)
+            m_panelOpen = true;   // 기능 있는(interactive) 건물 클릭 = 패널 (나중에 건물마다 다른 탭으로)
         }
     }
 

@@ -197,6 +197,7 @@ namespace vc::data
                 def.value = effect.at("value").get<int>();
 
                 def.requiredStage = fj.value("requiredStage", 0);
+                def.interactive = fj.value("interactive", false);   // 띠에서 클릭 가능한 건물인가
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
                 {
                     throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");

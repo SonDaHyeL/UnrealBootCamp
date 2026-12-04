@@ -29,13 +29,22 @@ namespace vc::presentation
         static StripLayout Make(int windowWidth, int panelHeight, int stripHeight);
     };
 
+    // 마우스에 어떻게 반응하나 (배경 / 장식 / 활성)
+    enum class Interaction
+    {
+        None,     // 배경: 클릭 · 휠 모두 바탕화면으로
+        Scroll,   // 장식: 클릭은 막되 아무 일 없음, 휠은 스크롤
+        Click,    // 활성: 클릭하면 동작
+    };
+
     // 마우스 아래에 무엇이 있나
     struct StripHit
     {
-        enum class Kind { None, Campfire, Building, Adventurer };
+        enum class Kind { None, Campfire, Building, Decoration, Adventurer };
         Kind kind = Kind::None;
+        Interaction interaction = Interaction::None;
         int adventurerIndex = -1;
-        int facilityIndex = -1; //Building일 때.
+        int facilityIndex = -1;     // Building일 때
         bool canInteract = false;   // 모험가가 자리에 서 있는가 (걸어 나가거나 들어오는 중엔 false)
     };
 
@@ -105,14 +114,20 @@ namespace vc::presentation
             double bubbleUntil = 0.0;
         };
 
-        // 지은 시설 자리 (Update에서 계산 → 그리기 · 히트 판정이 같이 쓴다)
-        struct BuildingSlot
+        // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)
+        struct SceneObject
         {
-            int facilityIndex = -1;
-            float centerX = 0.0f;   // 세계 좌표
-            SDL_FRect rect{};       // 세계 좌표
+            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower };
+            Kind kind = Kind::Campfire;
+            Interaction interaction = Interaction::Scroll;
+            float centerX = 0.0f;       // 세계 좌표 (그리기용)
+            SDL_FRect hitRect{};        // 세계 좌표, 그림이 있는 부분만 (판정용)
+            int facilityIndex = -1;     // Building일 때
+            bool variant = false;       // Wall: 성문 / Tower: 깃발
         };
-        std::vector<BuildingSlot> m_buildings;
+        std::vector<SceneObject> m_objects;
+
+        void BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout);
 
         float m_cameraX = 0.0f;         // 지금 카메라 위치
         float m_cameraTarget = 0.0f;    // 가고 싶은 위치 (휠 · 자동 복귀가 바꾼다)

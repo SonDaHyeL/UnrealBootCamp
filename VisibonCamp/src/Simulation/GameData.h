@@ -45,6 +45,7 @@ namespace vc::sim
         
         int value = 0;
         int requiredStage = 0;
+        bool interactive = false;   // 띠에서 클릭할 수 있는 건물인가 (false = 장식: 휠만)
     };
 
     // 장비 정의
