@@ -124,5 +124,6 @@
     <None Include="assets\data\relations.json" />
     <None Include="assets\data\dialogues.json" />
     <None Include="assets\data\rules.json" />
+    <None Include="assets\data\legacy.json" />
   </ItemGroup>
 </Project>

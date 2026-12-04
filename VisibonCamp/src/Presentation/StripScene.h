@@ -164,6 +164,9 @@ namespace vc::presentation
         };
         Talk m_talk;
 
+        void UpdateDrawOrder(const vc::sim::Camp& camp);   // 모험가를 그릴 순서 (뒤 → 앞)
+        std::vector<int> m_drawOrder;                     // 모험가 번호. 뒤쪽일수록 위에 그려진다
+
         bool IsInTalk(int index) const { return m_talk.active && (index == m_talk.a || index == m_talk.b); }
     };
 }

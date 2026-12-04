@@ -1,0 +1,45 @@
+{
+  "embers": {
+    "base": 3,
+    "perCampStage": 1,
+    "clearsPerEmber": 5
+  },
+  "perks": [
+    {
+      "id": "swift_roads",
+      "name": "옛길의 기억",
+      "description": "원정 시간 -5%",
+      "effect": "duration_reduction_percent",
+      "valuePerLevel": 5,
+      "costPerLevel": 2,
+      "maxLevel": 4
+    },
+    {
+      "id": "lucky_coin",
+      "name": "전설의 금화",
+      "description": "원정 금화 +10%",
+      "effect": "gold_bonus_percent",
+      "valuePerLevel": 10,
+      "costPerLevel": 2,
+      "maxLevel": 5
+    },
+    {
+      "id": "old_tales",
+      "name": "옛이야기의 용기",
+      "description": "이벤트 판정 +1",
+      "effect": "roll_bonus",
+      "valuePerLevel": 1,
+      "costPerLevel": 4,
+      "maxLevel": 2
+    },
+    {
+      "id": "ember_purse",
+      "name": "불씨 주머니",
+      "description": "새 회차를 금화 +50으로 시작",
+      "effect": "start_gold",
+      "valuePerLevel": 50,
+      "costPerLevel": 1,
+      "maxLevel": 5
+    }
+  ]
+}

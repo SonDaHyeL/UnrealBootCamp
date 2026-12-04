@@ -319,6 +319,35 @@ namespace vc::data
                 data.dialogues.push_back(def);   // 다 채운 뒤에
             }
 
+            // ── 전설 (불씨 · 특전) ──
+            const json legacy = ReadOrThrow(dataDir / "legacy.json");
+            const json& embers = legacy.at("embers");
+            data.legacy.baseEmbers = embers.value("base", 3);
+            data.legacy.embersPerCampStage = embers.value("perCampStage", 1);
+            data.legacy.clearsPerEmber = embers.value("clearsPerEmber", 5);
+            if (data.legacy.clearsPerEmber < 1) throw std::runtime_error("clearsPerEmber는 1 이상");
+
+            for (const json& pj : legacy.at("perks"))
+            {
+                LegacyPerkDef def;
+                def.id = pj.at("id").get<std::string>();
+                def.name = pj.at("name").get<std::string>();
+                def.description = pj.value("description", std::string{});
+
+                const std::string type = pj.at("effect").get<std::string>();
+                if (type == "start_gold") def.startGold = true;
+                else def.effect = LookUp(kEffectTable, type, "전설 특전 효과");
+
+                def.valuePerLevel = pj.at("valuePerLevel").get<int>();
+                def.costPerLevel = pj.at("costPerLevel").get<int>();
+                def.maxLevel = pj.at("maxLevel").get<int>();
+                if (def.costPerLevel < 1 || def.maxLevel < 1)
+                {
+                    throw std::runtime_error("특전 " + def.id + "의 costPerLevel · maxLevel은 1 이상");
+                }
+                data.perks.push_back(def);   // 다 채운 뒤에
+            }
+
             // 지역 검사 + 보스 사건 연결 (지역 · 사건 · 캠프 단계를 다 읽은 뒤라야 할 수 있다)
             for (Region& r : data.regions)   // const 없이: fixedEventIndices를 채운다
             {

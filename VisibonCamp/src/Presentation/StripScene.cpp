@@ -4,6 +4,7 @@
 #include <cmath>
 #include <filesystem>
 #include <iterator>
+#include <numeric>     // std::iota
 #include <string>
 
 #include <imgui.h>
@@ -357,6 +358,9 @@ namespace vc::presentation
             m_talk.startTime = appTime;
         }
 
+        // ── 모험가 그리는 순서 (상태 · 대화가 다 정해진 뒤에) ──
+        UpdateDrawOrder(camp);
+
         // ── 장면 물체 (그리기 · 판정 · 내용 범위가 함께 쓴다) ──
         BuildObjects(camp, layout);
 
@@ -535,6 +539,25 @@ namespace vc::presentation
         }
     }
 
+    // ───────── 그리는 순서 ─────────
+
+    void StripScene::UpdateDrawOrder(const vc::sim::Camp& camp)
+    {
+        // 층: 0 보통 → 1 대화 중 → 2 가방을 든 사람(클릭 대상). 높을수록 위에 그려진다
+        auto layerOf = [&](int i)
+            {
+                const AdventurerView& view = m_views[i];
+                if (view.visual == Visual::Patrol && camp.GetAdventurer(i).state == AdventurerState::Returned) return 2;
+                if (m_talk.active && (i == m_talk.a || i == m_talk.b)) return 1;
+                return 0;
+            };
+
+        m_drawOrder.resize(m_views.size());
+        std::iota(m_drawOrder.begin(), m_drawOrder.end(), 0);   // 0, 1, 2, 3
+        std::stable_sort(m_drawOrder.begin(), m_drawOrder.end(),
+            [&](int a, int b) { return layerOf(a) < layerOf(b); });   // stable: 같은 층이면 번호 순 그대로
+    }
+
     // ───────── 히트 판정 ─────────
 
     StripHit StripScene::HitTest(SDL_FPoint point) const
@@ -542,9 +565,10 @@ namespace vc::presentation
         const SDL_FPoint world{ point.x + m_cameraX, point.y };   // 화면 → 세계 좌표
         StripHit hit;
 
-        // 1) 모험가 (활성, 가장 앞에 그려지니 먼저)
-        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
+        // 1) 모험가: 그리는 순서의 "반대"로 → 화면에서 위에 보이는 사람이 먼저 눌린다
+        for (auto it = m_drawOrder.rbegin(); it != m_drawOrder.rend(); ++it)
         {
+            const int i = *it;
             const AdventurerView& view = m_views[i];
             if (view.visual == Visual::Away || !view.sprites[0].sheet) continue;   // 그릴 그림이 없음
             if (!SDL_PointInRectFloat(&world, &view.rect)) continue;
@@ -603,8 +627,8 @@ namespace vc::presentation
             }
         }
 
-        // 모험가 + 전리품 가방
-        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
+        // 모험가 + 전리품 가방 (m_drawOrder 순서: 뒤에 있을수록 위에)
+        for (int i : m_drawOrder)
         {
             const AdventurerView& view = m_views[i];
             if (view.visual == Visual::Away) continue;

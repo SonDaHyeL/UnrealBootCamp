@@ -78,6 +78,9 @@ namespace vc::app
             if (action.equipEquipment >= 0) camp.Equip(action.adventurerIndex, action.equipEquipment);
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.upgradeCamp)         camp.UpgradeCamp();
+            if (action.continueAfterEnding) camp.ContinueAfterEnding();
+            if (action.buyPerk >= 0)        camp.BuyPerk(action.buyPerk);
+            // becomeLegend는 장면까지 다시 만들어야 해서 Game::DrawPanel이 직접 처리
         }
     }
 
@@ -148,6 +151,7 @@ namespace vc::app
             const Uint64 frameStartNs = SDL_GetTicksNS();
 
             HandleEvents();
+            if (m_camp.IsEndingPending()) m_panelOpen = true;   // 엔딩은 고를 때까지 닫히지 않는다
             SyncPanelHeight();
 
             // 숨김 상태면 1초 쉰다 (시간은 절대 시각이라 다시 켜면 따라잡는다)
@@ -311,9 +315,10 @@ namespace vc::app
         if (ImGui::Begin("모닥불 캠프", &m_panelOpen, flags))
         {
             // 즉시 모드 UI: 그리면서 눌린 버튼을 바로 캠프에 적용한다
-            ApplyPanelAction(m_camp,
-                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour()),
-                nowSec);   // 이렇게
+            const presentation::PanelAction action =
+                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour());
+            ApplyPanelAction(m_camp, action, nowSec);
+            if (action.becomeLegend && m_camp.BecomeLegend()) StartNewLegend();
         }
         ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
     }
@@ -335,6 +340,14 @@ namespace vc::app
         {
             SDL_Log("[세이브] 저장 실패: %s", m_savePath.string().c_str());
         }
+    }
+
+    void Game::StartNewLegend()
+    {
+        // 모험가가 처음 상태로 돌아갔으니 장면도 처음부터 (그림을 다시 읽는 건 이때 한 번뿐)
+        m_panelState = presentation::CampPanelState{};
+        m_scene.Destroy();
+        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
     }
 
     SDL_FRect Game::PanelRect(const StripLayout& layout) const

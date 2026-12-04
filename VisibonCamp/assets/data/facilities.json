@@ -5,8 +5,8 @@
       "name": "훈련장",
       "description": "모든 이벤트 판정 +1",
       "cost": {
-        "gold": 60,
-        "wood": 10
+        "gold": 12,
+        "wood": 2
       },
       "effect": {
         "type": "roll_bonus",
@@ -19,8 +19,8 @@
       "name": "지도 제작소",
       "description": "원정 시간 20% 단축",
       "cost": {
-        "gold": 100,
-        "ore": 8
+        "gold": 20,
+        "ore": 2
       },
       "effect": {
         "type": "duration_reduction_percent",
@@ -33,8 +33,8 @@
       "name": "보급 창고",
       "description": "원정 금화 +25%",
       "cost": {
-        "gold": 80,
-        "wood": 15
+        "gold": 16,
+        "wood": 3
       },
       "effect": {
         "type": "gold_bonus_percent",
@@ -47,8 +47,8 @@
       "name": "작전 회의실",
       "description": "동시 원정 +1",
       "cost": {
-        "gold": 150,
-        "wood": 30
+        "gold": 30,
+        "wood": 6
       },
       "effect": {
         "type": "expedition_slots",
@@ -62,8 +62,8 @@
       "description": "모든 사건 판정 +1",
       "requiredStage": 1,
       "cost": {
-        "gold": 250,
-        "ore": 15
+        "gold": 50,
+        "ore": 3
       },
       "effect": {
         "type": "roll_bonus",
@@ -77,8 +77,8 @@
       "description": "원정 금화 +25%",
       "requiredStage": 1,
       "cost": {
-        "gold": 200,
-        "leather": 10
+        "gold": 40,
+        "leather": 2
       },
       "effect": {
         "type": "gold_bonus_percent",
@@ -92,9 +92,9 @@
       "description": "동시 원정 +1",
       "requiredStage": 2,
       "cost": {
-        "gold": 500,
-        "wood": 60,
-        "mana_shard": 5
+        "gold": 100,
+        "wood": 12,
+        "mana_shard": 1
       },
       "effect": {
         "type": "expedition_slots",
@@ -107,8 +107,8 @@
       "description": "원정 금화 +25%",
       "requiredStage": 3,
       "cost": {
-        "gold": 800,
-        "ore": 40
+        "gold": 160,
+        "ore": 8
       },
       "effect": {
         "type": "gold_bonus_percent",
@@ -121,8 +121,8 @@
       "description": "모든 사건 판정 +1",
       "requiredStage": 4,
       "cost": {
-        "gold": 2000,
-        "mana_shard": 30
+        "gold": 400,
+        "mana_shard": 6
       },
       "effect": {
         "type": "roll_bonus",

@@ -11,8 +11,8 @@
       "name": "캠프",
       "description": "천막이 서고 시설이 늘어서기 시작한다",
       "upgradeCost": {
-        "gold": 300,
-        "wood": 40
+        "gold": 60,
+        "wood": 8
       }
     },
     {
@@ -20,9 +20,9 @@
       "name": "작은 마을",
       "description": "목책을 두른 작은 마을",
       "upgradeCost": {
-        "gold": 800,
-        "wood": 80,
-        "ore": 20
+        "gold": 160,
+        "wood": 16,
+        "ore": 4
       }
     },
     {
@@ -30,9 +30,9 @@
       "name": "변두리 성",
       "description": "성벽 일부와 망루가 서고, 멀리 성의 윤곽이 보인다",
       "upgradeCost": {
-        "gold": 2000,
-        "wood": 150,
-        "ore": 80
+        "gold": 400,
+        "wood": 30,
+        "ore": 16
       }
     },
     {
@@ -40,9 +40,9 @@
       "name": "거대한 성",
       "description": "성문과 깃발, 원경의 성이 완성된다",
       "upgradeCost": {
-        "gold": 5000,
-        "ore": 200,
-        "mana_shard": 60
+        "gold": 1000,
+        "ore": 40,
+        "mana_shard": 12
       }
     }
   ]

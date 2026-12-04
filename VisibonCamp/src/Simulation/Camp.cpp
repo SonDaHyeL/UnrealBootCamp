@@ -44,22 +44,33 @@ namespace vc::sim
     void Camp::Init(const GameData& data)
     {
         m_data = data;
+        m_legacy = LegacyState{};                             // 완전히 새 게임일 때만 전설도 비운다
+        m_legacy.perkLevels.assign(m_data.perks.size(), 0);
+        ResetRun();
+    }
+
+    void Camp::ResetRun()
+    {
         m_adventurers.clear();
-        AddMissingStarters(); 
+        AddMissingStarters();
         ResizeAffinity();
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
         m_equipmentStock.assign(m_data.equipment.size(), 0); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
-
         m_regionClears.assign(m_data.regions.size(), 0);
         m_expeditions.clear();
         m_journal.clear();
-        m_dirty = true;
         m_inventory.Clear();
         m_lastSeenTime = 0;
 
         m_stage = 0;
         m_bossDefeated = false;
+        m_endingPending = false;
+        m_expeditionCount = 0;
+        m_bossSlayers.clear();
+
+        m_inventory[Resource::Gold] += GetStartGold();   // 특전: 불씨 주머니
+        m_dirty = true;
     }
 
     void Camp::AddJournal(std::string line)
@@ -125,6 +136,7 @@ namespace vc::sim
 
         m_expeditions.push_back(expedition);   //다 채운 뒤에!
         SortExpeditions();
+        ++m_expeditionCount;                   // 회상용
 
         AddJournal(FillToken(FillToken("{이름이} {지역을} 향해 떠났다.", "이름", JoinNames(party)),
             "지역", region.name));
@@ -205,7 +217,12 @@ namespace vc::sim
             const bool first = !m_bossDefeated;
             m_bossDefeated = true;
             AddJournal("★★★ " + FillToken("{이름이} 마침내 용을 쓰러뜨렸다! ★★★", "이름", names));
-            if (first) AddJournal("  캠프에 전설이 시작된다. 이 이야기는 오래도록 전해질 것이다.");
+            if (first)
+            {
+                AddJournal("  캠프에 전설이 시작된다. 이 이야기는 오래도록 전해질 것이다.");
+                m_endingPending = true;   // 엔딩은 처음 쓰러뜨렸을 때 한 번만
+                m_bossSlayers = names;
+            }
         }
         else if (region.isBoss && !retreat.retreated)
         {
@@ -340,6 +357,12 @@ namespace vc::sim
             {
                 total += m_data.facilities[i].value;
             }
+        }
+        // 전설 특전도 같은 효과로 더해진다 (건설 탭의 "현재 효과"에도 함께 보인다)
+        for (int i = 0; i < static_cast<int>(m_data.perks.size()); ++i)
+        {
+            const LegacyPerkDef& perk = m_data.perks[i];
+            if (!perk.startGold && perk.effect == effect) total += perk.valuePerLevel * m_legacy.perkLevels[i];
         }
         return total;
     }
@@ -670,5 +693,129 @@ namespace vc::sim
                 AddJournal("새 원정지가 열렸다: [" + m_data.regions[i].name + "]");
             }
         }
+    }
+
+    // ========= 엔딩 · 전설 =========
+    void Camp::ContinueAfterEnding()
+    {
+        if (!m_endingPending) return;
+        m_endingPending = false;
+        AddJournal("모닥불은 꺼지지 않았다. 이야기는 계속된다.");   // AddJournal이 dirty 표시
+    }
+
+    int Camp::GetLegendEmbers() const
+    {
+        const LegacyRules& rules = m_data.legacy;
+        int clears = 0;
+        for (int c : m_regionClears) clears += c;
+        return rules.baseEmbers + m_stage * rules.embersPerCampStage + clears / rules.clearsPerEmber;
+    }
+
+    std::vector<std::string> Camp::BuildReminiscence() const
+    {
+        std::vector<std::string> lines;
+        lines.push_back("그런 옛날 이야기가 있단다.");
+        lines.push_back("작은 모닥불 하나에서 시작한 캠프가 있었지.");
+        lines.push_back("캠프는 [" + m_data.campStages[m_stage].name + "]까지 자랐고,");
+        lines.push_back("모험가들은 " + std::to_string(m_expeditionCount) + "번이나 원정을 떠났단다.");
+
+        // 가장 자주 다녀온 곳
+        const auto most = std::max_element(m_regionClears.begin(), m_regionClears.end());
+        if (most != m_regionClears.end() && *most > 0)
+        {
+            const Region& region = m_data.regions[static_cast<size_t>(most - m_regionClears.begin())];
+            lines.push_back("가장 자주 다녀온 곳은 [" + region.name + "], 모두 " + std::to_string(*most) + "번.");
+        }
+
+        // 가장 친한 두 사람
+        int bestA = -1;
+        int bestB = -1;
+        int bestValue = 0;
+        for (int a = 0; a < GetAdventurerCount(); ++a)
+        {
+            for (int b = a + 1; b < GetAdventurerCount(); ++b)
+            {
+                if (GetAffinity(a, b) > bestValue) { bestValue = GetAffinity(a, b); bestA = a; bestB = b; }
+            }
+        }
+        if (bestA >= 0)
+        {
+            const std::string& level = m_data.relationLevels[GetRelationLevel(bestA, bestB)].name;
+            lines.push_back(FillToken(FillToken("그중에서도 {A과} {B은} [" + level + "] 사이였지.",
+                "A", m_adventurers[bestA].name), "B", m_adventurers[bestB].name));
+        }
+
+        const std::string slayers = m_bossSlayers.empty() ? "모험가들" : m_bossSlayers;
+        lines.push_back(FillToken("그리고 마침내, {이름이} 용을 쓰러뜨렸단다.", "이름", slayers));
+        lines.push_back("그 뒤로 어떻게 되었냐고? 그건 말이야…");
+        return lines;
+    }
+
+    bool Camp::BecomeLegend()
+    {
+        if (!m_bossDefeated) return false;
+
+        // 초기화 "전에" 이번 회차를 기록해 둔다
+        const int embers = GetLegendEmbers();
+        const std::string slayers = m_bossSlayers.empty() ? "모험가들" : m_bossSlayers;
+        const std::string tale = "제" + std::to_string(m_legacy.legends + 1) + "회 전설 — " +
+            FillToken("{이름이} 용을 쓰러뜨리다", "이름", slayers) +
+            " (캠프 [" + m_data.campStages[m_stage].name + "] · 원정 " + std::to_string(m_expeditionCount) + "회)";
+
+        m_legacy.embers += embers;
+        ++m_legacy.legends;
+        m_legacy.tales.push_back(tale);
+
+        ResetRun();   // m_legacy는 그대로 남는다 (시작 금화 특전도 여기서 적용)
+
+        AddJournal("그런 옛날 이야기가 있단다…");
+        AddJournal("  " + tale);
+        AddJournal("  전설의 불씨 +" + std::to_string(embers) + " (보유 " + std::to_string(m_legacy.embers) + ")");
+        AddJournal("작은 모닥불 하나에서, 새 이야기가 시작된다.");
+        if (GetStartGold() > 0) AddJournal("  불씨 주머니: 금화 " + std::to_string(GetStartGold()) + "으로 시작");
+        return true;
+    }
+
+    int Camp::GetPerkLevel(int perkIndex) const
+    {
+        return IsValidPerk(perkIndex) ? m_legacy.perkLevels[perkIndex] : 0;
+    }
+
+    int Camp::GetPerkCost(int perkIndex) const
+    {
+        if (!IsValidPerk(perkIndex)) return 0;
+        const LegacyPerkDef& perk = m_data.perks[perkIndex];
+        const int level = m_legacy.perkLevels[perkIndex];
+        return level >= perk.maxLevel ? 0 : perk.costPerLevel * (level + 1);   // 단계가 오를수록 비싸다
+    }
+
+    bool Camp::CanBuyPerk(int perkIndex) const
+    {
+        return IsValidPerk(perkIndex) &&
+            m_legacy.perkLevels[perkIndex] < m_data.perks[perkIndex].maxLevel &&
+            m_legacy.embers >= GetPerkCost(perkIndex);
+    }
+
+    bool Camp::BuyPerk(int perkIndex)
+    {
+        if (!CanBuyPerk(perkIndex)) return false;
+
+        const LegacyPerkDef& perk = m_data.perks[perkIndex];
+        m_legacy.embers -= GetPerkCost(perkIndex);   // ※ 단계를 올리기 "전에" 비용 계산
+        ++m_legacy.perkLevels[perkIndex];
+
+        AddJournal("전설의 불씨로 [" + perk.name + "] 특전을 얻었다. (" +
+            std::to_string(m_legacy.perkLevels[perkIndex]) + " / " + std::to_string(perk.maxLevel) + ")");
+        return true;
+    }
+
+    int Camp::GetStartGold() const
+    {
+        int gold = 0;
+        for (int i = 0; i < static_cast<int>(m_data.perks.size()); ++i)
+        {
+            if (m_data.perks[i].startGold) gold += m_data.perks[i].valuePerLevel * m_legacy.perkLevels[i];
+        }
+        return gold;
     }
 }

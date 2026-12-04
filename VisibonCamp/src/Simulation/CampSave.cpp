@@ -48,6 +48,22 @@ namespace vc::sim
         j["version"] = kSaveVersion;
         j["savedAt"] = m_lastSeenTime;
         j["bossDefeated"] = m_bossDefeated;
+        j["endingPending"] = m_endingPending;
+        j["expeditionCount"] = m_expeditionCount;
+        j["bossSlayers"] = m_bossSlayers;
+
+        // 전설 (회차가 바뀌어도 남는 것)
+        json perks = json::object();   // { "swift_roads": 2, ... } — 0단계는 안 적음
+        for (int i = 0; i < static_cast<int>(m_legacy.perkLevels.size()); ++i)
+        {
+            if (m_legacy.perkLevels[i] > 0) perks[m_data.perks[i].id] = m_legacy.perkLevels[i];
+        }
+        j["legacy"] = {
+            { "embers",  m_legacy.embers },
+            { "legends", m_legacy.legends },
+            { "perks",   perks },
+            { "tales",   m_legacy.tales },
+        };
 
         for (int i = 0; i < static_cast<int>(m_regionClears.size()); ++i)
         {
@@ -350,6 +366,30 @@ namespace vc::sim
             }
 
             const bool bossDefeated = j.value("bossDefeated", false);
+            const bool endingPending = bossDefeated && j.value("endingPending", false);
+            const int expeditionCount = std::max(0, j.value("expeditionCount", 0));
+            std::string bossSlayers = j.value("bossSlayers", std::string{});
+
+            LegacyState legacy;
+            legacy.perkLevels.assign(m_data.perks.size(), 0);
+            if (j.contains("legacy"))
+            {
+                const json& lj = j.at("legacy");
+                legacy.embers = std::max(0, lj.value("embers", 0));
+                legacy.legends = std::max(0, lj.value("legends", 0));
+                legacy.tales = lj.value("tales", std::vector<std::string>{});
+
+                // ※ 지역 변수로 받아 둘 것: value()의 임시 객체에 바로 .items()를 쓰면 반복 중에 사라진다
+                const json perks = lj.value("perks", json::object());
+                for (const auto& item : perks.items())
+                {
+                    const int index = m_data.FindPerkIndex(item.key());
+                    if (index >= 0)
+                    {
+                        legacy.perkLevels[index] = std::clamp(item.value().get<int>(), 0, m_data.perks[index].maxLevel);
+                    }
+                }
+            }
 
 
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──
@@ -366,6 +406,10 @@ namespace vc::sim
             m_stage = stage;
 
             m_bossDefeated = bossDefeated;
+            m_endingPending = endingPending;
+            m_expeditionCount = expeditionCount;
+            m_bossSlayers = std::move(bossSlayers);
+            m_legacy = std::move(legacy);
 
             // 정합성: 원정 목록에 없는데 "원정 중"인 모험가는 쉬게 한다
             for (int i = 0; i < GetAdventurerCount(); ++i)

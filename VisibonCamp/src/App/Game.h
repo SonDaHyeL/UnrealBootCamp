@@ -43,6 +43,7 @@ namespace vc::app
         void DrawPanel(const presentation::StripLayout& layout, sim::TimeSec nowSec);
         void LimitFrameRate(Uint64 frameStartNs) const;
         void Save() const;
+        void StartNewLegend();   // 전설로 남긴 직후: 패널 · 장면 초기화
 
         SDL_FRect PanelRect(const presentation::StripLayout& layout) const;
 

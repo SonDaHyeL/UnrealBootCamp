@@ -25,6 +25,15 @@ namespace vc::sim {
 		std::string text;
 	};
 
+	// 전설: 회차가 바뀌어도 남는 것
+	struct LegacyState
+	{
+		int embers = 0;                   // 전설의 불씨 (쓸 수 있는 양)
+		int legends = 0;                  // 전설로 남긴 횟수
+		std::vector<int> perkLevels;      // 특전별 단계 (m_data.perks와 같은 순서)
+		std::vector<std::string> tales;   // 지난 회차 한 줄 기록
+	};
+
 	class Camp {
 	public:
 		// 데이터로 초기화. 프로토타입인 지금은 레인저 1명으로 시작
@@ -108,6 +117,19 @@ namespace vc::sim {
 
 		bool IsBossDefeated() const { return m_bossDefeated; }
 
+		// ── 엔딩 · 전설 ──
+		bool IsEndingPending() const { return m_endingPending; }   // 엔딩 화면을 띄워야 하나
+		void ContinueAfterEnding();                                // "계속 키우기"
+		std::vector<std::string> BuildReminiscence() const;        // 회상 문장들
+		int GetLegendEmbers() const;                               // 지금 전설로 남기면 받을 불씨
+		bool BecomeLegend();                                       // "전설로 남기기": 회차 초기화 (전설은 남김)
+
+		const LegacyState& GetLegacy() const { return m_legacy; }
+		int GetPerkLevel(int perkIndex) const;
+		int GetPerkCost(int perkIndex) const;                      // 다음 단계 비용 (최고 단계면 0)
+		bool CanBuyPerk(int perkIndex) const;
+		bool BuyPerk(int perkIndex);
+
 	private:
 		GameData m_data;  // 정의 데이터 사본. 데이터의 양이 작아 복사가 쌈. + 수명 주기 관리 용이함
 		
@@ -123,6 +145,15 @@ namespace vc::sim {
 
 		bool m_dirty = false;                // 저장이 필요한 변화가 있었나
 		bool m_bossDefeated = false;   // 최종 보스를 쓰러뜨렸나 (4-4 엔딩의 조건)
+
+		void ResetRun();          // 회차 데이터만 처음으로 (Init · BecomeLegend가 같이 쓴다)
+		int GetStartGold() const; // 특전: 새 회차 시작 금화
+		bool IsValidPerk(int i) const { return i >= 0 && i < static_cast<int>(m_data.perks.size()); }
+
+		LegacyState m_legacy;            // ※ ResetRun이 건드리지 않는다
+		bool m_endingPending = false;    // 용을 처음 쓰러뜨렸고 아직 선택 전
+		int m_expeditionCount = 0;       // 이번 회차에 떠난 원정 수 (회상용)
+		std::string m_bossSlayers;       // 용을 쓰러뜨린 파티 이름 (회상용)
 
 		std::vector<Adventurer> m_adventurers;
 		std::vector<std::string> m_journal;       // 모험 일지 벡터 선언

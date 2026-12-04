@@ -539,6 +539,142 @@ namespace vc::presentation
             ImGui::SliderFloat("미리보기 시각", &display.previewHour, 0.0f, 24.0f, "%.1f시");
             ImGui::EndDisabled();
         }
+
+        // ---엔딩 · 전설---
+        const ImVec4 kGold(1.0f, 0.85f, 0.4f, 1.0f);
+        constexpr double kReminiscenceLineSec = 1.6;   // 회상 한 줄이 나오는 간격
+
+        // 엔딩 화면과 전설 탭이 같이 쓰는 확인 단계
+        void DrawLegendConfirm(const Camp& camp, CampPanelState& state, PanelAction& action)
+        {
+            ImGui::TextColored(kGold, "정말 전설로 남길까요?");
+            ImGui::TextWrapped("캠프 · 모험가 · 자원 · 장비가 모두 처음으로 돌아가요. "
+                "전설의 불씨(+%d)와 특전, 전설 기록만 남아요.", camp.GetLegendEmbers());
+            ImGui::Spacing();
+            if (ImGui::Button("네, 전설로 남길게요", ImVec2(180.0f, 0.0f)))
+            {
+                action.becomeLegend = true;
+                state.confirmLegend = false;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("아니요", ImVec2(100.0f, 0.0f))) state.confirmLegend = false;
+        }
+
+        // 엔딩: 회상 문장이 한 줄씩 → 선택
+        void DrawEndingView(const Camp& camp, CampPanelState& state, PanelAction& action)
+        {
+            const double now = ImGui::GetTime();
+            if (state.endingStartTime < 0.0) state.endingStartTime = now;   // 처음 열린 순간부터
+
+            const std::vector<std::string> lines = camp.BuildReminiscence();
+            const int total = static_cast<int>(lines.size());
+            const int shown = std::min(total, 1 + static_cast<int>((now - state.endingStartTime) / kReminiscenceLineSec));
+
+            ImGui::Spacing();
+            for (int i = 0; i < shown; ++i)
+            {
+                if (i == 0) ImGui::TextColored(kGold, "%s", lines[i].c_str());
+                else ImGui::TextWrapped("%s", lines[i].c_str());
+                ImGui::Spacing();
+            }
+            if (shown < total)
+            {
+                if (ImGui::SmallButton("넘기기")) state.endingStartTime = now - kReminiscenceLineSec * total;
+                return;
+            }
+
+            ImGui::Separator();
+            if (state.confirmLegend)
+            {
+                DrawLegendConfirm(camp, state, action);
+                return;
+            }
+            ImGui::TextUnformatted("이 이야기를 어떻게 할까요?");
+            ImGui::Spacing();
+            if (ImGui::Button("계속 키우기", ImVec2(160.0f, 0.0f))) action.continueAfterEnding = true;
+            ImGui::SameLine();
+            ImGui::TextDisabled("지금 캠프 그대로 계속해요.");
+            if (ImGui::Button("전설로 남기기", ImVec2(160.0f, 0.0f))) state.confirmLegend = true;
+            ImGui::SameLine();
+            ImGui::TextDisabled("처음부터 다시 · 전설의 불씨 +%d", camp.GetLegendEmbers());
+            ImGui::Spacing();
+            ImGui::TextDisabled("계속 키우다가도 [전설] 탭에서 언제든 전설로 남길 수 있어요.");
+        }
+
+        // 전설 탭: 불씨 · 특전 · 전설로 남기기 · 지난 전설
+        void DrawLegendTab(const Camp& camp, CampPanelState& state, PanelAction& action)
+        {
+            const LegacyState& legacy = camp.GetLegacy();
+            ImGui::TextColored(kGold, "전설의 불씨: %d", legacy.embers);
+            ImGui::SameLine();
+            ImGui::TextDisabled("   남긴 전설: %d", legacy.legends);
+            ImGui::Separator();
+
+            // ── 특전 ──
+            const std::vector<LegacyPerkDef>& perks = camp.GetData().perks;
+            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
+            if (ImGui::BeginTable("perks", 4, flags))
+            {
+                ImGui::TableSetupColumn("특전");
+                ImGui::TableSetupColumn("효과 (단계마다)");
+                ImGui::TableSetupColumn("단계");
+                ImGui::TableSetupColumn("");
+                ImGui::TableHeadersRow();
+
+                for (int i = 0; i < static_cast<int>(perks.size()); ++i)
+                {
+                    const LegacyPerkDef& perk = perks[i];
+                    const int level = camp.GetPerkLevel(i);
+                    ImGui::PushID(i);
+                    ImGui::TableNextRow();
+
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(perk.name.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::TextUnformatted(perk.description.c_str());
+                    ImGui::TableNextColumn();
+                    ImGui::Text("%d / %d", level, perk.maxLevel);
+                    ImGui::TableNextColumn();
+                    if (level >= perk.maxLevel)
+                    {
+                        ImGui::TextDisabled("최고");
+                    }
+                    else
+                    {
+                        const std::string label = "불씨 " + std::to_string(camp.GetPerkCost(i));
+                        ImGui::BeginDisabled(!camp.CanBuyPerk(i));
+                        if (ImGui::SmallButton(label.c_str())) action.buyPerk = i;
+                        ImGui::EndDisabled();
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndTable();
+            }
+            ImGui::Separator();
+
+            // ── 전설로 남기기 ──
+            if (!camp.IsBossDefeated())
+            {
+                ImGui::TextDisabled("용을 쓰러뜨리면 이 캠프를 전설로 남길 수 있어요.");
+            }
+            else if (state.confirmLegend)
+            {
+                DrawLegendConfirm(camp, state, action);
+            }
+            else
+            {
+                const std::string label = "전설로 남기기 (불씨 +" + std::to_string(camp.GetLegendEmbers()) + ")";
+                if (ImGui::Button(label.c_str())) state.confirmLegend = true;
+            }
+
+            // ── 지난 전설 ──
+            if (!legacy.tales.empty())
+            {
+                ImGui::Separator();
+                ImGui::TextUnformatted("전해 내려오는 이야기");
+                for (const std::string& tale : legacy.tales) ImGui::TextWrapped("· %s", tale.c_str());
+            }
+        }
       
     }
 
@@ -546,6 +682,13 @@ namespace vc::presentation
         DisplaySettings& display, float currentHour)
     {
         PanelAction action;
+        if (camp.IsEndingPending())   // 엔딩: 탭 대신 회상 장면
+        {
+            DrawEndingView(camp, state, action);
+            return action;
+        }
+        state.endingStartTime = -1.0;   // 다음 엔딩은 처음부터
+
         if (ImGui::BeginTabBar("campTabs"))
         {
             if (ImGui::BeginTabItem("원정"))
@@ -567,6 +710,14 @@ namespace vc::presentation
             {
                 DrawBuildTab(camp, action);
                 ImGui::EndTabItem();
+            }
+            if (camp.IsBossDefeated() || camp.GetLegacy().legends > 0)   // 용을 잡았거나 전설이 있을 때만
+            {
+                if (ImGui::BeginTabItem("전설"))
+                {
+                    DrawLegendTab(camp, state, action);
+                    ImGui::EndTabItem();
+                }
             }
             if (ImGui::BeginTabItem("인벤토리"))
             {

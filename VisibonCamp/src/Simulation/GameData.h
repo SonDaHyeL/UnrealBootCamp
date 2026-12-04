@@ -103,6 +103,27 @@ namespace vc::sim
         int staminaPartialCost = 1;
     };
 
+    // 전설 특전 (legacy.json). 회차가 바뀌어도 남는 보너스
+    struct LegacyPerkDef
+    {
+        std::string id;
+        std::string name;
+        std::string description;
+        bool startGold = false;                            // true면 새 회차 시작 금화 (effect는 안 씀)
+        FacilityEffect effect = FacilityEffect::RollBonus; // 시설 효과에 더해진다
+        int valuePerLevel = 0;
+        int costPerLevel = 1;                              // 다음 단계 비용 = costPerLevel × (단계 + 1)
+        int maxLevel = 1;
+    };
+
+    // 전설로 남길 때 받는 불씨 계산
+    struct LegacyRules
+    {
+        int baseEmbers = 3;
+        int embersPerCampStage = 1;
+        int clearsPerEmber = 5;    // 지역 완주 합 ÷ 이 값
+    };
+
     struct GameData
     {
         GameRules rules;
@@ -118,6 +139,18 @@ namespace vc::sim
         int dialogueIntervalMinSec = 60;     // 대화를 시도하는 간격 (무작위 범위)
         int dialogueIntervalMaxSec = 150;
         double dialogueLineSec = 3.5;        // 대사 한 줄이 떠 있는 시간
+
+        LegacyRules legacy;
+        std::vector<LegacyPerkDef> perks;
+
+        int FindPerkIndex(const std::string& id) const   // 없으면 -1
+        {
+            for (int i = 0; i < static_cast<int>(perks.size()); ++i)
+            {
+                if (perks[i].id == id) return i;
+            }
+            return -1;
+        }
 
         // 없으면 nullptr
         const JobDef* FindJob(Job job) const

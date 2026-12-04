@@ -25,6 +25,10 @@ namespace vc::presentation
         int unequipSlot = -1;
 
         bool upgradeCamp = false;   // 캠프 성장 버튼
+
+        bool continueAfterEnding = false;   // 엔딩: 계속 키우기
+        bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)
+        int buyPerk = -1;                   // 얻을 전설 특전
     };
 
     struct CampPanelState
@@ -33,6 +37,9 @@ namespace vc::presentation
         std::vector<int> party;    // 체크한 모험가들 (체크한 순서 = 첫 번째가 리더)
         int selectedRegion = 0;
         std::size_t lastJournalSize = 0;
+
+        double endingStartTime = -1.0;      // 회상이 시작된 ImGui 시각 (-1 = 아직)
+        bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
     };
 
     // ImGui::Begin() ~ ImGui::End() 사이에서 호출
