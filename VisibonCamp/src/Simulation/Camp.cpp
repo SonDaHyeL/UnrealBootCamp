@@ -1166,7 +1166,9 @@ namespace vc::sim
     bool Camp::IsDialogueEligible(int dialogueIndex, int a, int b) const
     {
         const DialogueDef& def = m_data.dialogues[dialogueIndex];
-        if (GetRelationLevel(a, b) < def.minLevel) return false;
+        const int level = GetRelationLevel(a, b);
+        if (level < def.minLevel) return false;
+        if (def.maxLevel >= 0 && level > def.maxLevel) return false;
         if (!OrderForDialogue(def, a, b)) return false;   // 특성 조건 (a, b는 복사본이라 바꿔도 괜찮다)
         if (!def.jobs.empty())
         {

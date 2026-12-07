@@ -406,11 +406,16 @@ namespace vc::data
                 DialogueDef def;
                 def.id = dj.at("id").get<std::string>();
                 def.minLevel = dj.value("minLevel", 0);
+                def.maxLevel = dj.value("maxLevel", -1);
                 def.jobs = dj.value("jobs", std::vector<std::string>{});
 
                 if (def.minLevel < 0 || def.minLevel >= static_cast<int>(data.relationLevels.size()))
                 {
                     throw std::runtime_error("대화 " + def.id + "의 minLevel이 범위 밖");
+                }
+                if (def.maxLevel != -1 && (def.maxLevel < def.minLevel || def.maxLevel >= static_cast<int>(data.relationLevels.size())))
+                {
+                    throw std::runtime_error("대화 " + def.id + "의 maxLevel이 범위 밖");
                 }
                 if (!def.jobs.empty() && def.jobs.size() != 2)
                 {

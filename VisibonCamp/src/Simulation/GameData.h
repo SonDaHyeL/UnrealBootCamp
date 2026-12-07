@@ -163,6 +163,7 @@ namespace vc::sim
     {
         std::string id;
         int minLevel = 0;                // 필요한 관계 단계 (relationLevels 번호)
+        int maxLevel = -1;               // 이 단계까지만 (-1 = 끝없음). 낯선 사이의 어색한 대화가 친해진 뒤엔 안 나오게
         std::vector<std::string> jobs;   // 비어 있으면 아무 두 사람, 아니면 이 두 직업의 조합만
         // 특성 조건 (0~2개): A가 traits[0]을, B가 traits[1]을 가져야 한다. 순서가 반대면 A · B를 바꿔 맞춘다
         std::vector<std::string> traits;
