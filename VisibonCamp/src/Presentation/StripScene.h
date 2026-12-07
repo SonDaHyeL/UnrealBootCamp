@@ -79,6 +79,11 @@ namespace vc::presentation
         void StartTalk(int a, int b, std::vector<vc::sim::TalkLine> lines, double lineSec);
         bool IsTalking() const { return m_talk.active; }
 
+        // 혼잣말. 장소가 정해진 혼잣말은 앉아 있지 않은 사람만 (자리에서 일으켜 세우지 않게)
+        bool CanWalkForMonologue(int index) const;
+        // placeFacility >= 0: 그 건물 앞으로 / atCampfire: 모닥불 곁으로 걸어가서 말한다. 둘 다 아니면 그 자리에서 바로
+        void StartMonologue(int index, std::string text, int placeFacility, bool atCampfire, double showSec, double appTime);
+
         // 마우스를 올린 물체의 말풍선 (건물 · 유물 진열대). enabled = false면 끈다 (패널 위 등)
         void UpdateHover(const vc::sim::Camp& camp, SDL_FPoint mouse, bool enabled, double appTime);
 
@@ -112,11 +117,19 @@ namespace vc::presentation
             double poseTime = 0.0;                                             // 이 자세가 된 뒤 흐른 시간 (쉬기 · 서 있기 애니메이션)
             bool sitting = false;                                              // 쉬는 중 앉아 있나 (돌아다니기 ↔ 앉아 쉬기)
             int seat = -1;                                                     // 앉으려고 잡은 자리 (-1 = 없음). 걸어가는 중에도 잡혀 있어 다른 사람이 못 앉는다
-            double activityUntil = 0.0;                                        // 다음에 돌아다니기/앉기를 바꿀 시각
+            bool standing = false;                                             // 쉬는 중 걷다가 잠깐 멈춰 서 있나
+            double activityUntil = 0.0;                                       // 다음에 돌아다니기/앉기를 바꿀 시각
 
             bool pendingBubble = false;
             double bubbleUntil = 0.0;
-            const char* bubbleText = "다녀왔어요!";   // 자리에 도착했을 때 말풍선 (귀환 / 새로 합류)
+            std::string bubbleText = "다녀왔어요!";   // 말풍선 글 (귀환 / 새로 합류 / 혼잣말)
+
+            // 혼잣말: 장소가 정해진 것은 거기까지 걸어간 뒤 멈춰 서서 말한다
+            bool monologueWalking = false;   // 혼잣말 장소로 걸어가는 중
+            std::string monologueText;       // 도착하면 띄울 말
+            double monologueSec = 0.0;
+            bool hasLookAt = false;          // 서 있을 때 모닥불 대신 이쪽(lookAtX)을 바라본다 (건물 앞 혼잣말)
+            float lookAtX = 0.0f;
         };
 
         // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)

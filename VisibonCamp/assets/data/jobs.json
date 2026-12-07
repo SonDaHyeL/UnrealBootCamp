@@ -88,6 +88,91 @@
         "intellect": 3,
         "vitality": 2
       }
+    },
+    {
+      "id": "rogue",
+      "name": "도적",
+      "description": "어둠 속을 소리 없이 움직인다. 요령이 아주 높다. (모집으로만 만난다)",
+      "tint": [ 150, 150, 175 ],
+      "sprites": {
+        "walk": "sprites/rogue.png",
+        "rest": "sprites/rogue_rest.png",
+        "idle": "sprites/rogue_idle.png"
+      },
+      "stats": {
+        "might": 2,
+        "cunning": 5,
+        "intellect": 1,
+        "vitality": 2
+      }
+    },
+    {
+      "id": "knight",
+      "name": "기사",
+      "description": "무거운 갑옷으로 끝까지 버틴다. 활력이 아주 높다. (모집으로만 만난다)",
+      "tint": [ 200, 215, 235 ],
+      "sprites": {
+        "walk": "sprites/knight.png",
+        "rest": "sprites/knight_rest.png",
+        "idle": "sprites/knight_idle.png"
+      },
+      "stats": {
+        "might": 3,
+        "cunning": 1,
+        "intellect": 1,
+        "vitality": 5
+      }
+    },
+    {
+      "id": "alchemist",
+      "name": "연금술사",
+      "description": "약병과 폭약으로 길을 연다. 지능과 요령이 높다. (모집으로만 만난다)",
+      "tint": [ 225, 165, 255 ],
+      "sprites": {
+        "walk": "sprites/alchemist.png",
+        "rest": "sprites/alchemist_rest.png",
+        "idle": "sprites/alchemist_idle.png"
+      },
+      "stats": {
+        "might": 1,
+        "cunning": 3,
+        "intellect": 5,
+        "vitality": 1
+      }
+    },
+    {
+      "id": "monk",
+      "name": "수도승",
+      "description": "맨손으로 싸우고 마음을 다스린다. 모든 능력이 고르다. (모집으로만 만난다)",
+      "tint": [ 255, 195, 120 ],
+      "sprites": {
+        "walk": "sprites/monk.png",
+        "rest": "sprites/monk_rest.png",
+        "idle": "sprites/monk_idle.png"
+      },
+      "stats": {
+        "might": 3,
+        "cunning": 2,
+        "intellect": 2,
+        "vitality": 3
+      }
+    },
+    {
+      "id": "druid",
+      "name": "드루이드",
+      "description": "숲의 목소리를 듣는다. 지능과 활력이 좋다. (모집으로만 만난다)",
+      "tint": [ 120, 200, 160 ],
+      "sprites": {
+        "walk": "sprites/druid.png",
+        "rest": "sprites/druid_rest.png",
+        "idle": "sprites/druid_idle.png"
+      },
+      "stats": {
+        "might": 1,
+        "cunning": 2,
+        "intellect": 4,
+        "vitality": 3
+      }
     }
   ]
 }

@@ -169,6 +169,17 @@ namespace vc::sim
         std::vector<DialogueLine> lines;
     };
 
+    // 혼잣말 (monologues.json). 한 사람이 혼자 하는 한마디
+    struct MonologueDef
+    {
+        std::string id;
+        std::string text;                  // {name} = 말하는 사람 이름
+        std::string place;                 // 비어 있으면 아무 데서나. "campfire" 또는 시설 id면 거기로 걸어가서 말한다
+        int placeFacility = -1;            // place가 시설이면 그 번호 (불러올 때 채움)
+        std::vector<std::string> jobs;     // 비어 있으면 누구나, 아니면 이 직업 중 하나
+        std::vector<std::string> traits;   // 비어 있으면 누구나, 아니면 이 특성 중 하나라도 가진 사람
+    };
+
     // 피로 · 부상 · 후퇴 규칙 (rules.json)
     struct GameRules
     {
@@ -225,6 +236,11 @@ namespace vc::sim
         int dialogueIntervalMinSec = 60;     // 대화를 시도하는 간격 (무작위 범위)
         int dialogueIntervalMaxSec = 150;
         double dialogueLineSec = 3.5;        // 대사 한 줄이 떠 있는 시간
+
+        std::vector<MonologueDef> monologues;
+        int monologueIntervalMinSec = 20;    // 혼잣말을 시도하는 간격 (무작위 범위)
+        int monologueIntervalMaxSec = 45;
+        double monologueSec = 4.5;           // 혼잣말 말풍선이 떠 있는 시간
 
         LegacyRules legacy;
         std::vector<LegacyPerkDef> perks;

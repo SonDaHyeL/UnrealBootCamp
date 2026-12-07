@@ -46,6 +46,7 @@ namespace vc::sim
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
         m_storage.assign(kStorageSlotCount, ItemStack{}); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
+        m_monologueSeen.assign(m_data.monologues.size(), 0);
         m_regionClears.assign(m_data.regions.size(), 0);
         m_candidates.clear();
         m_candidatesRefreshAt = 0;   // 첫 Update에서 뽑는다
@@ -1251,6 +1252,48 @@ namespace vc::sim
         {
             AddJournal("  " + m_adventurers[line.speaker].name + ": \"" + line.text + "\"");
         }
+    }
+
+    // ========= 혼잣말 =========
+    int Camp::PickMonologue(int adventurerIndex, bool canWalk, std::uint32_t random) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return -1;
+        const std::string jobId = JobIdOf(adventurerIndex);
+
+        int minSeen = std::numeric_limits<int>::max();
+        std::vector<int> candidates;
+        for (int i = 0; i < static_cast<int>(m_data.monologues.size()); ++i)
+        {
+            const MonologueDef& def = m_data.monologues[i];
+            if (!def.place.empty() && !canWalk) continue;
+            if (def.placeFacility >= 0 && !IsBuilt(def.placeFacility)) continue;   // 아직 안 지은 건물
+            if (!def.jobs.empty() && std::find(def.jobs.begin(), def.jobs.end(), jobId) == def.jobs.end()) continue;
+            if (!def.traits.empty())
+            {
+                const bool any = std::any_of(def.traits.begin(), def.traits.end(),
+                    [&](const std::string& t) { return HasTrait(adventurerIndex, m_data.FindTraitIndex(t)); });
+                if (!any) continue;
+            }
+            const int seen = (i < static_cast<int>(m_monologueSeen.size())) ? m_monologueSeen[i] : 0;
+            if (seen < minSeen)
+            {
+                minSeen = seen;
+                candidates.clear();
+            }
+            if (seen == minSeen) candidates.push_back(i);
+        }
+        if (candidates.empty()) return -1;
+        return candidates[random % candidates.size()];
+    }
+
+    std::string Camp::BuildMonologue(int monologueIndex, int adventurerIndex) const
+    {
+        return FillToken(m_data.monologues[monologueIndex].text, "name", m_adventurers[adventurerIndex].name);
+    }
+
+    void Camp::RecordMonologue(int monologueIndex)
+    {
+        if (monologueIndex >= 0 && monologueIndex < static_cast<int>(m_monologueSeen.size())) ++m_monologueSeen[monologueIndex];
     }
 
     // ========= 지역 해금 =========

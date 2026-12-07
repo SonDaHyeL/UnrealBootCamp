@@ -137,6 +137,12 @@ namespace vc::sim {
 		std::vector<TalkLine> BuildDialogue(int dialogueIndex, int a, int b) const;   // 이름 · 조사 채우기
 		void RecordDialogue(int dialogueIndex, int a, int b);                         // 본 횟수 + 일지
 
+		// ── 혼잣말 ──
+		// 이 사람이 지금 할 수 있는 혼잣말 중 하나 (덜 한 것 우선). canWalk = false면 장소가 정해진 것은 빼고. 없으면 -1
+		int PickMonologue(int adventurerIndex, bool canWalk, std::uint32_t random) const;
+		std::string BuildMonologue(int monologueIndex, int adventurerIndex) const;   // {name} 채우기
+		void RecordMonologue(int monologueIndex);                                    // 한 횟수 (저장 안 함, 일지에도 안 남김)
+
 		// ── 엔딩 · 전설 ──
 		bool IsBossDefeated() const { return m_bossDefeated; }
 		bool IsEndingPending() const { return m_endingPending; }   // 엔딩 화면을 띄워야 하나
@@ -240,6 +246,7 @@ namespace vc::sim {
 		std::vector<int> m_regionClears;         // 지역별 완주 횟수 (m_data.regions와 같은 순서)
 		std::vector<int> m_affinity;             // n×n 대칭 표: [a * n + b]
 		std::vector<int> m_dialogueSeen;         // 대화별 본 횟수 (m_data.dialogues와 같은 순서)
+		std::vector<int> m_monologueSeen;        // 혼잣말별 한 횟수 (m_data.monologues와 같은 순서, 저장 안 함)
 		int m_stage = 0;                         // 캠프 단계
 		std::vector<Adventurer> m_candidates;    // 모집 후보
 		TimeSec m_candidatesRefreshAt = 0;       // 다음 후보 교체 시각 (0 = 아직 안 뽑음 → 다음 Update에서)

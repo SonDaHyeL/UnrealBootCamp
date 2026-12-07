@@ -195,6 +195,7 @@ namespace vc::app
             m_scene.Update(m_camp, layout, dt, appTime);
             m_sky.Update(layout, m_display, m_background.GetHour(), dt, appTime);
             UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
+            UpdateMonologue(appTime);      // 쉬는 한 사람의 혼잣말
             PlaceNotes(layout);
 
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
@@ -444,6 +445,31 @@ namespace vc::app
         const sim::GameData& data = m_camp.GetData();
         std::uniform_real_distribution<double> wait(data.dialogueIntervalMinSec, data.dialogueIntervalMaxSec);
         m_nextTalkTime = appTime + wait(m_rng);
+    }
+
+    void Game::UpdateMonologue(double appTime)
+    {
+        const sim::GameData& data = m_camp.GetData();
+        if (appTime < m_nextMonologueTime) return;
+        std::uniform_real_distribution<double> wait(data.monologueIntervalMinSec, data.monologueIntervalMaxSec);
+        m_nextMonologueTime = appTime + wait(m_rng);   // 성공하든 못 하든 다음 시도는 한참 뒤에
+        if (data.monologues.empty()) return;
+
+        std::vector<int> idle = m_scene.GetIdleAdventurers(m_camp, appTime);   // 대화 중 · 말풍선이 떠 있는 사람은 빠진다
+        if (idle.empty()) return;
+        std::shuffle(idle.begin(), idle.end(), m_rng);
+
+        for (const int who : idle)
+        {
+            const int index = m_camp.PickMonologue(who, m_scene.CanWalkForMonologue(who), m_rng());
+            if (index < 0) continue;
+
+            const sim::MonologueDef& def = data.monologues[index];
+            m_scene.StartMonologue(who, m_camp.BuildMonologue(index, who), def.placeFacility,
+                def.place == "campfire", data.monologueSec, appTime);
+            m_camp.RecordMonologue(index);
+            return;
+        }
     }
 
     void Game::UpdateCampfireTalk(double appTime)

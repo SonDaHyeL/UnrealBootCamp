@@ -77,6 +77,10 @@ namespace vc::app
         std::mt19937 m_rng{ std::random_device{}() };   // 연출용 난수 (저장되지 않으니 시드가 필요 없다)
         double m_nextTalkTime = 0.0;
 
+        // ── 혼잣말 ──
+        void UpdateMonologue(double appTime);
+        double m_nextMonologueTime = 10.0;   // 켜자마자 말하지 않게 조금 뒤부터
+
         // ── 큰 책 · 건물 쪽지 ──
         void PlaceNotes(const presentation::StripLayout& layout);   // 열린 쪽지의 이번 프레임 자리
         bool AnyUiOpen() const { return m_panelOpen || !m_panelState.openNotes.empty(); }

@@ -445,6 +445,43 @@ namespace vc::data
                 data.dialogues.push_back(def);   // 다 채운 뒤에
             }
 
+            // ── 혼잣말 (시설 · 직업 · 특성 다음: place · jobs · traits 검사) ──
+            const json monologues = ReadOrThrow(dataDir / "monologues.json");
+            if (monologues.contains("intervalSec"))
+            {
+                const json& interval = monologues.at("intervalSec");
+                data.monologueIntervalMinSec = interval.at(0).get<int>();
+                data.monologueIntervalMaxSec = interval.at(1).get<int>();
+            }
+            data.monologueSec = monologues.value("showSec", data.monologueSec);
+            if (data.monologueIntervalMinSec <= 0 || data.monologueIntervalMaxSec < data.monologueIntervalMinSec)
+            {
+                throw std::runtime_error("혼잣말 간격(intervalSec)이 이상함");
+            }
+            for (const json& mj : monologues.at("monologues"))
+            {
+                MonologueDef def;
+                def.id = mj.at("id").get<std::string>();
+                def.text = mj.at("text").get<std::string>();
+                def.place = mj.value("place", std::string{});
+                if (!def.place.empty() && def.place != "campfire")
+                {
+                    def.placeFacility = data.FindFacilityIndex(def.place);
+                    if (def.placeFacility < 0) throw std::runtime_error("혼잣말 " + def.id + "의 place에 없는 시설: " + def.place);
+                }
+                def.jobs = mj.value("jobs", std::vector<std::string>{});
+                for (const std::string& jobId : def.jobs)
+                {
+                    if (data.FindJobIndex(jobId) < 0) throw std::runtime_error("혼잣말 " + def.id + "의 jobs에 없는 직업: " + jobId);
+                }
+                def.traits = mj.value("traits", std::vector<std::string>{});
+                for (const std::string& traitId : def.traits)
+                {
+                    if (data.FindTraitIndex(traitId) < 0) throw std::runtime_error("혼잣말 " + def.id + "의 traits에 없는 특성: " + traitId);
+                }
+                data.monologues.push_back(def);
+            }
+
             // ── 전설 (불씨 · 특전) ──
             const json legacy = ReadOrThrow(dataDir / "legacy.json");
             const json& embers = legacy.at("embers");

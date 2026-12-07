@@ -1,0 +1,40 @@
+{
+  "intervalSec": [ 20, 45 ],
+  "showSec": 4.5,
+  "monologues": [
+    { "id": "any_weather", "text": "오늘은 하늘이 맑네." },
+    { "id": "any_boots", "text": "신발 밑창이 또 닳았어..." },
+    { "id": "any_hum", "text": "흠흠~ 흠~" },
+    { "id": "any_stretch", "text": "으으, 허리야." },
+    { "id": "any_home", "text": "고향 사람들은 잘 지내려나." },
+    { "id": "any_stars", "text": "밤이 되면 별이 잘 보이겠다." },
+
+    { "id": "fire_warm", "place": "campfire", "text": "불 곁은 언제나 따뜻해." },
+    { "id": "fire_wood", "place": "campfire", "text": "장작이 좀 모자라 보이는데." },
+    { "id": "fire_spark", "place": "campfire", "text": "불똥이 춤추는 것 같아." },
+
+    { "id": "train_swing", "place": "training_ground", "text": "한 번만 더 휘둘러 볼까." },
+    { "id": "map_new", "place": "cartographer", "text": "새 지도가 나왔으려나?" },
+    { "id": "store_count", "place": "storehouse", "text": "보급품은... 아직 넉넉하군." },
+    { "id": "war_plan", "place": "war_room", "text": "다음 원정은 어디로 가게 될까." },
+    { "id": "drill_sweat", "place": "drill_yard", "text": "여긴 지나가기만 해도 땀이 나." },
+    { "id": "wagon_look", "place": "merchant_wagon", "text": "오, 저건 처음 보는 물건인데?" },
+    { "id": "hall_quiet", "place": "command_hall", "text": "여기 오면 괜히 자세를 바로 하게 돼." },
+    { "id": "heroes_name", "place": "hall_of_heroes", "text": "언젠가 내 이름도 여기 걸리겠지." },
+
+    { "id": "warrior_blade", "jobs": [ "warrior", "knight" ], "text": "칼날을 한 번 더 갈아 둬야겠어." },
+    { "id": "ranger_tracks", "jobs": [ "ranger", "druid" ], "text": "이 발자국... 여우인가?" },
+    { "id": "mage_rune", "jobs": [ "mage", "alchemist" ], "text": "이 문양, 어디서 봤더라." },
+    { "id": "cleric_pray", "jobs": [ "cleric", "monk" ], "text": "오늘도 모두 무사하기를." },
+    { "id": "bard_rhyme", "jobs": [ "bard" ], "text": "모닥불... 모험... 운이 안 맞네." },
+    { "id": "rogue_coin", "jobs": [ "rogue" ], "text": "어라, 이 동전은 언제 주웠지?" },
+
+    { "id": "trait_glutton", "traits": [ "glutton" ], "text": "배고프다... 저녁은 아직인가?" },
+    { "id": "trait_lazy", "traits": [ "lazy" ], "text": "조금만 누워 있다 갈까." },
+    { "id": "trait_diligent", "traits": [ "diligent" ], "text": "할 일을 적어 둬야지. 하나, 둘..." },
+    { "id": "trait_timid", "traits": [ "timid" ], "text": "방금 저 소리, 뭐였지...?" },
+    { "id": "trait_brave", "traits": [ "brave" ], "text": "다음엔 더 깊이 들어가 보고 싶어." },
+    { "id": "trait_bookworm", "traits": [ "bookworm" ], "place": "cartographer", "text": "여기 책 좀 빌려 가도 되려나." },
+    { "id": "trait_grumpy", "traits": [ "grumpy" ], "text": "다들 왜 이렇게 시끄러운 거야." }
+  ]
+}

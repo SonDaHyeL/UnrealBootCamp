@@ -1,5 +1,5 @@
 ﻿{
-  "intervalSec": [ 10, 25 ],
+  "intervalSec": [ 30, 120 ],
   "lineSec": 3.5,
   "dialogues": [
     {
@@ -124,6 +124,56 @@
       "lines": [
         { "who": "bard", "text": "{warrior}, 오늘 싸움을 노래로 지어 봤는데 들어 볼래요?" },
         { "who": "warrior", "text": "...내가 넘어진 부분은 빼 줘." }
+      ]
+    },
+
+    {
+      "id": "rogue_knight",
+      "minLevel": 0,
+      "jobs": [ "rogue", "knight" ],
+      "lines": [
+        { "who": "knight", "text": "{rogue}, 내 지갑이 가벼워진 것 같은데." },
+        { "who": "rogue", "text": "기분 탓이에요. 갑옷이 무거워서 그래요." }
+      ]
+    },
+
+    {
+      "id": "alchemist_mage",
+      "minLevel": 0,
+      "jobs": [ "alchemist", "mage" ],
+      "lines": [
+        { "who": "alchemist", "text": "마법이요? 그거 그냥 비싼 화학 아닌가요?" },
+        { "who": "mage", "text": "{alchemist}, 그 말 취소해요. 지금 당장." }
+      ]
+    },
+
+    {
+      "id": "monk_warrior",
+      "minLevel": 1,
+      "jobs": [ "monk", "warrior" ],
+      "lines": [
+        { "who": "warrior", "text": "{monk}, 정말 맨손으로 싸워요? 검 하나 빌려줄까요?" },
+        { "who": "monk", "text": "손이 두 개나 있는걸요." }
+      ]
+    },
+
+    {
+      "id": "druid_ranger",
+      "minLevel": 0,
+      "jobs": [ "druid", "ranger" ],
+      "lines": [
+        { "who": "ranger", "text": "저 새소리, 비가 온다는 뜻이죠?" },
+        { "who": "druid", "text": "아뇨. 당신 발에 둥지를 밟혔다는 뜻이에요, {ranger}." }
+      ]
+    },
+
+    {
+      "id": "alchemist_cleric",
+      "minLevel": 1,
+      "jobs": [ "alchemist", "cleric" ],
+      "lines": [
+        { "who": "cleric", "text": "기도로 낫는 상처도 있어요." },
+        { "who": "alchemist", "text": "물약으로 낫는 상처는 더 많죠. 그래도 둘 다 챙겨 가요." }
       ]
     },
 

@@ -23,6 +23,16 @@ namespace vc::presentation
         // 대화 위치(모닥불 ± 165 ± 55 = 최대 220)가 범위 안에 들도록 230
         // (범위 밖에 있다가 걷기 시작하면 Walker가 범위 끝으로 잘라 내서 순간이동처럼 보인다)
         constexpr float kWalkRange = 230.0f;
+        // 사람이 많아지면 캠프 전체 범위를 넓힌다: 2명 넘는 한 명마다 +kWalkRangePerExtra (최대 kWalkRangeMax)
+        constexpr float kWalkRangePerExtra = 100.0f;
+        constexpr float kWalkRangeMax = 1500.0f;
+        // 돌아다닐 때: 범위 안의 아무 지점을 골라 걸어가고, 닿으면 또 다른 지점을 고른다 (서로 오가며 마주친다)
+        constexpr float kHomeFireGap = 75.0f;   // 원정에서 돌아와 설 자리가 모닥불에서 떨어질 최소 거리
+
+        float GetWalkRange(int count)
+        {
+            return std::min(kWalkRangeMax, kWalkRange + kWalkRangePerExtra * static_cast<float>(std::max(0, count - 2)));
+        }
         constexpr double kHoverDelaySec = 0.35;   // 이만큼 머물러야 말풍선 (지나가기만 할 땐 안 뜬다)
         constexpr double kFlareSec = 2.5;      // 귀환 시 모닥불이 타오르는 시간
         constexpr double kBubbleSec = 6.0;     // 말풍선 표시 시간 (마지막 1초는 흐려짐)
@@ -48,14 +58,18 @@ namespace vc::presentation
         constexpr float kRightBuildingStart = kFenceStart + kFenceSpacing * (kFenceCount - 1) + 48.0f;
 
         // 쉬는 모험가: 돌아다니기 <-> 앉아 쉬기 (초, 무작위 범위)
-        constexpr double kWalkActivityMin = 6.0;
-        constexpr double kWalkActivityMax = 15.0;
-        constexpr double kRestActivityMin = 12.0;
-        constexpr double kRestActivityMax = 30.0;
+        constexpr double kWalkActivityMin = 15.0;
+        constexpr double kWalkActivityMax = 60.0;
+        constexpr double kRestActivityMin = 15.0;
+        constexpr double kRestActivityMax = 45.0;
+        // 걷기가 끝날 때 앉는 대신 그 자리에 멈춰 서 있을 확률(%)과 서 있는 시간(초)
+        constexpr int kStandChancePercent = 40;
+        constexpr double kStandActivityMin = 10.0;
+        constexpr double kStandActivityMax = 15.0;
 
         // 모닥불 주변 앉을 자리 (모닥불 기준 거리). 간격 60 < 그림 폭 96 → 살짝 겹쳐 앉는다
         // 110 이상: 모닥불(±48)과 모험가(±48)가 겹치지 않는 거리
-        constexpr float kSeatOffsets[] = { -170.0f, -110.0f, 110.0f, 170.0f };
+        constexpr float kSeatOffsets[] = { -170.0f, -110.0f, 110.0f, 170.0f};
         constexpr int kSeatCount = static_cast<int>(std::size(kSeatOffsets));
 
         // 모닥불 대화
@@ -287,15 +301,20 @@ namespace vc::presentation
         for (Departing& leaving : m_departing) leaving.walker.Update(dt);
         std::erase_if(m_departing, [](const Departing& d) { return d.walker.HasArrived(); });
 
+        const float walkRange = GetWalkRange(static_cast<int>(m_views.size()));
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             AdventurerView& view = m_views[i];
-            view.walker.minX = layout.fireCenterX - kWalkRange;
-            view.walker.maxX = layout.fireCenterX + kWalkRange;
-
-            // 돌아와 설 자리: 모닥불(±48)과 겹치지 않고, 걷는 범위(±kWalkRange) 안쪽
-            // (범위 밖이면 정리 후 걷기 시작할 때 범위 끝으로 순간이동한다) → 사람이 많으면 다섯 자리를 돌려 쓴다
-            const float homeX = layout.fireCenterX + 120.0f + 25.0f * (i % 5);
+            // 모두 같은 범위(모닥불 ± walkRange) 안을 자유롭게 돌아다닌다
+            view.walker.minX = layout.fireCenterX - walkRange;
+            view.walker.maxX = layout.fireCenterX + walkRange;
+            // 원정에서 돌아와 설 자리: 범위 안 아무 곳 (모닥불과는 겹치지 않게). 돌아오기 시작하는 순간에만 쓴다
+            float homeX = layout.fireCenterX;
+            if (view.visual == Visual::Away)
+            {
+                const float side = (RandomRange(0.0, 1.0) < 0.5) ? -1.0f : 1.0f;
+                homeX += side * static_cast<float>(RandomRange(kHomeFireGap, std::max(kHomeFireGap, walkRange * 0.7f)));
+            }
             const AdventurerState simState = camp.GetAdventurer(i).state;
             const bool talking = IsInTalk(i);
             const bool talkStarted = talking && m_talk.started;
@@ -306,8 +325,25 @@ namespace vc::presentation
                 view.sitting = false;
                 view.seat = -1;
             }
+            if (!atCamp || talking || simState == AdventurerState::Injured)   // 대화 · 부상이면 서 있기 · 혼잣말 걸음을 멈춘다
+            {
+                view.standing = false;
+                view.hasLookAt = false;
+                view.monologueWalking = false;
+            }
 
-            if (view.visual == Visual::Patrol && atCamp && !talking)
+            // 혼잣말 장소에 도착: 멈춰 서서 말한다 (말이 끝나고 조금 더 서 있다가 다시 걷는다)
+            if (view.monologueWalking && view.visual == Visual::Patrol && view.walker.HasArrived())
+            {
+                view.monologueWalking = false;
+                view.standing = true;
+                view.activityUntil = appTime + view.monologueSec + 1.5;
+                view.bubbleText = std::move(view.monologueText);
+                view.monologueText.clear();
+                view.bubbleUntil = appTime + view.monologueSec;
+            }
+
+            if (view.visual == Visual::Patrol && atCamp && !talking && !view.monologueWalking)
             {
                 const vc::sim::Adventurer& adventurer = camp.GetAdventurer(i);
                 const bool injured = simState == AdventurerState::Injured;
@@ -344,6 +380,18 @@ namespace vc::presentation
                         view.seat = -1;
                         view.activityUntil = appTime + RandomRange(kWalkActivityMin, kWalkActivityMax) / tiredness;
                     }
+                    else if (view.standing)   // 서 있다가 다시 걷는다
+                    {
+                        view.standing = false;
+                        view.hasLookAt = false;
+                        view.activityUntil = appTime + RandomRange(kWalkActivityMin, kWalkActivityMax) / tiredness;
+                    }
+                    else if (view.seat < 0 && RandomRange(0.0, 100.0) < kStandChancePercent)
+                    {
+                        view.standing = true;   // 걷다가 그 자리에 멈춰 선다
+                        view.walker.hasTarget = false;
+                        view.activityUntil = appTime + RandomRange(kStandActivityMin, kStandActivityMax);
+                    }
                     else if (view.seat < 0)
                     {
                         const int seat = FindFreeSeat(view.walker.centerX - layout.fireCenterX);
@@ -362,7 +410,7 @@ namespace vc::presentation
 
             // 멈춰 있는 경우: 대화 중 · 전리품을 들고 기다림 · 앉아 쉼
             const bool holdingStill = view.visual == Visual::Patrol &&
-                (talkStarted || simState == AdventurerState::Returned || (view.sitting && !talking));
+                (talkStarted || simState == AdventurerState::Returned || ((view.sitting || view.standing) && !talking));
 
             if (holdingStill)
             {
@@ -371,13 +419,22 @@ namespace vc::presentation
                     const int partner = (i == m_talk.a) ? m_talk.b : m_talk.a;
                     view.walker.dir = (m_views[partner].walker.centerX >= view.walker.centerX) ? 1 : -1;
                 }
-                else   // 전리품을 들고 기다리거나 앉아 쉴 때: 모닥불을 바라본다
+                else   // 전리품을 들고 기다리거나 앉아 쉴 때: 모닥불을 바라본다 (건물 앞 혼잣말이면 건물을)
                 {
-                    view.walker.dir = (layout.fireCenterX >= view.walker.centerX) ? 1 : -1;
+                    const float lookX = (view.standing && view.hasLookAt) ? view.lookAtX : layout.fireCenterX;
+                    if (std::abs(lookX - view.walker.centerX) > 4.0f) view.walker.dir = (lookX >= view.walker.centerX) ? 1 : -1;
                 }
             }
             else
             {
+                // 돌아다니기: 목표에 닿았으면 범위 안의 다른 지점을 골라 걸어간다
+                // (늘 목표가 있으니 Walker의 범위 끝 잘라 내기 · 순간이동도 생기지 않는다)
+                if (view.visual == Visual::Patrol && atCamp && !talking && view.seat < 0 && !view.walker.hasTarget &&
+                    !view.monologueWalking)
+                {
+                    const float target = static_cast<float>(RandomRange(view.walker.minX, view.walker.maxX));
+                    view.walker.WalkTo(target, view.walker.speed);
+                }
                 UpdateView(view, simState, dt, offscreenX, homeX);   // 걷기 · 떠나기 · 돌아오기
             }
 
@@ -387,6 +444,7 @@ namespace vc::presentation
             {
                 if (talkStarted || simState == AdventurerState::Returned) pose = vc::sim::SpritePose::Idle;
                 else if (view.sitting && !talking)                         pose = vc::sim::SpritePose::Rest;
+                else if (view.standing && !talking)                        pose = vc::sim::SpritePose::Idle;
             }
             if (pose != view.pose)
             {
@@ -425,8 +483,8 @@ namespace vc::presentation
         BuildObjects(camp, layout);
 
         // ── 캠프 내용의 범위 (세계 좌표): 모험가가 걷는 범위 + 모든 물체 ──
-        float contentLeft = layout.fireCenterX - kWalkRange - kSpriteDrawSize;
-        float contentRight = layout.fireCenterX + kWalkRange + kSpriteDrawSize;
+        float contentLeft = layout.fireCenterX - walkRange - kSpriteDrawSize;
+        float contentRight = layout.fireCenterX + walkRange + kSpriteDrawSize;
         for (const SceneObject& object : m_objects)
         {
             // 32도트 칸 또는 실제 그림 크기 중 넓은 쪽 (넓은 건물이 끝에 와도 잘리지 않게)
@@ -486,13 +544,64 @@ namespace vc::presentation
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             const AdventurerView& view = m_views[i];
-            if (view.visual != Visual::Patrol || view.pendingBubble || IsInTalk(i)) continue;
+            if (view.visual != Visual::Patrol || view.pendingBubble || IsInTalk(i) || view.monologueWalking) continue;
             if (view.bubbleUntil > appTime) continue;   // "다녀왔어요!"가 떠 있으면 대화 말풍선과 겹치므로 제외
             if (camp.GetAdventurer(i).state != AdventurerState::Resting) continue;   // 가방 든 사람은 제외
             idle.push_back(i);
         }
         return idle;
     }
+    bool StripScene::CanWalkForMonologue(int index) const
+    {
+        if (index < 0 || index >= static_cast<int>(m_views.size())) return false;
+        const AdventurerView& view = m_views[index];
+        return !view.sitting && view.seat < 0;   // 앉아 있거나 자리로 가는 중이면 일으켜 세우지 않는다
+    }
+
+    void StripScene::StartMonologue(int index, std::string text, int placeFacility, bool atCampfire, double showSec, double appTime)
+    {
+        if (index < 0 || index >= static_cast<int>(m_views.size())) return;
+        AdventurerView& view = m_views[index];
+
+        // 갈 곳 (세계 좌표). 못 찾으면 그 자리에서 바로 말한다
+        bool walk = false;
+        float targetX = 0.0f;
+        float lookX = 0.0f;
+        if (placeFacility >= 0)
+        {
+            for (const SceneObject& object : m_objects)
+            {
+                if (object.kind != SceneObject::Kind::Building || object.facilityIndex != placeFacility) continue;
+                targetX = object.centerX + static_cast<float>(RandomRange(-30.0, 30.0));   // 건물 앞 아무 데나
+                lookX = object.centerX;
+                walk = true;
+                break;
+            }
+        }
+        else if (atCampfire)
+        {
+            const float side = (view.walker.centerX >= m_layout.fireCenterX) ? 1.0f : -1.0f;   // 가까운 쪽
+            targetX = m_layout.fireCenterX + side * static_cast<float>(RandomRange(kHomeFireGap, kHomeFireGap + 40.0));
+            lookX = m_layout.fireCenterX;
+            walk = true;
+        }
+
+        if (!walk)   // 아무 데서나: 하던 일(걷기 · 앉기 · 서 있기)을 그대로 하면서 말한다
+        {
+            view.bubbleText = std::move(text);
+            view.bubbleUntil = appTime + showSec;
+            return;
+        }
+
+        view.standing = false;
+        view.monologueWalking = true;
+        view.monologueText = std::move(text);
+        view.monologueSec = showSec;
+        view.hasLookAt = true;
+        view.lookAtX = lookX;
+        view.walker.WalkTo(targetX, view.walker.speed);
+    }
+
     void StripScene::StartTalk(int a, int b, std::vector<vc::sim::TalkLine> lines, double lineSec)
     {
         m_talk = Talk{};
@@ -1018,8 +1127,9 @@ namespace vc::presentation
             const double remaining = view.bubbleUntil - appTime;
             const float alpha = static_cast<float>(remaining < 1.0 ? remaining : 1.0);   // 마지막 1초 흐려짐
             const float screenX = ToScreenX(view.rect.x);
-            const float bubbleX = SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - 110.0f);
-            DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, view.bubbleText, alpha);
+            const float textWidth = ImGui::CalcTextSize(view.bubbleText.c_str()).x + 12.0f;   // 긴 혼잣말도 화면 안에
+            const float bubbleX = SDL_max(4.0f, SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - textWidth - 4.0f));
+            DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, view.bubbleText.c_str(), alpha);
         }
 
         // 모닥불 대화: 지금 줄의 말하는 사람 머리 옆에
