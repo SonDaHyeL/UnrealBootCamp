@@ -39,6 +39,9 @@ namespace vc::presentation
 
         bool upgradeCamp = false;   // 캠프 성장 버튼
 
+        int hireCandidate = -1;         // 고용할 모집 후보 번호
+        bool rerollCandidates = false;  // 금화를 내고 새 후보 찾기
+
         bool continueAfterEnding = false;   // 엔딩: 계속 키우기
         bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)
         int buyPerk = -1;                   // 얻을 전설 특전
@@ -69,6 +72,7 @@ namespace vc::presentation
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
 
         PanelTab tab = PanelTab::Expedition;
+        int companionsPage = 0;   // 동료: 0 장비 · 1 모집
         int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 · 2 모험 일지
 
         std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)

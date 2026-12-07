@@ -94,6 +94,19 @@ namespace vc::sim
         std::string name;
         std::string description;
         ResourceBag upgradeCost;      // 이 단계로 "오르는" 비용
+        int maxAdventurers = 4;       // 이 단계에서 캠프에 머물 수 있는 모험가 수 (모집 한도)
+    };
+
+    // 모험가 모집 (recruit.json)
+    struct RecruitRules
+    {
+        int candidateCount = 3;          // 한 번에 찾아오는 후보 수
+        TimeSec refreshSec = 900;        // 이 시간마다 후보가 새 얼굴로 바뀐다
+        int rerollGold = 10;             // 지금 바로 새 후보 찾기 비용
+        int hireGold = 30;               // 고용 비용 (기본)
+        int hireGoldPerExtra = 20;       // 시작 인원(4명)보다 한 명 많을 때마다 추가 비용
+        int statVariance = 1;            // 직업 기본 능력치에서 ± 이만큼 흔들린다
+        std::vector<std::string> names;  // 후보 이름 (이미 있는 이름은 피한다)
     };
 
     // 관계 단계 (낯선 사이 → 동료 → 친구 → 전우)
@@ -182,6 +195,7 @@ namespace vc::sim
 
         std::vector<TraitDef> traits;
         int maxTraits = 3;                   // 모험가 한 명이 가질 수 있는 특성 수
+        RecruitRules recruit;
 
         std::vector<DialogueDef> dialogues;
         int dialogueIntervalMinSec = 60;     // 대화를 시도하는 간격 (무작위 범위)

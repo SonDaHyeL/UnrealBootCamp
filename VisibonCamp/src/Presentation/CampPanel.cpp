@@ -751,10 +751,8 @@ namespace vc::presentation
         }
 
         // 특성 꼬리표: [용감한] [책벌레]. 마우스를 올리면 설명 + 효과
-        void DrawTraitTags(const Camp& camp, int adventurerIndex)
+        void DrawTraitTags(const GameData& data, const Adventurer& adventurer)
         {
-            const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
-            const GameData& data = camp.GetData();
             const ImVec2 pad(5.0f, 1.0f);
             for (size_t i = 0; i < adventurer.traits.size(); ++i)
             {
@@ -782,6 +780,55 @@ namespace vc::presentation
                     if (!effect.empty()) ImGui::TextUnformatted(effect.c_str());
                     ImGui::EndTooltip();
                 }
+            }
+        }
+
+        // 모집: 인원 · 다음 후보까지 남은 시간 · [새 후보 찾기], 그 아래 후보 카드 (이름 · 직업 · 능력치 · 특성 · [고용])
+        void DrawRecruitPage(const Camp& camp, TimeSec now, PanelAction& action)
+        {
+            const GameData& data = camp.GetData();
+            const int count = camp.GetAdventurerCount();
+            const int capacity = camp.GetAdventurerCapacity();
+            const bool full = count >= capacity;
+
+            ImGui::Text("동료 %d / %d명", count, capacity);
+            ImGui::SameLine();
+            ImGui::TextDisabled("· 새 얼굴까지 %s", FormatDuration(camp.GetCandidatesRefreshAt() - now).c_str());
+            const std::string rerollLabel = "다시 찾기 (금화 " + std::to_string(data.recruit.rerollGold) + ")";
+            SameLineRight(SmallButtonWidth(rerollLabel.c_str()));
+            ImGui::BeginDisabled(!camp.CanRerollCandidates());
+            if (ImGui::SmallButton(rerollLabel.c_str())) action.rerollCandidates = true;
+            ImGui::EndDisabled();
+
+            if (full)
+            {
+                TextDisabledWrapped("캠프에 더 머물 자리가 없어요. 캠프를 키우면 자리가 늘어나요.");
+            }
+            ImGui::Separator();
+
+            const std::vector<Adventurer>& candidates = camp.GetCandidates();
+            if (candidates.empty()) TextDisabledWrapped("지금은 찾아온 사람이 없어요.");
+
+            const std::string hireLabel = "고용 (금화 " + std::to_string(camp.GetHireCost()) + ")";
+            for (int i = 0; i < static_cast<int>(candidates.size()); ++i)
+            {
+                const Adventurer& candidate = candidates[i];
+                const JobDef* job = data.FindJob(candidate.job);
+                ImGui::PushID(i);
+
+                ImGui::TextColored(kGold, "%s", candidate.name.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", job ? job->name.c_str() : "?");
+                SameLineRight(SmallButtonWidth(hireLabel.c_str()));
+                ImGui::BeginDisabled(!camp.CanHire(i));
+                if (ImGui::SmallButton(hireLabel.c_str())) action.hireCandidate = i;
+                ImGui::EndDisabled();
+
+                ImGui::TextDisabled("%s", StatsText(candidate.stats).c_str());   // 특성을 더하기 전 능력치
+                DrawTraitTags(data, candidate);
+
+                ImGui::PopID();
+                ImGui::Spacing();
             }
         }
 
@@ -1386,7 +1433,7 @@ namespace vc::presentation
                 job ? job->name.c_str() : "?", action);
 
             ImGui::TextDisabled("%s", ShortStatus(camp, adventurerIndex, now).c_str());
-            DrawTraitTags(camp, adventurerIndex);   // 성격 (마우스를 올리면 효과)
+            DrawTraitTags(camp.GetData(), adventurer);   // 성격 (마우스를 올리면 효과)
 
             // 쪽 고르기: 소지품 · 관계 (쪽지마다 따로 기억)
             int& page = state.noteOptions[AdventurerNoteId(adventurerIndex)].page;
@@ -1433,7 +1480,8 @@ namespace vc::presentation
         action.closePanel = DrawBookmarkBar(camp, state);
 
         // 묶인 책갈피는 쪽 고르기를 위에 (스크롤 밖이라 항상 보인다)
-        if (state.tab == PanelTab::Records)   PageSelector(state.recordsPage, { "인벤토리", "유물 도감", "모험 일지" });
+        if (state.tab == PanelTab::Companions) PageSelector(state.companionsPage, { "장비", "모집" });
+        if (state.tab == PanelTab::Records)  PageSelector(state.recordsPage, { "인벤토리", "유물 도감", "모험 일지" });
 
         // 본문은 남은 공간의 스크롤 영역에 (창째로 스크롤하면 책갈피 아래로 글이 겹친다)
         ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
@@ -1441,9 +1489,16 @@ namespace vc::presentation
         {
         case PanelTab::Expedition: DrawExpeditionPage(camp, state, now, action, true); break;
         case PanelTab::Companions:
-            DrawEquipmentPage(camp, state, action);
-            ImGui::Spacing();
-            ImGui::TextDisabled("관계는 모험가를 눌러 쪽지의 [관계] 쪽에서 볼 수 있어요");
+            if (state.companionsPage == 0)
+            {
+                DrawEquipmentPage(camp, state, action);
+                ImGui::Spacing();
+                ImGui::TextDisabled("관계는 모험가를 눌러 쪽지의 [관계] 쪽에서 볼 수 있어요");
+            }
+            else
+            {
+                DrawRecruitPage(camp, now, action);
+            }
             break;
         case PanelTab::Build:      DrawBuildPage(camp, action); break;
         case PanelTab::Records:

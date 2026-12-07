@@ -128,6 +128,7 @@
     <None Include="assets\data\dialogues.json" />
     <None Include="assets\data\rules.json" />
     <None Include="assets\data\traits.json" />
+    <None Include="assets\data\recruit.json" />
     <None Include="assets\data\legacy.json" />
     <None Include="assets\data\relics.json" />
   </ItemGroup>

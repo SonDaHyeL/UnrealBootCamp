@@ -135,42 +135,49 @@ namespace vc::presentation
         LoadObjectArt(renderer, camp.GetData());   // 건물 · 장식 그림 (없으면 임시 그림)
 
         // 모험가 배치 + 그림 정하기 (직업은 바뀌지 않으니 여기서 한 번만)
-        m_views.assign(camp.GetAdventurerCount(), AdventurerView{});
-        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
+        m_views.clear();
+        for (int i = 0; i < camp.GetAdventurerCount(); ++i)
         {
-            AdventurerView& view = m_views[i];
-            const vc::sim::Adventurer& adventurer = camp.GetAdventurer(i);
-
-            view.walker.centerX = stripWidth * 0.5f - 150.0f + 100.0f * i;   // 모닥불 주변에 흩어 놓기
-            view.walker.speed = 24.0f + 4.0f * i;                           // 속도를 조금씩 달리해 겹치지 않게
-            view.walker.dir = (i % 2 == 0) ? 1 : -1;
-            if (adventurer.state == AdventurerState::OnExpedition)
-            {
-                view.visual = Visual::Away;   // 원정 중에 껐다 켰으면 화면 밖에서 시작
-            }
-
-            // 그림 정하기: 걷기 그림이 기준. 다른 자세 그림이 없으면 걷기 그림의 첫 칸으로 서 있는다
-            const auto& own = m_jobSheets[static_cast<int>(adventurer.job)];
-            const SpriteSheet& ownWalk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
-            const SpriteSheet* walk = ownWalk.IsLoaded() ? &ownWalk
-                : (m_fallbackSheet.IsLoaded() ? &m_fallbackSheet : nullptr);
-            view.tinted = (walk == &m_fallbackSheet);
-
-            for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
-            {
-                const bool isWalk = (pose == static_cast<int>(vc::sim::SpritePose::Walk));
-                if (!view.tinted && own[pose].IsLoaded())
-                {
-                    view.sprites[pose] = PoseSprite{ &own[pose], true };   // 그 자세 전용 그림
-                }
-                else
-                {
-                    view.sprites[pose] = PoseSprite{ walk, isWalk };       // 없으면 걷기 그림 (걷기 외엔 첫 칸 고정)
-                }
-            }
-            view.activityUntil = RandomRange(3.0, 10.0);   // 처음엔 잠깐 걷다가 앉는다
-           
+            AddView(camp.GetAdventurer(i), stripWidth * 0.5f - 150.0f + 100.0f * i, false);   // 모닥불 주변에 흩어 놓기
         }
+    }
+
+    void StripScene::AddView(const vc::sim::Adventurer& adventurer, float startX, bool walkIn)
+    {
+        const int i = static_cast<int>(m_views.size());
+        AdventurerView& view = m_views.emplace_back();
+
+        view.walker.centerX = startX;
+        view.walker.speed = 24.0f + 4.0f * (i % 6);   // 속도를 조금씩 달리해 겹치지 않게
+        view.walker.dir = (i % 2 == 0) ? 1 : -1;
+        // 원정 중에 껐다 켰으면 화면 밖에서 시작. 새로 들어온 사람도 화면 밖(Away)에서 → 쉬는 중이니 걸어 들어온다
+        if (walkIn || adventurer.state == AdventurerState::OnExpedition)
+        {
+            view.visual = Visual::Away;
+        }
+        view.pendingBubble = walkIn;   // 새 얼굴: 자리에 서면 인사 말풍선
+        if (walkIn) view.bubbleText = "잘 부탁해요!";
+
+        // 그림 정하기: 걷기 그림이 기준. 다른 자세 그림이 없으면 걷기 그림의 첫 칸으로 서 있는다
+        const auto& own = m_jobSheets[static_cast<int>(adventurer.job)];
+        const SpriteSheet& ownWalk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
+        const SpriteSheet* walk = ownWalk.IsLoaded() ? &ownWalk
+            : (m_fallbackSheet.IsLoaded() ? &m_fallbackSheet : nullptr);
+        view.tinted = (walk == &m_fallbackSheet);
+
+        for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
+        {
+            const bool isWalk = (pose == static_cast<int>(vc::sim::SpritePose::Walk));
+            if (!view.tinted && own[pose].IsLoaded())
+            {
+                view.sprites[pose] = PoseSprite{ &own[pose], true };   // 그 자세 전용 그림
+            }
+            else
+            {
+                view.sprites[pose] = PoseSprite{ walk, isWalk };       // 없으면 걷기 그림 (걷기 외엔 첫 칸 고정)
+            }
+        }
+        view.activityUntil = RandomRange(3.0, 10.0);   // 처음엔 잠깐 걷다가 앉는다
     }
 
     void StripScene::Destroy()
@@ -199,6 +206,7 @@ namespace vc::presentation
             if (index >= 0 && index < static_cast<int>(m_views.size()))
             {
                 m_views[index].pendingBubble = true;   // 걸어 들어와 자리에 서면 말풍선
+                m_views[index].bubbleText = "다녀왔어요!";
             }
         }
     }
@@ -232,6 +240,13 @@ namespace vc::presentation
             }
         }
 
+        // 새로 고용된 모험가: 오른쪽 화면 밖에서 걸어 들어온다 (Camp는 목록 끝에 추가한다)
+        while (static_cast<int>(m_views.size()) < camp.GetAdventurerCount())
+        {
+            AddView(camp.GetAdventurer(static_cast<int>(m_views.size())), offscreenX, true);
+            FocusCampfire();
+        }
+
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
             AdventurerView& view = m_views[i];
@@ -239,8 +254,8 @@ namespace vc::presentation
             view.walker.maxX = layout.fireCenterX + kWalkRange;
 
             // 돌아와 설 자리: 모닥불(±48)과 겹치지 않고, 걷는 범위(±kWalkRange) 안쪽
-            // (범위 밖이면 정리 후 걷기 시작할 때 범위 끝으로 순간이동한다)
-            const float homeX = layout.fireCenterX + 120.0f + 25.0f * i;
+            // (범위 밖이면 정리 후 걷기 시작할 때 범위 끝으로 순간이동한다) → 사람이 많으면 다섯 자리를 돌려 쓴다
+            const float homeX = layout.fireCenterX + 120.0f + 25.0f * (i % 5);
             const AdventurerState simState = camp.GetAdventurer(i).state;
             const bool talking = IsInTalk(i);
             const bool talkStarted = talking && m_talk.started;
@@ -934,7 +949,7 @@ namespace vc::presentation
             const float alpha = static_cast<float>(remaining < 1.0 ? remaining : 1.0);   // 마지막 1초 흐려짐
             const float screenX = ToScreenX(view.rect.x);
             const float bubbleX = SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - 110.0f);
-            DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, "다녀왔어요!", alpha);
+            DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, view.bubbleText, alpha);
         }
 
         // 모닥불 대화: 지금 줄의 말하는 사람 머리 옆에

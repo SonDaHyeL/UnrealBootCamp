@@ -208,6 +208,8 @@ namespace vc::data
                 def.name = sj.at("name").get<std::string>();
                 def.description = sj.value("description", std::string{});
                 def.upgradeCost = ParseBag(sj.value("upgradeCost", json::object()));
+                def.maxAdventurers = sj.value("maxAdventurers", 4);
+                if (def.maxAdventurers < 1) throw std::runtime_error("캠프 단계 " + def.id + "의 maxAdventurers는 1 이상");
                 data.campStages.push_back(def);
             }
             if (data.campStages.empty()) throw std::runtime_error("캠프 단계가 하나도 없음");
@@ -339,6 +341,21 @@ namespace vc::data
                     if (data.FindTraitIndex(other) < 0) throw std::runtime_error("특성 " + t.id + "의 conflicts에 없는 특성: " + other);
                 }
             }
+
+            // ── 모험가 모집 ──
+            const json recruit = ReadOrThrow(dataDir / "recruit.json");
+            RecruitRules& rr = data.recruit;
+            rr.candidateCount = recruit.value("candidateCount", 3);
+            rr.refreshSec = recruit.value("refreshSec", TimeSec{ 900 });
+            rr.rerollGold = recruit.value("rerollGold", 10);
+            rr.hireGold = recruit.value("hireGold", 30);
+            rr.hireGoldPerExtra = recruit.value("hireGoldPerExtra", 20);
+            rr.statVariance = recruit.value("statVariance", 1);
+            rr.names = recruit.value("names", std::vector<std::string>{});
+            if (rr.candidateCount < 1 || rr.candidateCount > 6) throw std::runtime_error("candidateCount는 1~6");
+            if (rr.refreshSec < 1) throw std::runtime_error("refreshSec는 1 이상");
+            if (rr.statVariance < 0) throw std::runtime_error("statVariance는 0 이상");
+            if (rr.names.empty()) throw std::runtime_error("모집 후보 이름(names)이 하나도 없음");
 
             // ── 모닥불 대화 (관계 · 특성 다음: minLevel · traits 검사) ──
             const json dialogues = ReadOrThrow(dataDir / "dialogues.json");

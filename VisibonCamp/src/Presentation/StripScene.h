@@ -111,6 +111,7 @@ namespace vc::presentation
 
             bool pendingBubble = false;
             double bubbleUntil = 0.0;
+            const char* bubbleText = "다녀왔어요!";   // 자리에 도착했을 때 말풍선 (귀환 / 새로 합류)
         };
 
         // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)
@@ -149,6 +150,9 @@ namespace vc::presentation
 
         float ToScreenX(float worldX) const { return worldX - m_cameraX; }
 
+
+        // 모험가 그림 하나 추가 (m_views 끝에). walkIn = 화면 밖에서 걸어 들어오기 (새로 고용된 사람)
+        void AddView(const vc::sim::Adventurer& adventurer, float startX, bool walkIn);
 
         static void UpdateView(AdventurerView& view, vc::sim::AdventurerState simState,
             double dt, float offscreenX, float homeX);

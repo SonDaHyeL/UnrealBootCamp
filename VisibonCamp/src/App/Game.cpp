@@ -80,6 +80,8 @@ namespace vc::app
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
             if (action.upgradeCamp)         camp.UpgradeCamp();
+            if (action.hireCandidate >= 0)  camp.Hire(action.hireCandidate);   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
+            if (action.rerollCandidates)    camp.RerollCandidates(now);
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
             if (action.buyPerk >= 0)        camp.BuyPerk(action.buyPerk);
             // becomeLegend는 장면까지 다시 만들어야 해서 Game::DrawPanel이 직접 처리

@@ -90,8 +90,19 @@ namespace vc::sim {
 		ItemStack GetSlot(const SlotRef& ref) const;             // 칸 내용 (잘못된 주소면 빈 칸)
 		const std::vector<ItemStack>& GetStorage() const { return m_storage; }
 
+		// ── 모집 ──
+		// 캠프를 찾아온 후보들 (Update가 refreshSec마다 새 얼굴로 바꾼다)
+		const std::vector<Adventurer>& GetCandidates() const { return m_candidates; }
+		TimeSec GetCandidatesRefreshAt() const { return m_candidatesRefreshAt; }   // 다음에 후보가 바뀌는 시각
+		int GetAdventurerCapacity() const;          // 지금 캠프 단계의 인원 한도
+		int GetHireCost() const;                    // 다음 한 명 고용 비용 (금화)
+		bool CanHire(int candidateIndex) const;     // 자리가 있고 금화가 충분한가
+		bool Hire(int candidateIndex);              // 후보 → 모험가 (목록 끝에 추가)
+		bool CanRerollCandidates() const;
+		bool RerollCandidates(TimeSec now);         // 금화를 내고 지금 바로 새 후보
+
 		// ── 관계 ──
-		int GetAffinity(int a, int b) const;                      // 두 사람의 친밀도
+		int GetAffinity(int a, int b) const;                     // 두 사람의 친밀도
 		int GetRelationLevel(int a, int b) const;                 // relationLevels의 번호
 		int GetPartyBonus(const std::vector<int>& party) const;   // 파티에서 가장 높은 관계 보너스
 
@@ -166,7 +177,11 @@ namespace vc::sim {
 		std::vector<bool> UnlockSnapshot() const;                    // 지금 열린 지역들
 		void AnnounceNewUnlocks(const std::vector<bool>& before);    // 새로 열린 지역을 일지에
 
+		void RefreshCandidates(TimeSec now);           // 후보를 새로 뽑고 다음 교체 시각을 정한다
+		Adventurer MakeCandidate(std::uint64_t seed, const std::vector<std::string>& usedNames) const;
+
 		void ResizeAffinity();                         // 모험가 수에 맞춰 표를 0으로 만든다 (Init · Load)
+		void GrowAffinity();                           // 모험가가 늘었을 때: 기존 값은 그대로, 새 칸만 0
 		void SetAffinity(int a, int b, int value);     // 양쪽 칸을 같이 쓴다 (대칭)
 		void AddAffinity(int a, int b, int amount);    // + 단계가 오르면 일지
 
@@ -194,6 +209,8 @@ namespace vc::sim {
 		std::vector<int> m_affinity;             // n×n 대칭 표: [a * n + b]
 		std::vector<int> m_dialogueSeen;         // 대화별 본 횟수 (m_data.dialogues와 같은 순서)
 		int m_stage = 0;                         // 캠프 단계
+		std::vector<Adventurer> m_candidates;    // 모집 후보
+		TimeSec m_candidatesRefreshAt = 0;       // 다음 후보 교체 시각 (0 = 아직 안 뽑음 → 다음 Update에서)
 
 		bool m_bossDefeated = false;    // 최종 보스를 쓰러뜨렸나
 		bool m_endingPending = false;   // 용을 처음 쓰러뜨렸고 아직 선택 전

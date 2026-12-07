@@ -1,6 +1,8 @@
 ﻿
 #include <random>
 #include <algorithm>
+#include <cmath>
+#include <iterator>
 
 #include "Camp.h"
 #include "KoreanText.h"
@@ -59,6 +61,8 @@ namespace vc::sim
         m_storage.assign(kStorageSlotCount, ItemStack{}); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
         m_regionClears.assign(m_data.regions.size(), 0);
+        m_candidates.clear();
+        m_candidatesRefreshAt = 0;   // 첫 Update에서 뽑는다
         m_expeditions.clear();
         m_journal.clear();
         m_inventory.Clear();
@@ -165,7 +169,8 @@ namespace vc::sim
         const TimeSec elapsed = (m_lastSeenTime > 0) ? now - m_lastSeenTime : 0;   // 지난번 이후 흐른 시간 (오프라인 포함)
         m_lastSeenTime = now;
         if (elapsed > 0) RecoverOverTime(now, elapsed);
-       
+        if (now >= m_candidatesRefreshAt) RefreshCandidates(now);   // 모집 후보 교체 (처음 · 시간이 됐을 때)
+
         while (!m_expeditions.empty() && m_expeditions.front().IsFinished(now))
         {
             const Expedition finished = m_expeditions.front();   // 복사! 아래 erase 뒤엔 front()가 사라진다
@@ -385,6 +390,112 @@ namespace vc::sim
         }
         std::sort(result.begin(), result.end());   // 데이터 순서로 (보기 좋게)
         return result;
+    }
+
+    // ========= 모집 =========
+    Adventurer Camp::MakeCandidate(std::uint64_t seed, const std::vector<std::string>& usedNames) const
+    {
+        std::mt19937_64 rng(seed);
+        const RecruitRules& rules = m_data.recruit;
+        Adventurer candidate;
+
+        // 이름: 아직 아무도 안 쓰는 이름 중에서 (다 쓰였으면 아무거나)
+        std::vector<std::string> free;
+        for (const std::string& name : rules.names)
+        {
+            if (std::find(usedNames.begin(), usedNames.end(), name) == usedNames.end()) free.push_back(name);
+        }
+        const std::vector<std::string>& pool = free.empty() ? rules.names : free;
+        candidate.name = pool[std::uniform_int_distribution<size_t>(0, pool.size() - 1)(rng)];
+
+        // 직업: 데이터의 직업 중 하나, 능력치는 기본값 ± statVariance (1 아래로는 안 내려감)
+        if (!m_data.jobs.empty())
+        {
+            const JobDef& job = m_data.jobs[std::uniform_int_distribution<size_t>(0, m_data.jobs.size() - 1)(rng)];
+            candidate.job = job.job;
+            candidate.stats = job.baseStats;
+        }
+        std::uniform_int_distribution<int> wobble(-rules.statVariance, rules.statVariance);
+        candidate.stats.might = std::max(1, candidate.stats.might + wobble(rng));
+        candidate.stats.cunning = std::max(1, candidate.stats.cunning + wobble(rng));
+        candidate.stats.intellect = std::max(1, candidate.stats.intellect + wobble(rng));
+        candidate.stats.vitality = std::max(1, candidate.stats.vitality + wobble(rng));
+
+        candidate.traits = RollTraits(rng());
+        return candidate;
+    }
+
+    void Camp::RefreshCandidates(TimeSec now)
+    {
+        std::vector<std::string> used;
+        for (const Adventurer& a : m_adventurers) used.push_back(a.name);
+
+        m_candidates.clear();
+        for (int i = 0; i < m_data.recruit.candidateCount; ++i)
+        {
+            Adventurer candidate = MakeCandidate(MakeSeed(), used);
+            used.push_back(candidate.name);   // 후보끼리도 이름이 겹치지 않게
+            m_candidates.push_back(std::move(candidate));
+        }
+        m_candidatesRefreshAt = now + m_data.recruit.refreshSec;
+        m_dirty = true;
+    }
+
+    int Camp::GetAdventurerCapacity() const
+    {
+        if (m_data.campStages.empty()) return GetAdventurerCount();
+        return m_data.campStages[m_stage].maxAdventurers;
+    }
+
+    int Camp::GetHireCost() const
+    {
+        const int starters = static_cast<int>(std::size(kStarters));
+        const int extra = std::max(0, GetAdventurerCount() - starters);
+        return m_data.recruit.hireGold + m_data.recruit.hireGoldPerExtra * extra;
+    }
+
+    bool Camp::CanHire(int candidateIndex) const
+    {
+        if (candidateIndex < 0 || candidateIndex >= static_cast<int>(m_candidates.size())) return false;
+        if (GetAdventurerCount() >= GetAdventurerCapacity()) return false;
+        return m_inventory[Resource::Gold] >= GetHireCost();
+    }
+
+    bool Camp::Hire(int candidateIndex)
+    {
+        if (!CanHire(candidateIndex)) return false;
+
+        m_inventory[Resource::Gold] -= GetHireCost();   // 비용은 늘기 "전" 인원으로
+        Adventurer adventurer = m_candidates[candidateIndex];
+        adventurer.state = AdventurerState::Resting;
+        m_candidates.erase(m_candidates.begin() + candidateIndex);
+
+        m_adventurers.push_back(adventurer);
+        GrowAffinity();   // 새 사람은 모두와 낯선 사이
+
+        const JobDef* job = m_data.FindJob(adventurer.job);
+        std::string traits;
+        for (int t : adventurer.traits)
+        {
+            if (!traits.empty()) traits += ", ";
+            traits += m_data.traits[t].name;
+        }
+        AddJournal(FillToken("{이름이} 캠프에 합류했다! (", "이름", adventurer.name) +
+            (job ? job->name : std::string("?")) + (traits.empty() ? "" : " · " + traits) + ")");
+        return true;
+    }
+
+    bool Camp::CanRerollCandidates() const
+    {
+        return m_inventory[Resource::Gold] >= m_data.recruit.rerollGold;
+    }
+
+    bool Camp::RerollCandidates(TimeSec now)
+    {
+        if (!CanRerollCandidates()) return false;
+        m_inventory[Resource::Gold] -= m_data.recruit.rerollGold;
+        RefreshCandidates(now);
+        return true;
     }
 
     int Camp::GetTraitFatiguePercent(int adventurerIndex) const
@@ -752,6 +863,19 @@ namespace vc::sim
     {
         const size_t n = m_adventurers.size();
         m_affinity.assign(n * n, 0);   // ※ 기존 값을 지운다 — Init · Load에서만 부를 것
+    }
+
+    void Camp::GrowAffinity()
+    {
+        const int n = GetAdventurerCount();
+        const int old = static_cast<int>(std::lround(std::sqrt(static_cast<double>(m_affinity.size()))));
+        if (old >= n) return;
+        std::vector<int> grown(static_cast<size_t>(n) * n, 0);
+        for (int a = 0; a < old; ++a)
+        {
+            for (int b = 0; b < old; ++b) grown[a * n + b] = m_affinity[a * old + b];   // 칸 번호가 n 기준으로 바뀐다
+        }
+        m_affinity = std::move(grown);
     }
 
     int Camp::GetAffinity(int a, int b) const

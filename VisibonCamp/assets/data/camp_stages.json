@@ -1,13 +1,15 @@
-﻿{
+{
   "stages": [
     {
       "id": "campfire",
+      "maxAdventurers": 5,
       "name": "모닥불",
       "description": "불 하나, 통나무 의자",
       "upgradeCost": {}
     },
     {
       "id": "camp",
+      "maxAdventurers": 6,
       "name": "캠프",
       "description": "천막이 서고 시설이 늘어서기 시작한다",
       "upgradeCost": {
@@ -17,6 +19,7 @@
     },
     {
       "id": "village",
+      "maxAdventurers": 7,
       "name": "작은 마을",
       "description": "목책을 두른 작은 마을",
       "upgradeCost": {
@@ -27,6 +30,7 @@
     },
     {
       "id": "outskirts",
+      "maxAdventurers": 8,
       "name": "변두리 성",
       "description": "성벽 일부와 망루가 서고, 멀리 성의 윤곽이 보인다",
       "upgradeCost": {
@@ -37,6 +41,7 @@
     },
     {
       "id": "great_castle",
+      "maxAdventurers": 10,
       "name": "거대한 성",
       "description": "성문과 깃발, 원경의 성이 완성된다",
       "upgradeCost": {

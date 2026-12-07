@@ -218,6 +218,18 @@ namespace vc::sim
 
         j["dialoguesSeen"] = CountsToJson(m_dialogueSeen, m_data.dialogues);   // 본 것만
 
+        // 모집 후보 (이름 · 직업 · 능력치 · 특성만)
+        json candidates = json::array();
+        for (const Adventurer& c : m_candidates)
+        {
+            json traits = json::array();
+            for (int t : c.traits) traits.push_back(m_data.traits[t].id);
+            candidates.push_back({ { "name", c.name }, { "job", static_cast<int>(c.job) },
+                { "stats", StatsToJson(c.stats) }, { "traits", traits } });
+        }
+        j["candidates"] = candidates;
+        j["candidatesRefreshAt"] = m_candidatesRefreshAt;
+
         return j;
     }
 
@@ -360,6 +372,25 @@ namespace vc::sim
             }
             std::vector<int> dialogueSeen = CountsFromJson(j.value("dialoguesSeen", json::object()), m_data.dialogues);
 
+            // 모집 후보 (v6 이전엔 없음 → refreshAt 0 → 다음 Update에서 새로 뽑는다)
+            std::vector<Adventurer> candidates;
+            for (const json& cj : j.value("candidates", json::array()))
+            {
+                Adventurer c;
+                c.name = cj.at("name").get<std::string>();
+                const int jobValue = cj.at("job").get<int>();
+                c.job = (jobValue >= 0 && jobValue < kJobCount) ? static_cast<Job>(jobValue) : Job::Warrior;
+                c.stats = StatsFromJson(cj.at("stats"));
+                for (const std::string& id : cj.value("traits", std::vector<std::string>{}))
+                {
+                    const int t = m_data.FindTraitIndex(id);
+                    if (t >= 0 && std::find(c.traits.begin(), c.traits.end(), t) == c.traits.end() &&
+                        static_cast<int>(c.traits.size()) < m_data.maxTraits) c.traits.push_back(t);
+                }
+                candidates.push_back(std::move(c));
+            }
+            const TimeSec candidatesRefreshAt = candidates.empty() ? 0 : j.value("candidatesRefreshAt", TimeSec{ 0 });
+
             const bool bossDefeated = j.value("bossDefeated", false);
             const bool endingPending = bossDefeated && j.value("endingPending", false);
             const int expeditionCount = std::max(0, j.value("expeditionCount", 0));
@@ -390,6 +421,8 @@ namespace vc::sim
             m_built = std::move(built);
             m_storage = std::move(storage);
             m_stage = stage;
+            m_candidates = std::move(candidates);
+            m_candidatesRefreshAt = candidatesRefreshAt;
 
             m_bossDefeated = bossDefeated;
             m_endingPending = endingPending;
