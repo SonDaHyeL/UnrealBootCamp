@@ -4,12 +4,15 @@
 
 #include <imgui.h>
 #include <algorithm>
+#include <initializer_list>
 
 namespace vc::presentation
 {
     namespace
     {
         using namespace vc::sim;
+        const ImVec4 kGold(0.60f, 0.38f, 0.04f, 1.0f);    // 금박 잉크
+        const ImVec4 kGreen(0.20f, 0.45f, 0.20f, 1.0f);   // 초록 잉크
 
         // 42 > 42초, 900 > 15분, 3725 > 1시간 2분
         std::string FormatDuration(TimeSec sec) //원정 효과 감소 버프 반영을 위해 변경
@@ -104,7 +107,7 @@ namespace vc::presentation
                 });
             if (camp.IsBossDefeated())
             {
-                ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
+                ImGui::TextColored(kGold, "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
                 ImGui::Separator();
             }
 
@@ -225,7 +228,7 @@ namespace vc::presentation
                     const int bonus = camp.GetPartyBonus(state.party);
                     if (bonus > 0)
                     {
-                        ImGui::TextColored(ImVec4(0.55f, 0.9f, 0.55f, 1.0f), "친밀도 보너스: 판정 +%d", bonus);
+                        ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", bonus);
                     }
                 }
             }
@@ -461,7 +464,7 @@ namespace vc::presentation
 
                 if (camp.IsBuilt(i))
                 {
-                    ImGui::TextColored(ImVec4(0.55f, 0.9f, 0.55f, 1.0f), "  지음");
+                    ImGui::TextColored(kGreen, "  지음");
                 }
                 else if (!camp.IsFacilityUnlocked(i))
                 {
@@ -541,8 +544,6 @@ namespace vc::presentation
             ImGui::EndDisabled();
         }
 
-        // ---엔딩 · 전설---
-        const ImVec4 kGold(1.0f, 0.85f, 0.4f, 1.0f);
         constexpr double kReminiscenceLineSec = 1.6;   // 회상 한 줄이 나오는 간격
 
         // 엔딩 화면과 전설 탭이 같이 쓰는 확인 단계
@@ -723,6 +724,179 @@ namespace vc::presentation
             }
             ImGui::EndChild();
         }
+
+
+        // ─── 양피지 · 책갈피 ───
+        constexpr float kCoverBand = 8.0f;    // 위쪽 가죽 표지 띠 두께
+        constexpr float kRibbonW = 54.0f;
+        constexpr float kRibbonShort = 32.0f;   // 안 고른 책갈피 길이 (V자 포함)
+        constexpr float kRibbonLong = 44.0f;   // 고른 책갈피
+        constexpr float kRibbonNotch = 7.0f;    // V자 홈 깊이
+        constexpr float kRibbonGap = 6.0f;
+        constexpr ImU32 kPaperColor = IM_COL32(233, 217, 180, 255);
+
+        struct BookmarkDef
+        {
+            PanelTab tab;
+            const char* label;
+            ImU32 color;
+        };
+
+        constexpr BookmarkDef kBookmarks[] =
+        {
+            { PanelTab::Expedition, "원정", IM_COL32(163,  59,  43, 255) },
+            { PanelTab::Companions, "동료", IM_COL32(62, 107,  74, 255) },
+            { PanelTab::Build,      "건설", IM_COL32(122,  90,  46, 255) },
+            { PanelTab::Records,    "기록", IM_COL32(61,  82, 118, 255) },
+            { PanelTab::Legend,     "전설", IM_COL32(176, 138,  46, 255) },
+            { PanelTab::Display,    "보기", IM_COL32(94,  82,  72, 255) },
+        };
+
+        // color를 toward 쪽으로 t만큼 섞는다 (안 고른 책갈피 = 살짝 바랜 색)
+        ImU32 FadeToward(ImU32 color, ImU32 toward, float t)
+        {
+            const ImVec4 a = ImGui::ColorConvertU32ToFloat4(color);
+            const ImVec4 b = ImGui::ColorConvertU32ToFloat4(toward);
+            return ImGui::ColorConvertFloat4ToU32(ImVec4(
+                a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t, 1.0f));
+        }
+
+        // 종이 얼룩 · 바랜 가장자리 · 가죽 띠. 창의 다른 무엇보다 먼저 그려서 맨 뒤에 깔린다
+        void DrawParchmentBackground()
+        {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 p0 = ImGui::GetWindowPos();
+            const ImVec2 size = ImGui::GetWindowSize();
+            const ImVec2 p1(p0.x + size.x, p0.y + size.y);
+            dl->PushClipRect(p0, p1, false);   // 기본 클립은 안쪽 여백까지라, 가장자리까지 그리려면 넓힌다
+
+            // 얼룩: 자리가 고정이라 매 프레임 같은 곳에
+            struct Stain { float x, y, radius; int alpha; };
+            constexpr Stain kStains[] =
+            {
+                { 0.84f, 0.72f, 42.0f, 16 },{ 0.10f, 0.86f, 28.0f, 12 },
+                { 0.58f, 0.34f, 20.0f,  8 },{ 0.30f, 0.60f, 34.0f,  7 },
+            };
+            for (const Stain& s : kStains)
+            {
+                dl->AddCircleFilled(ImVec2(p0.x + size.x * s.x, p0.y + size.y * s.y), s.radius,
+                    IM_COL32(150, 110, 60, s.alpha), 24);
+            }
+
+            // 바랜 가장자리: 바깥일수록 진한 테 몇 겹
+            for (int i = 0; i < 5; ++i)
+            {
+                const float inset = 2.0f + i * 3.0f;
+                dl->AddRect(ImVec2(p0.x + inset, p0.y + inset), ImVec2(p1.x - inset, p1.y - inset),
+                    IM_COL32(120, 84, 40, 44 - i * 8), 0.0f, 0, 3.0f);
+            }
+
+            // 위쪽 가죽 표지 띠 (책갈피가 여기서 늘어진다)
+            dl->AddRectFilled(p0, ImVec2(p1.x, p0.y + kCoverBand), IM_COL32(107, 74, 43, 255));
+            dl->AddLine(ImVec2(p0.x, p0.y + kCoverBand), ImVec2(p1.x, p0.y + kCoverBand),
+                IM_COL32(70, 46, 24, 255), 2.0f);
+
+            dl->PopClipRect();
+        }
+
+        // 책갈피 하나. 눌리면 true
+        bool Bookmark(const BookmarkDef& def, bool selected, ImVec2 top)
+        {
+            ImGui::SetCursorScreenPos(top);
+            ImGui::PushID(def.label);
+            const bool clicked = ImGui::InvisibleButton("bookmark", ImVec2(kRibbonW, kRibbonLong));
+            const bool hovered = ImGui::IsItemHovered();
+            ImGui::PopID();
+            if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+            const float length = selected ? kRibbonLong : (hovered ? kRibbonShort + 4.0f : kRibbonShort);
+            const ImU32 fill = selected ? def.color : FadeToward(def.color, kPaperColor, 0.3f);
+            const float x0 = top.x;
+            const float x1 = top.x + kRibbonW;
+            const float xm = top.x + kRibbonW * 0.5f;
+            const float bodyBottom = top.y + length - kRibbonNotch;
+            const float tip = top.y + length;
+
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            // 종이에 드리운 옅은 그림자
+            dl->AddRectFilled(ImVec2(x0 + 2.0f, top.y), ImVec2(x1 + 2.0f, bodyBottom + 2.0f), IM_COL32(60, 40, 20, 40));
+            // 몸통 + V자 꼬리 (오목한 모양이라 사각형 하나 + 삼각형 둘로 나눠 그린다)
+            dl->AddRectFilled(ImVec2(x0, top.y), ImVec2(x1, bodyBottom), fill);
+            dl->AddTriangleFilled(ImVec2(x0, bodyBottom), ImVec2(xm, bodyBottom), ImVec2(x0, tip), fill);
+            dl->AddTriangleFilled(ImVec2(xm, bodyBottom), ImVec2(x1, bodyBottom), ImVec2(x1, tip), fill);
+            // 천 결: 양옆 바느질 선
+            const ImU32 stitch = IM_COL32(255, 240, 210, selected ? 70 : 45);
+            dl->AddLine(ImVec2(x0 + 3.0f, top.y), ImVec2(x0 + 3.0f, bodyBottom), stitch);
+            dl->AddLine(ImVec2(x1 - 4.0f, top.y), ImVec2(x1 - 4.0f, bodyBottom), stitch);
+            // 글자 (몸통 가운데)
+            const ImVec2 ts = ImGui::CalcTextSize(def.label);
+            dl->AddText(ImVec2(xm - ts.x * 0.5f, top.y + (bodyBottom - top.y - ts.y) * 0.5f + 1.0f),
+                IM_COL32(248, 236, 210, selected ? 255 : 220), def.label);
+            return clicked;
+        }
+
+        bool HasLegendTab(const Camp& camp)
+        {
+            return camp.IsBossDefeated() || camp.GetLegacy().legends > 0;
+        }
+
+        // 책갈피 줄 + 오른쪽 [접기]. 다 그린 뒤 커서를 본문 시작으로 옮긴다. 접기를 누르면 true
+        bool DrawBookmarkBar(const Camp& camp, CampPanelState& state)
+        {
+            const bool hasLegend = HasLegendTab(camp);
+            if (state.tab == PanelTab::Legend && !hasLegend) state.tab = PanelTab::Expedition;
+
+            const ImGuiStyle& style = ImGui::GetStyle();
+            const ImVec2 winPos = ImGui::GetWindowPos();
+            const float winW = ImGui::GetWindowWidth();
+            const float top = winPos.y + kCoverBand;
+
+            float x = winPos.x + style.WindowPadding.x;
+            for (const BookmarkDef& def : kBookmarks)
+            {
+                if (def.tab == PanelTab::Legend && !hasLegend) continue;
+                if (Bookmark(def, state.tab == def.tab, ImVec2(x, top))) state.tab = def.tab;
+                x += kRibbonW + kRibbonGap;
+            }
+
+            const float closeW = ImGui::CalcTextSize("접기").x + style.FramePadding.x * 2.0f;
+            ImGui::SetCursorScreenPos(ImVec2(winPos.x + winW - style.WindowPadding.x - closeW, top + 6.0f));
+            const bool close = ImGui::SmallButton("접기");
+
+            ImGui::SetCursorScreenPos(ImVec2(winPos.x + style.WindowPadding.x, top + kRibbonLong + 6.0f));
+            return close;
+        }
+
+        // 묶인 책갈피 안의 쪽 고르기:  장비 · 관계   (고른 쪽 = 진한 잉크 + 밑줄)
+        void PageSelector(int& page, std::initializer_list<const char*> names)
+        {
+            int i = 0;
+            for (const char* name : names)
+            {
+                if (i > 0)
+                {
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("·");
+                    ImGui::SameLine();
+                }
+                const bool selected = (page == i);
+                ImGui::PushID(i);
+                ImGui::PushStyleColor(ImGuiCol_Text,
+                    ImGui::GetStyleColorVec4(selected ? ImGuiCol_Text : ImGuiCol_TextDisabled));
+                if (ImGui::Selectable(name, false, 0, ImGui::CalcTextSize(name))) page = i;
+                ImGui::PopStyleColor();
+                if (selected)
+                {
+                    const ImVec2 a = ImGui::GetItemRectMin();
+                    const ImVec2 b = ImGui::GetItemRectMax();
+                    ImGui::GetWindowDrawList()->AddLine(ImVec2(a.x, b.y + 1.0f), ImVec2(b.x, b.y + 1.0f),
+                        ImGui::GetColorU32(ImGuiCol_Text), 2.0f);
+                }
+                ImGui::PopID();
+                ++i;
+            }
+            ImGui::Separator();
+        }
       
     }
 
@@ -730,60 +904,42 @@ namespace vc::presentation
         DisplaySettings& display, float currentHour)
     {
         PanelAction action;
-        if (camp.IsEndingPending())   // 엔딩: 탭 대신 회상 장면
+        DrawParchmentBackground();
+
+        if (camp.IsEndingPending())   // 엔딩: 책갈피 대신 회상 장면
         {
+            ImGui::SetCursorPosY(kCoverBand + 14.0f);   // 가죽 띠 아래부터
             DrawEndingView(camp, state, action);
             return action;
         }
         state.endingStartTime = -1.0;   // 다음 엔딩은 처음부터
 
-        if (ImGui::BeginTabBar("campTabs"))
+        action.closePanel = DrawBookmarkBar(camp, state);
+
+        // 묶인 책갈피는 쪽 고르기를 위에 (스크롤 밖이라 항상 보인다)
+        if (state.tab == PanelTab::Companions) PageSelector(state.companionsPage, { "장비", "관계" });
+        if (state.tab == PanelTab::Records)    PageSelector(state.recordsPage, { "인벤토리", "유물 도감", "모험 일지" });
+
+        // 본문은 남은 공간의 스크롤 영역에 (창째로 스크롤하면 책갈피 아래로 글이 겹친다)
+        ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
+        switch (state.tab)
         {
-            if (ImGui::BeginTabItem("원정"))
-            {
-                DrawExpeditionTab(camp, state, now, action);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("장비"))
-            {
-                DrawEquipmentTab(camp, state, action);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("관계"))
-            {
-                DrawRelationsTab(camp);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("건설"))
-            {
-                DrawBuildTab(camp, action);
-                ImGui::EndTabItem();
-            }
-            if (camp.IsBossDefeated() || camp.GetLegacy().legends > 0)   // 용을 잡았거나 전설이 있을 때만
-            {
-                if (ImGui::BeginTabItem("전설"))
-                {
-                    DrawLegendTab(camp, state, action);
-                    ImGui::EndTabItem();
-                }
-            }
-            if (ImGui::BeginTabItem("인벤토리"))
-            {
-                DrawInventoryTab(camp);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("모험 일지"))
-            {
-                DrawJournalTab(camp, state);
-                ImGui::EndTabItem();
-            }
-            if (ImGui::BeginTabItem("보기"))
-            {
-                DrawDisplayTab(display, currentHour);
-                ImGui::EndTabItem();
-            }
-            ImGui::EndTabBar();
+        case PanelTab::Expedition: DrawExpeditionTab(camp, state, now, action); break;
+        case PanelTab::Companions:
+            if (state.companionsPage == 0) DrawEquipmentTab(camp, state, action);
+            else DrawRelationsTab(camp);
+            break;
+        case PanelTab::Build:      DrawBuildTab(camp, action); break;
+        case PanelTab::Records:
+            if (state.recordsPage == 0)      DrawInventoryTab(camp);
+            else if (state.recordsPage == 1) DrawCodexTab(camp);
+            else                             DrawJournalTab(camp, state);
+            break;
+        case PanelTab::Legend:     DrawLegendTab(camp, state, action); break;
+        case PanelTab::Display:    DrawDisplayTab(display, currentHour); break;
+        case PanelTab::Count:      break;
         }
+        ImGui::EndChild();
         return action;
     }
 }

@@ -10,6 +10,9 @@
 
 namespace vc::presentation
 {
+    // 책갈피 (순서 = 그리는 순서)
+    enum class PanelTab { Expedition, Companions, Build, Records, Legend, Display, Count };
+
     // 이번 프레임에 패널에서 누른 버튼
     struct PanelAction
     {
@@ -29,6 +32,8 @@ namespace vc::presentation
         bool continueAfterEnding = false;   // 엔딩: 계속 키우기
         bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)
         int buyPerk = -1;                   // 얻을 전설 특전
+
+        bool closePanel = false;            // 책갈피 줄의 [접기]
     };
 
     struct CampPanelState
@@ -40,6 +45,10 @@ namespace vc::presentation
 
         double endingStartTime = -1.0;      // 회상이 시작된 ImGui 시각 (-1 = 아직)
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
+
+        PanelTab tab = PanelTab::Expedition;
+        int companionsPage = 0;   // 동료: 0 장비 · 1 관계
+        int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 · 2 모험 일지
     };
 
     // ImGui::Begin() ~ ImGui::End() 사이에서 호출

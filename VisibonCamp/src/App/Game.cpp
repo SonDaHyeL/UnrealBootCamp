@@ -316,19 +316,21 @@ namespace vc::app
         const SDL_FRect panelRect = PanelRect(layout);
         ImGui::SetNextWindowPos(ImVec2(panelRect.x, 0.0f));
         ImGui::SetNextWindowSize(ImVec2(kPanelWidth, static_cast<float>(kPanelHeight) - 4.0f));
-        const ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse;
 
-        // &m_panelOpen: 제목줄의 X를 누르면 false → 다음 프레임 SyncPanelHeight에서 창이 줄어든다
-        if (ImGui::Begin("모닥불 캠프", &m_panelOpen, flags))
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+
+        // 제목줄 대신 가죽 띠 + 책갈피. 닫기는 책갈피 줄의 [접기]
+        if (ImGui::Begin("모닥불 캠프", nullptr, flags))
         {
-            // 즉시 모드 UI: 그리면서 눌린 버튼을 바로 캠프에 적용한다
             const presentation::PanelAction action =
                 presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour());
             ApplyPanelAction(m_camp, action, nowSec);
+            if (action.closePanel) m_panelOpen = false;
             if (action.becomeLegend && m_camp.BecomeLegend()) StartNewLegend();
         }
-        ImGui::End();   // ※ Begin이 false를 돌려줘도 End는 항상 호출
+        ImGui::End();
     }
 
     void Game::LimitFrameRate(Uint64 frameStartNs) const
