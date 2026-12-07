@@ -11,6 +11,7 @@
 #include "GameData.h"
 
 #include "Adventurer.h"
+#include "Item.h"
 #include "Expedition.h"
 #include "Events.h"
 
@@ -69,12 +70,20 @@ namespace vc::sim {
 		bool UpgradeCamp();
 
 		// ── 장비 ──
-		bool CanCraft(int equipmentIndex) const;                 // 자원이 충분한가
+		bool CanCraft(int equipmentIndex) const;                 // 자원이 충분하고 창고에 자리가 있는가
 		bool Craft(int equipmentIndex);                          // 만들어서 창고에
-		bool Equip(int adventurerIndex, int equipmentIndex);     // 창고 → 장착 (끼던 것은 창고로)
-		bool Unequip(int adventurerIndex, int slotIndex);        // 장착 → 창고
-		int GetEquipmentStock(int equipmentIndex) const;         // 창고에 몇 개
+		bool Equip(int adventurerIndex, int equipmentIndex);     // 창고 → 장착 (끼던 것은 창고로). 내부에서 MoveItem
+		bool Unequip(int adventurerIndex, int slotIndex);        // 장착 → 창고. 내부에서 MoveItem
+		int GetEquipmentStock(int equipmentIndex) const;         // 창고에 몇 개 (모든 칸 합계)
 		Stats GetEffectiveStats(int adventurerIndex) const;      // 기본 + 장비
+
+		// ── 아이템 칸 (창고 · 가방 · 장착) ──
+		// from 칸의 아이템을 to 칸으로. count <= 0이면 전부 (장착 칸으로는 항상 1개).
+		// 빈 칸 = 옮김, 같은 종류 = 합침(넘치는 만큼은 남음), 다른 종류 = 서로 바꿈(통째로 옮길 때만)
+		bool MoveItem(const SlotRef& from, const SlotRef& to, int count = 0);
+		bool CanMoveItem(const SlotRef& from, const SlotRef& to, int count = 0) const;   // 드래그 대상 표시용
+		ItemStack GetSlot(const SlotRef& ref) const;             // 칸 내용 (잘못된 주소면 빈 칸)
+		const std::vector<ItemStack>& GetStorage() const { return m_storage; }
 
 		// ── 관계 ──
 		int GetAffinity(int a, int b) const;                      // 두 사람의 친밀도
@@ -130,6 +139,15 @@ namespace vc::sim {
 		bool IsValidEquipment(int i) const { return i >= 0 && i < static_cast<int>(m_data.equipment.size()); }
 		bool IsValidPerk(int i) const { return i >= 0 && i < static_cast<int>(m_data.perks.size()); }
 
+		// 아이템 칸 도우미
+		bool IsValidSlot(const SlotRef& ref) const;                    // 주소가 맞는가
+		bool IsSlotLocked(const SlotRef& ref) const;                   // 원정 중인 모험가의 칸
+		bool FitsSlot(const SlotRef& ref, const ItemStack& stack) const;   // 이 내용이 이 칸에 들어갈 수 있나
+		void SetSlot(const SlotRef& ref, const ItemStack& stack);
+		// 이동 결과 계산 (바꾸지 않음). 가능하면 true + 두 칸의 새 내용
+		bool PlanMove(const SlotRef& from, const SlotRef& to, int count, ItemStack& outFrom, ItemStack& outTo) const;
+		int FindStorageSlotFor(int item) const;                        // 같은 종류의 덜 찬 칸 → 없으면 빈 칸 → 없으면 -1
+
 		void ResetRun();                                       // 회차 데이터만 처음으로 (Init · BecomeLegend가 같이 쓴다)
 		void AddMissingStarters();                             // 아직 없는 직업의 시작 모험가를 목록 끝에 (새 게임 · 옛 세이브 보충)
 		int GetStartGold() const;                              // 특전: 새 회차 시작 금화
@@ -160,7 +178,7 @@ namespace vc::sim {
 		std::vector<Expedition> m_expeditions;   // 진행 중인 원정들 (귀환 시각 순)
 		std::vector<std::string> m_journal;
 		ResourceBag m_inventory;                 // 캠프 창고의 자원
-		std::vector<int> m_equipmentStock;       // 장비별 창고 보유 수 (m_data.equipment와 같은 순서)
+		std::vector<ItemStack> m_storage;        // 캠프 창고 칸 (kStorageSlotCount개)
 		std::vector<bool> m_built;               // 시설별로 지었는가 (m_data.facilities와 같은 순서)
 		std::vector<int> m_regionClears;         // 지역별 완주 횟수 (m_data.regions와 같은 순서)
 		std::vector<int> m_affinity;             // n×n 대칭 표: [a * n + b]

@@ -19,7 +19,7 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 4;   // v4: 파티 원정 (members, memberStats)
+        constexpr int kSaveVersion = 5;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag)
         constexpr int kMinSaveVersion = 4;           // 이보다 옛 세이브는 읽지 않는다
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
@@ -61,6 +61,50 @@ namespace vc::sim
                 if (index >= 0) counts[index] = std::max(0, item.value().get<int>());
             }
             return counts;
+        }
+
+        // 칸 목록 ↔ [ ["iron_sword", 2], null, ... ] (null = 빈 칸). 칸 순서를 그대로 지킨다
+        json SlotsToJson(const ItemStack* stacks, size_t count, const std::vector<EquipmentDef>& defs)
+        {
+            json j = json::array();
+            for (size_t i = 0; i < count; ++i)
+            {
+                const ItemStack& s = stacks[i];
+                if (s.IsEmpty()) j.push_back(nullptr);
+                else             j.push_back(json::array({ defs[s.item].id, s.count }));
+            }
+            return j;
+        }
+
+        // 데이터에서 사라진 아이템 · 이상한 개수는 빈 칸으로. 저장된 칸이 더 많으면 뒤는 버린다
+        void SlotsFromJson(const json& j, ItemStack* stacks, size_t count, const std::vector<EquipmentDef>& defs)
+        {
+            for (size_t i = 0; i < count && i < j.size(); ++i)
+            {
+                const json& sj = j.at(i);
+                if (!sj.is_array() || sj.size() < 2) continue;
+                const int item = FindIndexById(defs, sj.at(0).get<std::string>());
+                const int n = std::clamp(sj.at(1).get<int>(), 0, kMaxStack);
+                if (item >= 0 && n > 0) stacks[i] = ItemStack{ item, n };
+            }
+        }
+
+        // v4 이하: 장비별 개수 { "id": 개수 } → 앞쪽 칸부터 kMaxStack씩 나눠 담는다 (자리가 모자라면 버린다)
+        std::vector<ItemStack> StorageFromCounts(const std::vector<int>& counts)
+        {
+            std::vector<ItemStack> storage(kStorageSlotCount);
+            size_t next = 0;
+            for (int item = 0; item < static_cast<int>(counts.size()); ++item)
+            {
+                int left = counts[item];
+                while (left > 0 && next < storage.size())
+                {
+                    const int n = std::min(left, kMaxStack);
+                    storage[next++] = ItemStack{ item, n };
+                    left -= n;
+                }
+            }
+            return storage;
         }
 
         // 데이터 순서의 vector → { "id": 개수, ... } (0은 안 적는다)
@@ -115,6 +159,7 @@ namespace vc::sim
                 equipment.push_back(index >= 0 ? m_data.equipment[index].id : std::string{});
             }
             aj["equipment"] = equipment;
+            aj["bag"] = SlotsToJson(a.bag.data(), a.bag.size(), m_data.equipment);
             adventurers.push_back(aj);
         }
         j["adventurers"] = adventurers;
@@ -153,7 +198,7 @@ namespace vc::sim
         j["facilities"] = built;
 
         j["campStage"] = m_data.campStages[m_stage].id;
-        j["equipmentStock"] = CountsToJson(m_equipmentStock, m_data.equipment);   // { "iron_sword": 1, ... }
+        j["storage"] = SlotsToJson(m_storage.data(), m_storage.size(), m_data.equipment);   // 칸 순서 그대로
 
         // 친밀도: 0보다 큰 쌍만 [a, b, 값]으로
         json affinity = json::array();
@@ -209,6 +254,7 @@ namespace vc::sim
                         }
                     }
                 }
+                if (aj.contains("bag")) SlotsFromJson(aj.at("bag"), a.bag.data(), a.bag.size(), m_data.equipment);   // v4엔 없음 → 빈 가방
                 adventurers.push_back(a);
             }
             if (adventurers.empty()) return false;
@@ -279,7 +325,16 @@ namespace vc::sim
                 if (built[i]) stage = std::max(stage, m_data.facilities[i].requiredStage);
             }
 
-            std::vector<int> stock = CountsFromJson(j.value("equipmentStock", json::object()), m_data.equipment);
+            // 창고: v5는 칸 그대로, v4는 장비별 개수를 칸에 나눠 담는다
+            std::vector<ItemStack> storage(kStorageSlotCount);
+            if (j.contains("storage"))
+            {
+                SlotsFromJson(j.at("storage"), storage.data(), storage.size(), m_data.equipment);
+            }
+            else
+            {
+                storage = StorageFromCounts(CountsFromJson(j.value("equipmentStock", json::object()), m_data.equipment));
+            }
 
             std::vector<std::array<int, 3>> affinity;   // [a, b, 값]
             for (const json& t : j.value("affinity", json::array()))
@@ -316,7 +371,7 @@ namespace vc::sim
             m_journal = std::move(journal);
             m_lastSeenTime = savedAt;
             m_built = std::move(built);
-            m_equipmentStock = std::move(stock);
+            m_storage = std::move(storage);
             m_stage = stage;
 
             m_bossDefeated = bossDefeated;

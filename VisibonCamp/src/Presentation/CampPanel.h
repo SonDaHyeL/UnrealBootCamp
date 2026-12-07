@@ -3,6 +3,7 @@
 // 패널은 게임 상태를 "읽기만" 하고, 하고 싶은 행동은 PanelAction으로 돌려준다 (실행 · 세이브는 Game)
 
 #include <cstddef>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -30,6 +31,12 @@ namespace vc::presentation
         int equipEquipment = -1;   // adventurerIndex에게 장착할 장비
         int unequipSlot = -1;
 
+        // 아이템 칸 끌어 놓기 (Camp::MoveItem으로 그대로)
+        bool moveItem = false;
+        vc::sim::SlotRef moveFrom;
+        vc::sim::SlotRef moveTo;
+        int moveCount = 0;          // 0 = 전부
+
         bool upgradeCamp = false;   // 캠프 성장 버튼
 
         bool continueAfterEnding = false;   // 엔딩: 계속 키우기
@@ -37,6 +44,16 @@ namespace vc::presentation
         int buyPerk = -1;                   // 얻을 전설 특전
 
         bool closePanel = false;            // 큰 책: [접기]
+    };
+
+    // 쪽지 하나의 보기 옵션 (닫으면 지워진다)
+    struct NoteOptions
+    {
+        bool pinned = false;          // 고정: 대상을 따라가지 않고 그 자리에 (빈 곳을 끌어 옮길 수 있다)
+        SDL_FPoint pinnedPos{};       // 고정된 자리 (창 왼쪽 위, 화면 좌표)
+        bool placePinned = false;     // 다음 프레임에 pinnedPos로 창을 옮겨야 하나 (고정한 순간)
+        bool folded = false;          // 직접 [접기]를 눌렀다 → 작은 탭
+        bool peek = false;            // 대상이 화면 밖인데 탭을 눌러 잠깐 펼쳤다 (대상이 돌아오면 풀린다)
     };
 
     // 프레임을 넘어 기억하는 패널 상태 (큰 책과 쪽지가 함께 쓴다)
@@ -54,26 +71,38 @@ namespace vc::presentation
         int companionsPage = 0;   // 동료: 0 장비 · 1 관계
         int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 · 2 모험 일지
 
-        std::vector<int> openNotes;   // 열린 쪽지 (시설 번호, 연 순서)
+        std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)
         int focusNote = -1;           // 다음 프레임에 맨 앞으로 올릴 쪽지
+        std::map<int, NoteOptions> noteOptions;   // 쪽지 번호 → 고정 · 접기
     };
 
     // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출
     PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
         DisplaySettings& display, float currentHour);
 
-    // ── 건물 쪽지 ──
+    // ── 쪽지 (건물 · 모험가) ──
+    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지
+    constexpr int kAdventurerNoteBase = 100000;
+    inline int AdventurerNoteId(int adventurerIndex) { return kAdventurerNoteBase + adventurerIndex; }
+    inline bool IsAdventurerNote(int noteId) { return noteId >= kAdventurerNoteBase; }
+    inline int NoteAdventurer(int noteId) { return noteId - kAdventurerNoteBase; }
+
     struct NoteFrame
     {
         SDL_FRect rect{};       // 쪽지 창 (화면 좌표)
         float anchorX = 0.0f;   // 건물 가운데 x (화면 밖일 수도 있다)
-        int arrow = 0;          // -1 건물이 왼쪽 화면 밖, +1 오른쪽 밖, 0 화면 안
+        int arrow = 0;          // -1 대상이 왼쪽 화면 밖, +1 오른쪽 밖, 0 화면 안
+        bool folded = false;    // 작은 탭으로 접혀 있나
+        bool pinned = false;    // 고정되어 있나
     };
-    using PlacedNote = std::pair<int, NoteFrame>;   // (시설 번호, 자리)
+    using PlacedNote = std::pair<int, NoteFrame>;   // (쪽지 번호, 자리)
+    using NoteAnchor = std::pair<int, float>;       // (쪽지 번호, 대상의 화면 x)
 
-    // 건물 위 가운데. 화면 밖으로 나가면 가장자리에 붙는다
-    NoteFrame PlaceNote(float buildingScreenX, float screenWidth, float skyTop);
-    void ToggleNote(CampPanelState& state, int facilityIndex);   // 열려 있으면 닫고, 아니면 맨 앞에 연다
+    // 열린 쪽지들의 이번 프레임 자리. 대상 위 가운데를 따라가고, 고정이면 그 자리,
+    // 대상이 화면 밖이면 그쪽 가장자리에 작은 탭으로 접혀 쌓인다 (탭을 눌러 펼친 것은 가장자리에 붙어 펼쳐짐)
+    std::vector<PlacedNote> LayoutNotes(CampPanelState& state, const std::vector<NoteAnchor>& anchors,
+        float screenWidth, float skyTop);
+    void ToggleNote(CampPanelState& state, int noteId);   // 열려 있으면 닫고, 아니면 맨 앞에 연다
 
     // 열린 쪽지들을 각자의 창으로 그린다 (ImGui 프레임 안에서). 눌린 버튼들을 돌려준다
     std::vector<PanelAction> DrawFacilityNotes(const vc::sim::Camp& camp, CampPanelState& state,

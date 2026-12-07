@@ -78,6 +78,7 @@ namespace vc::app
             if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);
             if (action.equipEquipment >= 0) camp.Equip(action.adventurerIndex, action.equipEquipment);
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
+            if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
             if (action.upgradeCamp)         camp.UpgradeCamp();
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
             if (action.buyPerk >= 0)        camp.BuyPerk(action.buyPerk);
@@ -268,11 +269,11 @@ namespace vc::app
         }
         else if (hit.kind == StripHit::Kind::Adventurer && hit.canInteract)
         {
-            // 돌아온 모험가 = 주머니 정리, 쉬는 모험가 = 그 모험가를 고른 채 패널 열기
+            // 돌아온 모험가 = 주머니 정리, 그 밖엔 그 모험가의 쪽지(장착 · 가방) 열기/닫기
             if (!m_camp.Collect(hit.adventurerIndex))
             {
-                m_panelOpen = true;
-                m_panelState.selectedAdventurer = hit.adventurerIndex;
+                m_panelState.selectedAdventurer = hit.adventurerIndex;   // 큰 책을 열면 이 사람이 골라져 있게
+                presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(hit.adventurerIndex));
             }
         }
         else if (hit.kind == StripHit::Kind::Building)
@@ -397,14 +398,20 @@ namespace vc::app
 
     void Game::PlaceNotes(const StripLayout& layout)
     {
-        m_noteFrames.clear();
-        std::erase_if(m_panelState.openNotes, [&](int fi)
+        std::vector<presentation::NoteAnchor> anchors;
+        std::erase_if(m_panelState.openNotes, [&](int noteId)
             {
                 float x = 0.0f;
-                if (!m_scene.GetBuildingScreenX(fi, x)) return true;   // 안 지어진 건물의 쪽지는 닫는다
-                m_noteFrames.emplace_back(fi, presentation::PlaceNote(x, layout.width, layout.skyTop));
+                // 대상이 없으면 닫는다: 안 지어진 건물 · 원정을 떠나 화면 밖으로 나간(또는 없는) 모험가
+                const bool found = presentation::IsAdventurerNote(noteId)
+                    ? m_scene.GetAdventurerScreenX(presentation::NoteAdventurer(noteId), x)
+                    : m_scene.GetBuildingScreenX(noteId, x);
+                if (!found) return true;
+                anchors.emplace_back(noteId, x);
                 return false;
             });
+        // 자리 계산 (따라가기 · 고정 · 화면 밖이면 가장자리 탭)
+        m_noteFrames = presentation::LayoutNotes(m_panelState, anchors, layout.width, layout.skyTop);
     }
 
     bool Game::IsOverUi(const StripLayout& layout, SDL_FPoint mouse) const

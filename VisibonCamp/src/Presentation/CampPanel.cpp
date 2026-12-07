@@ -552,23 +552,235 @@ namespace vc::presentation
 
         // ─────────────────────────── 페이지: 기록 (인벤토리 · 도감 · 일지) ───────────────────────────
 
-        void DrawInventoryPage(const Camp& camp)
+        // ── 아이템 칸: 그림 + 끌어서 옮기기 ──
+        // 칸마다 InvisibleButton을 놓고 그 위에 직접 그린다. 끌기 = ImGui 드래그 앤 드롭 (짐 = 출발 칸 주소)
+        // 놓으면 action에 "어디서 → 어디로"만 적는다. 실제 이동은 Game이 Camp::MoveItem으로
+        constexpr float kSlotSize = 40.0f;
+        constexpr float kSlotGap = 4.0f;
+        constexpr int kGridColumns = 6;                      // 6 × 44 = 쪽지 폭에 맞는다
+        constexpr const char* kItemPayload = "VC_ITEM_SLOT";
+
+        ImU32 TierColor(int tier)
         {
-            const ResourceBag& inventory = camp.GetInventory();
-            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
-            if (ImGui::BeginTable("inventory", 2, flags))
+            switch (tier)
             {
-                for (int i = 0; i < kResourceCount; ++i)
-                {
-                    const Resource resource = static_cast<Resource>(i);
-                    ImGui::TableNextRow();
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(GetResourceName(resource));
-                    ImGui::TableNextColumn();
-                    ImGui::Text("%d", inventory[resource]);
-                }
-                ImGui::EndTable();
+            case 2: return IM_COL32(86, 128, 76, 255);     // 고급: 초록
+            case 3: return IM_COL32(70, 96, 150, 255);     // 희귀: 파랑
+            case 4: return IM_COL32(176, 128, 40, 255);    // 전설: 금
             }
+            return IM_COL32(128, 108, 84, 255);            // 일반: 갈색
+        }
+
+        // UTF-8 글의 첫 글자 ("철검" → "철")
+        std::string FirstGlyph(const std::string& text)
+        {
+            if (text.empty()) return "?";
+            const unsigned char lead = static_cast<unsigned char>(text[0]);
+            const size_t len = (lead < 0x80) ? 1 : (lead >> 5) == 0x6 ? 2 : (lead >> 4) == 0xE ? 3 : 4;
+            return text.substr(0, std::min(len, text.size()));
+        }
+
+        // 지금 끌고 있는 아이템의 출발 칸 (없으면 nullptr)
+        const SlotRef* DraggedSlot()
+        {
+            const ImGuiPayload* payload = ImGui::GetDragDropPayload();
+            return (payload && payload->IsDataType(kItemPayload)) ? static_cast<const SlotRef*>(payload->Data) : nullptr;
+        }
+
+        // 놓을 때의 공통 처리. Shift를 누르고 놓으면 1개만
+        void DropInto(const Camp& camp, const SlotRef& to, PanelAction& action)
+        {
+            const SlotRef* from = DraggedSlot();
+            if (!from || !camp.CanMoveItem(*from, to)) return;   // 못 놓는 칸은 받지 않는다 (아이템이 제자리로)
+            if (ImGui::AcceptDragDropPayload(kItemPayload))
+            {
+                action.moveItem = true;
+                action.moveFrom = *from;
+                action.moveTo = to;
+                action.moveCount = ImGui::GetIO().KeyShift ? 1 : 0;
+            }
+        }
+
+        // 칸 하나. emptyLabel: 빈 칸에 흐리게 쓸 글 (장착 칸의 "무기" 등)
+        void ItemSlot(const Camp& camp, const SlotRef& ref, PanelAction& action, const char* emptyLabel = nullptr)
+        {
+            const ItemStack stack = camp.GetSlot(ref);
+            const bool locked = ref.area != SlotArea::Storage &&
+                camp.GetAdventurer(ref.owner).state == AdventurerState::OnExpedition;
+
+            ImGui::PushID(static_cast<int>(ref.area) * 100000 + (ref.owner + 1) * 100 + ref.index);
+            ImGui::InvisibleButton("slot", ImVec2(kSlotSize, kSlotSize));
+            const ImVec2 p0 = ImGui::GetItemRectMin();
+            const ImVec2 p1 = ImGui::GetItemRectMax();
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+
+            // 바탕 + 테두리 (끄는 중이면 놓을 수 있는 칸만 초록 테두리)
+            dl->AddRectFilled(p0, p1, locked ? IM_COL32(190, 172, 140, 255) : IM_COL32(214, 194, 152, 255), 3.0f);
+            ImU32 border = IM_COL32(140, 104, 64, 255);
+            float thickness = 1.0f;
+            if (const SlotRef* from = DraggedSlot(); from && !(*from == ref) && camp.CanMoveItem(*from, ref))
+            {
+                border = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)
+                    ? IM_COL32(40, 130, 40, 255) : IM_COL32(70, 140, 70, 200);
+                thickness = 2.0f;
+            }
+            dl->AddRect(p0, p1, border, 3.0f, 0, thickness);
+
+            if (!stack.IsEmpty())
+            {
+                const EquipmentDef& def = camp.GetData().equipment[stack.item];
+                dl->AddRectFilled(ImVec2(p0.x + 4.0f, p0.y + 4.0f), ImVec2(p1.x - 4.0f, p1.y - 4.0f), TierColor(def.tier), 2.0f);
+                // 가운데 첫 글자 (나중에 아이콘 그림으로 바꿀 자리)
+                const std::string glyph = FirstGlyph(def.name);
+                const ImVec2 gs = ImGui::CalcTextSize(glyph.c_str());
+                dl->AddText(ImVec2((p0.x + p1.x - gs.x) * 0.5f, (p0.y + p1.y - gs.y) * 0.5f),
+                    IM_COL32(250, 240, 220, 255), glyph.c_str());
+                if (stack.count > 1)   // 개수: 오른쪽 아래
+                {
+                    const std::string n = std::to_string(stack.count);
+                    const ImVec2 ns = ImGui::CalcTextSize(n.c_str());
+                    dl->AddText(ImVec2(p1.x - ns.x - 3.0f, p1.y - ns.y - 1.0f), IM_COL32(255, 255, 255, 255), n.c_str());
+                }
+
+                // 마우스를 올리면 설명
+                if (ImGui::IsItemHovered() && !DraggedSlot())
+                {
+                    ImGui::BeginTooltip();
+                    ImGui::Text("[%s] %s", TierName(def.tier), def.name.c_str());
+                    ImGui::TextDisabled("%s · %s%s", SlotName(def.slot), BonusText(def.bonus).c_str(),
+                        stack.count > 1 ? (" · " + std::to_string(stack.count) + "개").c_str() : "");
+                    ImGui::EndTooltip();
+                }
+
+                // 끌기 시작 (원정 중인 사람의 칸은 잠김)
+                if (!locked && ImGui::BeginDragDropSource())
+                {
+                    ImGui::SetDragDropPayload(kItemPayload, &ref, sizeof(SlotRef));
+                    ImGui::Text("%s%s", def.name.c_str(), stack.count > 1 ? (" ×" + std::to_string(stack.count)).c_str() : "");
+                    ImGui::TextDisabled("Shift를 누르고 놓으면 1개만");
+                    ImGui::EndDragDropSource();
+                }
+            }
+            else if (emptyLabel)
+            {
+                const ImVec2 ls = ImGui::CalcTextSize(emptyLabel);
+                const float scale = std::min(1.0f, (kSlotSize - 4.0f) / std::max(1.0f, ls.x));   // 넘치면 줄여서
+                dl->AddText(nullptr, ImGui::GetFontSize() * scale,
+                    ImVec2((p0.x + p1.x - ls.x * scale) * 0.5f, (p0.y + p1.y - ls.y * scale) * 0.5f),
+                    IM_COL32(140, 118, 88, 255), emptyLabel);
+            }
+
+            if (ImGui::BeginDragDropTarget())
+            {
+                DropInto(camp, ref, action);
+                ImGui::EndDragDropTarget();
+            }
+            ImGui::PopID();
+        }
+
+        // 칸 count개를 columns칸씩 줄지어. refAt(i) = i번째 칸 주소
+        template <typename RefAt>
+        void ItemGrid(const Camp& camp, int count, RefAt refAt, PanelAction& action)
+        {
+            for (int i = 0; i < count; ++i)
+            {
+                if (i % kGridColumns != 0) ImGui::SameLine(0.0f, kSlotGap);
+                ItemSlot(camp, refAt(i), action);
+            }
+        }
+
+        // 이름 위에 놓으면 그 사람 가방의 알맞은 칸으로 (같은 종류 덜 찬 칸 → 빈 칸)
+        void DropOnAdventurer(const Camp& camp, int adventurer, PanelAction& action)
+        {
+            const SlotRef* from = DraggedSlot();
+            if (!from) return;
+            const ItemStack moving = camp.GetSlot(*from);
+            int target = -1;
+            for (int i = 0; i < kBagSlotCount; ++i)
+            {
+                const SlotRef ref = SlotRef::Bag(adventurer, i);
+                if (!camp.CanMoveItem(*from, ref)) continue;
+                const ItemStack there = camp.GetSlot(ref);
+                if (there.item == moving.item) { target = i; break; }   // 합칠 수 있는 칸이 먼저
+                if (there.IsEmpty() && target < 0) target = i;
+            }
+            if (target >= 0) DropInto(camp, SlotRef::Bag(adventurer, target), action);
+        }
+
+        // 한 모험가의 장착 칸 3 + 가방 6 (모험가 쪽지 · 큰 책이 같이 쓴다)
+        void DrawAdventurerItems(const Camp& camp, int adventurerIndex, PanelAction& action)
+        {
+            const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
+            if (adventurer.state == AdventurerState::OnExpedition)
+            {
+                TextDisabledWrapped("원정 중이라 가방과 장비가 잠겨 있어요.");
+            }
+            ImGui::TextDisabled("%s", StatsText(camp.GetEffectiveStats(adventurerIndex)).c_str());
+
+            ImGui::TextUnformatted("장착");
+            for (int s = 0; s < kEquipSlotCount; ++s)
+            {
+                if (s > 0) ImGui::SameLine(0.0f, kSlotGap);
+                ItemSlot(camp, SlotRef::Equip(adventurerIndex, s), action, SlotName(static_cast<EquipSlot>(s)));
+            }
+            ImGui::TextUnformatted("가방");
+            ItemGrid(camp, kBagSlotCount, [&](int i) { return SlotRef::Bag(adventurerIndex, i); }, action);
+        }
+
+        // withAdventurers: 큰 책 = 창고 + 모험가 고르기 + 가방, 창고 쪽지 = 창고만 (가방은 모험가 쪽지에서)
+        void DrawInventoryPage(const Camp& camp, CampPanelState& state, PanelAction& action, bool withAdventurers)
+        {
+            // 자원: 한 줄 (좁은 쪽지에서는 줄바꿈)
+            const ResourceBag& inventory = camp.GetInventory();
+            std::string resources;
+            for (int i = 0; i < kResourceCount; ++i)
+            {
+                const Resource resource = static_cast<Resource>(i);
+                if (!resources.empty()) resources += " · ";
+                resources += std::string(GetResourceName(resource)) + " " + std::to_string(inventory[resource]);
+            }
+            TextDisabledWrapped("%s", resources.c_str());
+            ImGui::Separator();
+
+            // ── 캠프 창고 ──
+            const std::vector<ItemStack>& storage = camp.GetStorage();
+            const int used = static_cast<int>(std::count_if(storage.begin(), storage.end(),
+                [](const ItemStack& s) { return !s.IsEmpty(); }));
+            ImGui::TextColored(kGold, "캠프 창고");
+            ImGui::SameLine();
+            ImGui::TextDisabled("%d / %d칸", used, static_cast<int>(storage.size()));
+            ItemGrid(camp, static_cast<int>(storage.size()), [](int i) { return SlotRef::Storage(i); }, action);
+
+            if (!withAdventurers)
+            {
+                ImGui::Spacing();
+                TextDisabledWrapped("모험가를 누르면 그 사람의 가방 쪽지가 열려요. 쪽지끼리 끌어서 옮기고, Shift를 누르고 놓으면 1개만.");
+                return;
+            }
+            ImGui::Separator();
+
+            // ── 모험가: 이름을 눌러 고르고, 이름 위에 놓으면 그 사람 가방으로 ──
+            ClampSelectedAdventurer(camp, state);
+            for (int a = 0; a < camp.GetAdventurerCount(); ++a)
+            {
+                if (a > 0) ImGui::SameLine();
+                ImGui::PushID(a);
+                const bool selected = state.selectedAdventurer == a;
+                if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+                if (ImGui::SmallButton(camp.GetAdventurer(a).name.c_str())) state.selectedAdventurer = a;
+                if (selected) ImGui::PopStyleColor();
+                if (ImGui::BeginDragDropTarget())
+                {
+                    DropOnAdventurer(camp, a, action);
+                    ImGui::EndDragDropTarget();
+                }
+                ImGui::PopID();
+            }
+
+            DrawAdventurerItems(camp, state.selectedAdventurer, action);
+
+            ImGui::Spacing();
+            TextDisabledWrapped("끌어서 옮겨요. 이름 위에 놓으면 그 사람 가방으로, Shift를 누르고 놓으면 1개만.");
         }
 
         void DrawJournalPage(const Camp& camp, CampPanelState& state)
@@ -987,41 +1199,120 @@ namespace vc::presentation
             case NotePage::Expedition: DrawExpeditionPage(camp, state, now, action, false); break;
             case NotePage::Equipment:  DrawEquipmentPage(camp, state, action); break;
             case NotePage::Relations:  DrawRelationsPage(camp); break;
-            case NotePage::Inventory:  DrawInventoryPage(camp); break;
+            case NotePage::Inventory:  DrawInventoryPage(camp, state, action, false); break;
             case NotePage::Journal:    DrawJournalPage(camp, state); break;
             case NotePage::Codex:      DrawCodexPage(camp); break;
             case NotePage::None:       break;
             }
         }
 
-        // 쪽지 하나의 내용 (ImGui::Begin ~ End 사이). 닫기를 누르면 action.closePanel
-        PanelAction DrawFacilityNote(const Camp& camp, CampPanelState& state, int facilityIndex, TimeSec now, int arrow)
-        {
-            PanelAction action;
-            DrawParchmentBackground();
-            const FacilityDef& def = camp.GetData().facilities[facilityIndex];
+        constexpr float kAdventurerNoteHeight = 236.0f;   // 장착 3 + 가방 6칸이면 충분 (건물 쪽지보다 낮게)
+        constexpr float kNoteTabWidth = 150.0f;           // 접힌 쪽지 = 작은 탭
+        constexpr float kNoteTabHeight = 26.0f;
+        constexpr float kNoteTabGap = 4.0f;               // 같은 가장자리에 쌓인 탭 사이
 
-            // 머리줄: (◀) 건물 이름 (▶) ............ [닫기]
+        // 쪽지 제목 (탭 · 머리줄)
+        std::string NoteTitle(const Camp& camp, int noteId)
+        {
+            return IsAdventurerNote(noteId) ? camp.GetAdventurer(NoteAdventurer(noteId)).name
+                                            : camp.GetData().facilities[noteId].name;
+        }
+
+        // 머리줄: (◀) 제목 부제 (▶) ........ [고정][접기][닫기]
+        void DrawNoteHeader(CampPanelState& state, int noteId, const NoteFrame& frame, const std::string& title,
+            const char* subtitle, PanelAction& action)
+        {
+            NoteOptions& options = state.noteOptions[noteId];
             ImGui::SetCursorPosY(kCoverBand + 6.0f);
-            if (arrow < 0)
+            if (frame.arrow < 0)
             {
                 ImGui::TextDisabled("◀");
                 ImGui::SameLine();
             }
-            ImGui::TextColored(kGold, "%s", def.name.c_str());
-            if (arrow > 0)
+            ImGui::TextColored(kGold, "%s", title.c_str());
+            if (subtitle)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s", subtitle);
+            }
+            if (frame.arrow > 0)
             {
                 ImGui::SameLine();
                 ImGui::TextDisabled("▶");
             }
-            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - SmallButtonWidth("닫기"));
+
+            const char* pinLabel = options.pinned ? "풀기" : "고정";
+            const float spacing = ImGui::GetStyle().ItemSpacing.x;
+            const float buttonsW = SmallButtonWidth(pinLabel) + SmallButtonWidth("접기") + SmallButtonWidth("닫기") + spacing * 2.0f;
+            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - buttonsW);
+            if (ImGui::SmallButton(pinLabel))
+            {
+                options.pinned = !options.pinned;
+                if (options.pinned)   // 지금 자리에 못 박는다
+                {
+                    options.pinnedPos = SDL_FPoint{ frame.rect.x, frame.rect.y };
+                    options.placePinned = true;
+                    options.peek = false;
+                }
+            }
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip(options.pinned ? "다시 대상을 따라가요" : "이 자리에 고정해요 (빈 곳을 끌어 옮길 수 있어요)");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("접기"))
+            {
+                // 화면 밖이라 잠깐 펼친 것 → 다시 가장자리 탭, 그 밖엔 이 자리에서 탭으로
+                if (frame.arrow != 0 && !options.pinned && options.peek) options.peek = false;
+                else options.folded = true;
+            }
+            ImGui::SameLine();
             if (ImGui::SmallButton("닫기")) action.closePanel = true;
+        }
+
+        // 접힌 쪽지: [◀ 이름] 버튼 하나. 누르면 펼친다
+        void DrawNoteTab(CampPanelState& state, int noteId, const NoteFrame& frame, const std::string& title)
+        {
+            NoteOptions& options = state.noteOptions[noteId];
+            const std::string label = frame.arrow < 0 ? "◀ " + title : frame.arrow > 0 ? title + " ▶" : title;
+            if (ImGui::Button(label.c_str(), ImVec2(-FLT_MIN, -FLT_MIN)))
+            {
+                if (options.folded) options.folded = false;   // 직접 접은 것 → 펼침
+                else options.peek = true;                     // 화면 밖이라 접힌 것 → 가장자리에서 잠깐 펼침
+            }
+        }
+
+        // 쪽지 하나의 내용 (ImGui::Begin ~ End 사이). 닫기를 누르면 action.closePanel
+        PanelAction DrawFacilityNote(const Camp& camp, CampPanelState& state, int facilityIndex, TimeSec now,
+            const NoteFrame& frame)
+        {
+            PanelAction action;
+            DrawParchmentBackground();
+            const FacilityDef& def = camp.GetData().facilities[facilityIndex];
+            DrawNoteHeader(state, facilityIndex, frame, def.name, nullptr, action);
 
             ImGui::TextDisabled("%s", def.description.c_str());
             ImGui::Separator();
 
             ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
             DrawNotePage(def.page, camp, state, now, action);
+            ImGui::EndChild();
+            return action;
+        }
+
+        // 모험가 쪽지: 이름 · 직업 · 상태 + 장착 칸 + 가방
+        PanelAction DrawAdventurerNote(const Camp& camp, CampPanelState& state, int adventurerIndex, TimeSec now,
+            const NoteFrame& frame)
+        {
+            PanelAction action;
+            DrawParchmentBackground();
+            const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
+            const JobDef* job = camp.GetData().FindJob(adventurer.job);
+            DrawNoteHeader(state, AdventurerNoteId(adventurerIndex), frame, adventurer.name,
+                job ? job->name.c_str() : "?", action);
+
+            ImGui::TextDisabled("%s", ShortStatus(camp, adventurerIndex, now).c_str());
+            ImGui::Separator();
+
+            ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
+            DrawAdventurerItems(camp, adventurerIndex, action);
             ImGui::EndChild();
             return action;
         }
@@ -1074,7 +1365,7 @@ namespace vc::presentation
             break;
         case PanelTab::Build:      DrawBuildPage(camp, action); break;
         case PanelTab::Records:
-            if (state.recordsPage == 0)      DrawInventoryPage(camp);
+            if (state.recordsPage == 0)      DrawInventoryPage(camp, state, action, true);
             else if (state.recordsPage == 1) DrawCodexPage(camp);
             else                             DrawJournalPage(camp, state);
             break;
@@ -1086,21 +1377,58 @@ namespace vc::presentation
         return action;
     }
 
-    NoteFrame PlaceNote(float buildingScreenX, float screenWidth, float skyTop)
+    std::vector<PlacedNote> LayoutNotes(CampPanelState& state, const std::vector<NoteAnchor>& anchors,
+        float screenWidth, float skyTop)
     {
-        NoteFrame frame;
-        frame.anchorX = buildingScreenX;
-        frame.arrow = (buildingScreenX < 0.0f) ? -1 : (buildingScreenX > screenWidth ? 1 : 0);
-        const float x = std::clamp(buildingScreenX - kNoteWidth * 0.5f, kNoteMargin, screenWidth - kNoteWidth - kNoteMargin);
-        frame.rect = SDL_FRect{ x, skyTop - kNoteGap - kNoteHeight, kNoteWidth, kNoteHeight };
-        return frame;
+        // 닫힌 쪽지의 옵션은 버린다 (다시 열면 처음 상태)
+        std::erase_if(state.noteOptions, [&](const auto& entry)
+            {
+                return std::find(state.openNotes.begin(), state.openNotes.end(), entry.first) == state.openNotes.end();
+            });
+
+        std::vector<PlacedNote> placed;
+        int stacked[2] = { 0, 0 };   // 왼쪽 · 오른쪽 가장자리에 쌓인 탭 수
+        for (const auto& [noteId, anchorX] : anchors)
+        {
+            NoteOptions& options = state.noteOptions[noteId];
+            NoteFrame frame;
+            frame.anchorX = anchorX;
+            frame.arrow = (anchorX < 0.0f) ? -1 : (anchorX > screenWidth ? 1 : 0);
+            frame.pinned = options.pinned;
+            if (frame.arrow == 0) options.peek = false;   // 대상이 돌아왔다 → 다음에 나가면 다시 접힌다
+            frame.folded = options.folded || (frame.arrow != 0 && !options.peek && !options.pinned);
+
+            const float fullH = IsAdventurerNote(noteId) ? kAdventurerNoteHeight : kNoteHeight;
+            const float w = frame.folded ? kNoteTabWidth : kNoteWidth;
+            const float h = frame.folded ? kNoteTabHeight : fullH;
+
+            if (options.pinned)                              // 고정: 그 자리 그대로
+            {
+                frame.rect = SDL_FRect{ options.pinnedPos.x, options.pinnedPos.y, w, h };
+            }
+            else if (frame.folded && frame.arrow != 0)       // 화면 밖: 그쪽 가장자리에 탭으로 쌓는다 (아래부터)
+            {
+                int& k = stacked[frame.arrow < 0 ? 0 : 1];
+                const float x = frame.arrow < 0 ? kNoteMargin : screenWidth - w - kNoteMargin;
+                const float y = skyTop - kNoteGap - h - static_cast<float>(k) * (h + kNoteTabGap);
+                ++k;
+                frame.rect = SDL_FRect{ x, y, w, h };
+            }
+            else                                             // 대상 위 가운데 (화면 밖이면 가장자리), 아래쪽을 맞춘다
+            {
+                const float x = std::clamp(anchorX - w * 0.5f, kNoteMargin, screenWidth - w - kNoteMargin);
+                frame.rect = SDL_FRect{ x, skyTop - kNoteGap - h, w, h };
+            }
+            placed.emplace_back(noteId, frame);
+        }
+        return placed;
     }
 
-    void ToggleNote(CampPanelState& state, int facilityIndex)
+    void ToggleNote(CampPanelState& state, int noteId)
     {
-        if (std::erase(state.openNotes, facilityIndex) > 0) return;   // 열려 있었다 → 닫음
-        state.openNotes.push_back(facilityIndex);
-        state.focusNote = facilityIndex;   // 새로 연 쪽지는 맨 앞에
+        if (std::erase(state.openNotes, noteId) > 0) return;   // 열려 있었다 → 닫음 (옵션은 LayoutNotes가 정리)
+        state.openNotes.push_back(noteId);
+        state.focusNote = noteId;   // 새로 연 쪽지는 맨 앞에
     }
 
     std::vector<PanelAction> DrawFacilityNotes(const Camp& camp, CampPanelState& state,
@@ -1113,24 +1441,54 @@ namespace vc::presentation
 
         std::vector<PanelAction> actions;
         std::vector<int> closed;   // 그리는 도중엔 목록을 안 건드리고, 다 그린 뒤 닫는다
-        for (const auto& [facilityIndex, frame] : notes)
+        for (const auto& [noteId, frame] : notes)
         {
-            // 매 프레임 위치를 다시 정한다 → 휠로 스크롤하면 건물을 따라간다
-            ImGui::SetNextWindowPos(ImVec2(frame.rect.x, frame.rect.y));
-            ImGui::SetNextWindowSize(ImVec2(frame.rect.w, frame.rect.h));
-            if (facilityIndex == state.focusNote) ImGui::SetNextWindowFocus();
+            NoteOptions& options = state.noteOptions[noteId];
 
-            // 창 이름 = 시설 id (## 뒤는 화면에 안 나오고 구분용)
-            const std::string name = "##note_" + camp.GetData().facilities[facilityIndex].id;
-            if (ImGui::Begin(name.c_str(), nullptr, flags))
+            // 따라가는 쪽지는 매 프레임 위치를 다시 정한다 → 휠로 스크롤하거나 모험가가 걸으면 따라간다
+            // 고정된 쪽지는 고정한 순간에만 옮기고, 그 뒤로는 ImGui가 들고 있는 자리 (끌어 옮길 수 있게)
+            if (!frame.pinned || options.placePinned)
             {
-                PanelAction action = DrawFacilityNote(camp, state, facilityIndex, now, frame.arrow);
-                if (action.closePanel) closed.push_back(facilityIndex);
-                actions.push_back(std::move(action));
+                ImGui::SetNextWindowPos(ImVec2(frame.rect.x, frame.rect.y));
+                options.placePinned = false;
+            }
+            ImGui::SetNextWindowSize(ImVec2(frame.rect.w, frame.rect.h));
+            if (noteId == state.focusNote) ImGui::SetNextWindowFocus();
+
+            ImGuiWindowFlags noteFlags = flags;
+            if (frame.pinned && !frame.folded) noteFlags &= ~ImGuiWindowFlags_NoMove;   // 고정 = 손으로 옮길 수 있다
+            if (frame.folded) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(2.0f, 2.0f));
+
+            // 창 이름 (## 뒤는 화면에 안 나오고 구분용): 시설 id 또는 모험가 번호
+            const bool adventurerNote = IsAdventurerNote(noteId);
+            const std::string name = adventurerNote
+                ? "##note_adv_" + std::to_string(NoteAdventurer(noteId))
+                : "##note_" + camp.GetData().facilities[noteId].id;
+            if (ImGui::Begin(name.c_str(), nullptr, noteFlags))
+            {
+                if (frame.folded)
+                {
+                    DrawNoteTab(state, noteId, frame, NoteTitle(camp, noteId));
+                }
+                else
+                {
+                    PanelAction action = adventurerNote
+                        ? DrawAdventurerNote(camp, state, NoteAdventurer(noteId), now, frame)
+                        : DrawFacilityNote(camp, state, noteId, now, frame);
+                    if (action.closePanel) closed.push_back(noteId);
+                    actions.push_back(std::move(action));
+                }
+                if (options.pinned && !options.placePinned)   // 끌어 옮겼으면 그 자리를 기억 (다음 프레임 자리 · 클릭 판정용)
+                {
+                    const ImVec2 pos = ImGui::GetWindowPos();
+                    options.pinnedPos = SDL_FPoint{ pos.x, pos.y };
+                }
             }
             ImGui::End();
+            if (frame.folded) ImGui::PopStyleVar();
 
-            if (frame.arrow == 0) DrawNoteTail(frame);   // 건물이 화면 안일 때만 꼬리
+            // 꼬리: 대상이 화면 안이고 따라가는 쪽지만 (고정된 쪽지는 대상과 떨어져 있을 수 있다)
+            if (frame.arrow == 0 && !frame.pinned) DrawNoteTail(frame);
         }
         state.focusNote = -1;
         for (int fi : closed) std::erase(state.openNotes, fi);

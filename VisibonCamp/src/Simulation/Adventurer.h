@@ -4,6 +4,7 @@
 #include <string>
 #include <array>
 #include "Inventory.h"
+#include "Item.h"
 #include "GameTime.h"
 
 namespace vc::sim {
@@ -74,6 +75,8 @@ namespace vc::sim {
 		TimeSec injuredUntil = 0;     // 부상이 낫는 시각 
 		//장비 슬롯 장착 상태
 		std::array<int, kEquipSlotCount> equipment = {-1, -1, -1};
+		// 개인 가방 (원정 중에는 잠긴다). 칸 이동은 Camp::MoveItem
+		std::array<ItemStack, kBagSlotCount> bag{};
 	};
 
 }

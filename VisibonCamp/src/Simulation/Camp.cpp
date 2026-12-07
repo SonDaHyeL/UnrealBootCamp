@@ -56,7 +56,7 @@ namespace vc::sim
         AddMissingStarters();
         ResizeAffinity();
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
-        m_equipmentStock.assign(m_data.equipment.size(), 0); //창고 텅 빔
+        m_storage.assign(kStorageSlotCount, ItemStack{}); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
         m_regionClears.assign(m_data.regions.size(), 0);
         m_expeditions.clear();
@@ -474,12 +474,19 @@ namespace vc::sim
     }
     int Camp::GetEquipmentStock(int equipmentIndex) const
     {
-        return IsValidEquipment(equipmentIndex) ? m_equipmentStock[equipmentIndex] : 0;
+        int total = 0;
+        for (const ItemStack& stack : m_storage)
+        {
+            if (stack.item == equipmentIndex && !stack.IsEmpty()) total += stack.count;
+        }
+        return total;
     }
-   
+
     bool Camp::CanCraft(int equipmentIndex) const
     {
-        return IsValidEquipment(equipmentIndex) && m_inventory.Covers(m_data.equipment[equipmentIndex].cost);
+        return IsValidEquipment(equipmentIndex)
+            && m_inventory.Covers(m_data.equipment[equipmentIndex].cost)
+            && FindStorageSlotFor(equipmentIndex) >= 0;   // 창고가 꽉 차면 못 만든다
     }
     bool Camp::Craft(int equipmentIndex)
     {
@@ -487,7 +494,9 @@ namespace vc::sim
 
         const EquipmentDef& def = m_data.equipment[equipmentIndex];
         m_inventory.Subtract(def.cost);
-        ++m_equipmentStock[equipmentIndex];
+        ItemStack& slot = m_storage[FindStorageSlotFor(equipmentIndex)];
+        slot.item = equipmentIndex;
+        ++slot.count;
 
         AddJournal(FillToken("캠프에서 {장비를} 만들었다.", "장비", def.name));
         AddJournal("  사용: " + def.cost.Describe());
@@ -496,38 +505,181 @@ namespace vc::sim
 
     bool Camp::Equip(int adventurerIndex, int equipmentIndex)
     {
-        if (!IsValidAdventurer(adventurerIndex)) return false;
-        if (GetEquipmentStock(equipmentIndex) <= 0) return false;
+        if (!IsValidAdventurer(adventurerIndex) || !IsValidEquipment(equipmentIndex)) return false;
 
-        Adventurer& adventurer = m_adventurers[adventurerIndex];
-        if (adventurer.state == AdventurerState::OnExpedition) return false;   // 원정 중엔 못 바꾼다
+        // 그 장비가 있는 창고 칸 (가장 적게 든 칸부터 → 한 개짜리면 바로 맞바꿀 수 있다)
+        int from = -1;
+        for (int i = 0; i < static_cast<int>(m_storage.size()); ++i)
+        {
+            const ItemStack& stack = m_storage[i];
+            if (stack.item != equipmentIndex || stack.IsEmpty()) continue;
+            if (from < 0 || stack.count < m_storage[from].count) from = i;
+        }
+        if (from < 0) return false;
 
-        const EquipmentDef& def = m_data.equipment[equipmentIndex];
-        int& slot = adventurer.equipment[static_cast<int>(def.slot)];   // 참조: slot을 바꾸면 모험가의 칸이 바뀐다
-        if (slot >= 0) ++m_equipmentStock[slot];                        // 끼고 있던 것은 창고로
-        slot = equipmentIndex;
-        --m_equipmentStock[equipmentIndex];
-
-        AddJournal(FillToken(FillToken("{이름이} {장비를} 장착했다.", "이름", adventurer.name),
-            "장비", def.name));
-        return true;
+        const int slot = static_cast<int>(m_data.equipment[equipmentIndex].slot);
+        const SlotRef equipRef = SlotRef::Equip(adventurerIndex, slot);
+        // 끼고 있던 것이 있고 맞바꿀 수 없으면(창고 칸에 여러 개) 먼저 벗어서 창고로
+        if (!GetSlot(equipRef).IsEmpty() && m_storage[from].count > 1)
+        {
+            if (!Unequip(adventurerIndex, slot)) return false;
+        }
+        return MoveItem(SlotRef::Storage(from), equipRef, 1);
     }
     bool Camp::Unequip(int adventurerIndex, int slotIndex)
     {
         if (!IsValidAdventurer(adventurerIndex)) return false;
         if (slotIndex < 0 || slotIndex >= kEquipSlotCount) return false;
 
-        Adventurer& adventurer = m_adventurers[adventurerIndex];
-        if (adventurer.state == AdventurerState::OnExpedition) return false;
+        const int item = m_adventurers[adventurerIndex].equipment[slotIndex];
+        if (item < 0) return false;   // 이미 비어 있음
+        const int to = FindStorageSlotFor(item);
+        if (to < 0) return false;     // 창고가 꽉 참
+        return MoveItem(SlotRef::Equip(adventurerIndex, slotIndex), SlotRef::Storage(to));
+    }
 
-        int& slot = adventurer.equipment[slotIndex];
-        if (slot < 0) return false;   // 이미 비어 있음
+    // ========= 아이템 칸 =========
 
-        AddJournal(FillToken(FillToken("{이름이} {장비를} 벗었다.", "이름", adventurer.name),
-            "장비", m_data.equipment[slot].name));
-        ++m_equipmentStock[slot];
-        slot = -1;
+    bool Camp::IsValidSlot(const SlotRef& ref) const
+    {
+        switch (ref.area)
+        {
+        case SlotArea::Storage: return ref.index >= 0 && ref.index < static_cast<int>(m_storage.size());
+        case SlotArea::Bag:     return IsValidAdventurer(ref.owner) && ref.index >= 0 && ref.index < kBagSlotCount;
+        case SlotArea::Equip:   return IsValidAdventurer(ref.owner) && ref.index >= 0 && ref.index < kEquipSlotCount;
+        }
+        return false;
+    }
+
+    bool Camp::IsSlotLocked(const SlotRef& ref) const
+    {
+        if (ref.area == SlotArea::Storage) return false;
+        return m_adventurers[ref.owner].state == AdventurerState::OnExpedition;   // 원정 중엔 가방 · 장비를 못 만진다
+    }
+
+    ItemStack Camp::GetSlot(const SlotRef& ref) const
+    {
+        if (!IsValidSlot(ref)) return {};
+        switch (ref.area)
+        {
+        case SlotArea::Storage: return m_storage[ref.index];
+        case SlotArea::Bag:     return m_adventurers[ref.owner].bag[ref.index];
+        case SlotArea::Equip:
+        {
+            const int item = m_adventurers[ref.owner].equipment[ref.index];
+            return item >= 0 ? ItemStack{ item, 1 } : ItemStack{};
+        }
+        }
+        return {};
+    }
+
+    bool Camp::FitsSlot(const SlotRef& ref, const ItemStack& stack) const
+    {
+        if (stack.IsEmpty()) return true;
+        if (!IsValidEquipment(stack.item)) return false;
+        if (ref.area != SlotArea::Equip) return stack.count <= kMaxStack;
+        // 장착 칸: 1개, 부위가 맞아야
+        return stack.count == 1 && static_cast<int>(m_data.equipment[stack.item].slot) == ref.index;
+    }
+
+    void Camp::SetSlot(const SlotRef& ref, const ItemStack& stack)
+    {
+        const ItemStack value = stack.IsEmpty() ? ItemStack{} : stack;   // 빈 칸은 항상 {-1, 0}
+        switch (ref.area)
+        {
+        case SlotArea::Storage: m_storage[ref.index] = value; break;
+        case SlotArea::Bag:     m_adventurers[ref.owner].bag[ref.index] = value; break;
+        case SlotArea::Equip:   m_adventurers[ref.owner].equipment[ref.index] = value.item; break;
+        }
+    }
+
+    bool Camp::PlanMove(const SlotRef& from, const SlotRef& to, int count, ItemStack& outFrom, ItemStack& outTo) const
+    {
+        if (!IsValidSlot(from) || !IsValidSlot(to) || from == to) return false;
+        if (IsSlotLocked(from) || IsSlotLocked(to)) return false;
+
+        const ItemStack a = GetSlot(from);
+        const ItemStack b = GetSlot(to);
+        if (a.IsEmpty()) return false;
+
+        int n = (count <= 0 || count > a.count) ? a.count : count;
+        if (to.area == SlotArea::Equip) n = 1;   // 장착 칸에는 한 개만
+        const int capacity = (to.area == SlotArea::Equip) ? 1 : kMaxStack;
+
+        outFrom = a;
+        outTo = b;
+        if (b.IsEmpty())                      // 빈 칸 → 옮긴다
+        {
+            outFrom.count -= n;
+            outTo = { a.item, n };
+        }
+        else if (b.item == a.item)            // 같은 종류 → 들어가는 만큼 합친다
+        {
+            const int moved = std::min(n, capacity - b.count);
+            if (moved <= 0) return false;
+            outFrom.count -= moved;
+            outTo.count += moved;
+        }
+        else                                  // 다른 종류 → 통째로 옮길 때만 서로 바꾼다
+        {
+            if (n != a.count) return false;
+            outFrom = b;
+            outTo = a;
+        }
+        return FitsSlot(from, outFrom) && FitsSlot(to, outTo);
+    }
+
+    bool Camp::CanMoveItem(const SlotRef& from, const SlotRef& to, int count) const
+    {
+        ItemStack newFrom, newTo;
+        return PlanMove(from, to, count, newFrom, newTo);
+    }
+
+    bool Camp::MoveItem(const SlotRef& from, const SlotRef& to, int count)
+    {
+        ItemStack newFrom, newTo;
+        if (!PlanMove(from, to, count, newFrom, newTo)) return false;
+
+        const ItemStack oldFrom = GetSlot(from);
+        const ItemStack oldTo = GetSlot(to);
+        SetSlot(from, newFrom);
+        SetSlot(to, newTo);
+        m_dirty = true;
+
+        // 장비를 끼거나 벗었으면 일지에 (가방 · 창고끼리의 정리는 안 적는다)
+        auto logEquip = [&](int adventurer, int item, const char* pattern)
+            {
+                AddJournal(FillToken(FillToken(pattern, "이름", m_adventurers[adventurer].name),
+                    "장비", m_data.equipment[item].name));
+            };
+        if (to.area == SlotArea::Equip && newTo.item != oldTo.item)
+        {
+            logEquip(to.owner, newTo.item, "{이름이} {장비를} 장착했다.");
+        }
+        if (from.area == SlotArea::Equip && newFrom.item != oldFrom.item)
+        {
+            if (newFrom.IsEmpty()) logEquip(from.owner, oldFrom.item, "{이름이} {장비를} 벗었다.");
+            else                   logEquip(from.owner, newFrom.item, "{이름이} {장비를} 장착했다.");
+        }
         return true;
+    }
+
+    int Camp::FindStorageSlotFor(int item) const
+    {
+        int empty = -1;
+        for (int i = 0; i < static_cast<int>(m_storage.size()); ++i)
+        {
+            const ItemStack& stack = m_storage[i];
+            if (stack.IsEmpty())
+            {
+                if (empty < 0) empty = i;
+            }
+            else if (stack.item == item && stack.count < kMaxStack)
+            {
+                return i;   // 같은 종류의 덜 찬 칸이 먼저
+            }
+        }
+        return empty;
     }
 
 

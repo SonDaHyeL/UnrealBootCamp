@@ -743,6 +743,15 @@ namespace vc::presentation
         return false;
     }
 
+    bool StripScene::GetAdventurerScreenX(int adventurerIndex, float& outX) const
+    {
+        if (adventurerIndex < 0 || adventurerIndex >= static_cast<int>(m_views.size())) return false;
+        const AdventurerView& view = m_views[adventurerIndex];
+        if (view.visual == Visual::Away) return false;
+        outX = ToScreenX(view.rect.x + view.rect.w * 0.5f);   // rect는 세계 좌표
+        return true;
+    }
+
     // ───────── 그리기 ─────────
 
     void StripScene::Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,

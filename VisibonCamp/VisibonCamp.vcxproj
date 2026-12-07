@@ -193,6 +193,7 @@
     <ClCompile Include="src\Presentation\Walker.cpp" />
     <ClInclude Include="src\Simulation\GameData.h" />
     <ClInclude Include="src\Simulation\Inventory.h" />
+    <ClInclude Include="src\Simulation\Item.h" />
     <ClInclude Include="src\Simulation\KoreanText.h" />
     <ClInclude Include="src\Simulation\Random.h" />
   </ItemGroup>
