@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <random>
+#include <vector>
 
 #include <SDL3/SDL.h>
 
@@ -73,5 +74,23 @@ namespace vc::app
 
         std::mt19937 m_rng{ std::random_device{}() };   // 연출용 난수 (저장되지 않으니 시드가 필요 없다)
         double m_nextTalkTime = 0.0;
+
+
+        // ── 건물 쪽지 ──
+        struct NotePlacement
+        {
+            SDL_FRect rect{};       // 쪽지 창 (화면 좌표)
+            float anchorX = 0.0f;   // 건물 가운데 x (화면 밖일 수도 있다)
+            int arrow = 0;          // -1 건물이 왼쪽 밖, +1 오른쪽 밖, 0 화면 안
+        };
+        bool PlaceNote(const presentation::StripLayout& layout, int facilityIndex, NotePlacement& out) const;
+        void DrawNotes(const presentation::StripLayout& layout, sim::TimeSec nowSec);
+        void ToggleNote(int facilityIndex);
+        bool AnyUiOpen() const { return m_panelOpen || !m_openNotes.empty(); }
+        bool IsOverUi(const presentation::StripLayout& layout, SDL_FPoint mouse) const;
+
+        std::vector<int> m_openNotes;   // 열린 쪽지 (시설 번호, 연 순서)
+        int m_focusNote = -1;           // 다음 프레임에 맨 앞으로 올릴 쪽지
+        bool m_overUi = false;          // 마우스가 큰 책 · 쪽지 위에 있나 (지난 프레임, 전역 마우스 기준)
     };
 }

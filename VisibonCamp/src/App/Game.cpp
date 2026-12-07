@@ -23,6 +23,12 @@ namespace vc::app
         constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
         constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
         constexpr float kPanelWidth = 560.0f;
+
+        constexpr float kNoteWidth = 320.0f;    // 건물 쪽지 (큰 책보다 작게)
+        constexpr float kNoteHeight = 330.0f;
+        constexpr float kNoteGap = 10.0f;       // 쪽지 아래 ~ 머리 공간 윗변 (꼬리가 이만큼 내려온다)
+        constexpr float kNoteMargin = 4.0f;     // 화면 가장자리 여백
+
         constexpr float kWheelStepPx = 120.0f;   // 휠 한 칸에 움직이는 거리
         constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
 
@@ -152,7 +158,11 @@ namespace vc::app
             const Uint64 frameStartNs = SDL_GetTicksNS();
 
             HandleEvents();
-            if (m_camp.IsEndingPending()) m_panelOpen = true;   // 엔딩은 고를 때까지 닫히지 않는다
+            if (m_camp.IsEndingPending())   // 엔딩은 고를 때까지 큰 책이 닫히지 않는다 (쪽지는 닫는다)
+            {
+                m_panelOpen = true;
+                m_openNotes.clear();
+            }
             SyncPanelHeight();
 
             // 숨김 상태면 1초 쉰다 (시간은 절대 시각이라 다시 켜면 따라잡는다)
@@ -178,8 +188,10 @@ namespace vc::app
 
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
             const SDL_FPoint mouse = GetMouseInWindow();
-            const SDL_FRect panelRect = PanelRect(layout);
-            const bool overPanel = m_panelOpen && SDL_PointInRectFloat(&mouse, &panelRect);
+            // 안 지어진 건물의 쪽지는 닫는다 (전설로 초기화 등)
+            std::erase_if(m_openNotes, [&](int fi) { NotePlacement p; return !PlaceNote(layout, fi, p); });
+            const bool overPanel = IsOverUi(layout, mouse);
+            m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             m_scene.UpdateHover(m_camp, mouse, !overPanel, appTime);
             UpdateClickThrough(overPanel, mouse);
 
@@ -197,7 +209,18 @@ namespace vc::app
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
-            if (m_panelOpen) m_imgui.ProcessEvent(e);   // 패널이 열려 있을 때만 ImGui에 입력 전달
+            if (AnyUiOpen())   // 패널 · 쪽지가 열려 있을 때만 ImGui에 입력 전달
+            {
+                // 클릭 통과가 막 풀린 창은 마우스 이동을 못 받아 ImGui가 옛 위치를 들고 있다
+                // → 누르기 · 떼기 · 휠 전에 지금 위치를 먼저 알려 준다
+                if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN || e.type == SDL_EVENT_MOUSE_BUTTON_UP ||
+                    e.type == SDL_EVENT_MOUSE_WHEEL)
+                {
+                    const SDL_FPoint mouse = GetMouseInWindow();
+                    ImGui::GetIO().AddMousePosEvent(mouse.x, mouse.y);
+                }
+                m_imgui.ProcessEvent(e);
+            }
 
             switch (e.type)
             {
@@ -216,11 +239,13 @@ namespace vc::app
                 m_strip.DockToWorkArea();
                 break;
             case SDL_EVENT_MOUSE_BUTTON_DOWN:
-                if (e.button.button == SDL_BUTTON_LEFT) HandleClick(SDL_FPoint{ e.button.x, e.button.y });
+                // 이벤트 좌표 대신 지금 마우스 위치: 클릭 통과 중엔 창이 마우스 이동을 못 받아서,
+                // 통과가 풀린 직후의 첫 클릭은 이벤트 좌표가 옛 위치(처음엔 0,0)로 온다
+                if (e.button.button == SDL_BUTTON_LEFT) HandleClick(GetMouseInWindow());
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
             {
-                if (m_panelOpen && m_imgui.WantsMouse()) break;   // 패널 위의 휠은 ImGui 스크롤
+                if (m_overUi) break;   // 패널 · 쪽지 위의 휠은 ImGui 스크롤
                 // 세로 휠(y)과 가로 휠(x) 둘 다 받는다. 위로 굴리면 왼쪽(시설 쪽)으로
                 float amount = e.wheel.x - e.wheel.y;
                 if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) amount = -amount;   // "자연스러운 스크롤" 설정
@@ -235,7 +260,7 @@ namespace vc::app
 
     void Game::HandleClick(SDL_FPoint point)
     {
-        if (m_panelOpen && m_imgui.WantsMouse()) return;   // 패널 위의 클릭은 ImGui 몫
+        if (m_overUi) return;   // 패널 · 쪽지 위의 클릭은 ImGui 몫
 
         const StripHit hit = m_scene.HitTest(point);
         if (hit.interaction != presentation::Interaction::Click) return;   // 장식 · 빈 곳: 클릭은 막되 아무 일 없음
@@ -255,14 +280,14 @@ namespace vc::app
         }
         else if (hit.kind == StripHit::Kind::Building)
         {
-            m_panelOpen = true;   // 기능 있는(interactive) 건물 클릭 = 패널 (나중에 건물마다 다른 탭으로)
+            ToggleNote(hit.facilityIndex);   // 건물 클릭 = 그 건물의 쪽지 열기/닫기
         }
     }
 
     void Game::SyncPanelHeight()
     {
         // 패널(X 버튼으로 닫힌 경우 포함)과 머리 공간 설정을 창 높이에 반영. 바뀔 때만
-        const int wantPanel = m_panelOpen ? kPanelHeight : 0;
+        const int wantPanel = AnyUiOpen() ? kPanelHeight : 0;
         if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
 
         const int wantHeadroom = m_display.headroom ? kHeadroom : 0;
@@ -298,13 +323,13 @@ namespace vc::app
         m_scene.Draw(r, m_camp, appTime, nowSec, m_background.GetLighting());
 
 
-
-        // ImGui는 패널이나 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
-        if (m_panelOpen || m_scene.HasOverlay(appTime))
+        // ImGui는 패널 · 쪽지 · 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
+        if (AnyUiOpen() || m_scene.HasOverlay(appTime))
         {
             m_imgui.BeginFrame();
             m_scene.DrawOverlay(ImGui::GetForegroundDrawList(), appTime);
             if (m_panelOpen) DrawPanel(layout, nowSec);
+            DrawNotes(layout, nowSec);
             m_imgui.EndFrame(r);
         }
 
@@ -336,7 +361,7 @@ namespace vc::app
     void Game::LimitFrameRate(Uint64 frameStartNs) const
     {
         // vsync 대신 프레임 제한 (저전력). 패널이 열려 있으면 30fps
-        const Uint64 targetNs = SDL_NS_PER_SECOND / (m_panelOpen ? kPanelFps : kTargetFps);
+        const Uint64 targetNs = SDL_NS_PER_SECOND / (AnyUiOpen() ? kPanelFps : kTargetFps);
         const Uint64 elapsedNs = SDL_GetTicksNS() - frameStartNs;
         if (elapsedNs < targetNs)
         {
@@ -356,6 +381,7 @@ namespace vc::app
     {
         // 모험가가 처음 상태로 돌아갔으니 장면도 처음부터 (그림을 다시 읽는 건 이때 한 번뿐)
         m_panelState = presentation::CampPanelState{};
+        m_openNotes.clear();
         m_scene.Destroy();
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
     }
@@ -366,6 +392,93 @@ namespace vc::app
                           kPanelWidth, static_cast<float>(m_strip.GetPanelHeight()) };
     }
 
+
+    bool Game::PlaceNote(const StripLayout& layout, int facilityIndex, NotePlacement& out) const
+    {
+        float anchorX = 0.0f;
+        if (!m_scene.GetBuildingScreenX(facilityIndex, anchorX)) return false;   // 안 지어짐
+
+        out.anchorX = anchorX;
+        out.arrow = (anchorX < 0.0f) ? -1 : (anchorX > layout.width ? 1 : 0);
+        // 건물 위 가운데. 화면 밖으로 나가면 가장자리에 붙는다
+        const float x = std::clamp(anchorX - kNoteWidth * 0.5f, kNoteMargin, layout.width - kNoteWidth - kNoteMargin);
+        out.rect = SDL_FRect{ x, layout.skyTop - kNoteGap - kNoteHeight, kNoteWidth, kNoteHeight };
+        return true;
+    }
+
+    bool Game::IsOverUi(const StripLayout& layout, SDL_FPoint mouse) const
+    {
+        if (m_panelOpen)
+        {
+            const SDL_FRect panelRect = PanelRect(layout);
+            if (SDL_PointInRectFloat(&mouse, &panelRect)) return true;
+        }
+        for (int fi : m_openNotes)
+        {
+            NotePlacement place;
+            if (PlaceNote(layout, fi, place) && SDL_PointInRectFloat(&mouse, &place.rect)) return true;
+        }
+        return false;
+    }
+
+    void Game::ToggleNote(int facilityIndex)
+    {
+        const auto it = std::find(m_openNotes.begin(), m_openNotes.end(), facilityIndex);
+        if (it != m_openNotes.end())
+        {
+            m_openNotes.erase(it);
+            return;
+        }
+        m_openNotes.push_back(facilityIndex);
+        m_focusNote = facilityIndex;   // 새로 연 쪽지는 맨 앞에
+    }
+
+    void Game::DrawNotes(const StripLayout& layout, sim::TimeSec nowSec)
+    {
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+            ImGuiWindowFlags_NoSavedSettings;
+
+        std::vector<int> closed;   // 그리는 도중엔 목록을 안 건드리고, 다 그린 뒤 닫는다
+        for (int fi : m_openNotes)
+        {
+            NotePlacement place;
+            if (!PlaceNote(layout, fi, place)) continue;
+
+            // 매 프레임 위치를 다시 정한다 → 휠로 스크롤하면 건물을 따라간다
+            ImGui::SetNextWindowPos(ImVec2(place.rect.x, place.rect.y));
+            ImGui::SetNextWindowSize(ImVec2(place.rect.w, place.rect.h));
+            if (fi == m_focusNote) ImGui::SetNextWindowFocus();
+
+            // 창 이름 = 시설 id (## 뒤는 화면에 안 나오고 구분용)
+            const std::string name = "##note_" + m_camp.GetData().facilities[fi].id;
+            if (ImGui::Begin(name.c_str(), nullptr, flags))
+            {
+                const presentation::PanelAction action =
+                    presentation::DrawFacilityNote(m_camp, m_panelState, fi, nowSec, place.arrow);
+                ApplyPanelAction(m_camp, action, nowSec);
+                if (action.closePanel) closed.push_back(fi);
+            }
+            ImGui::End();
+
+            // 꼬리: 건물이 화면 안이면 쪽지 아래에서 건물 쪽으로 (창들 뒤에 그려진다)
+            if (place.arrow == 0)
+            {
+                ImDrawList* bg = ImGui::GetBackgroundDrawList();
+                const float bottom = place.rect.y + place.rect.h;
+                const float tx = std::clamp(place.anchorX, place.rect.x + 16.0f, place.rect.x + place.rect.w - 16.0f);
+                const ImVec2 left(tx - 9.0f, bottom - 2.0f);
+                const ImVec2 right(tx + 9.0f, bottom - 2.0f);
+                const ImVec2 tip(tx, bottom + kNoteGap);
+                bg->AddTriangleFilled(left, right, tip, IM_COL32(233, 217, 180, 255));
+                bg->AddLine(left, tip, IM_COL32(107, 74, 43, 255), 2.0f);
+                bg->AddLine(right, tip, IM_COL32(107, 74, 43, 255), 2.0f);
+            }
+        }
+        m_focusNote = -1;
+        for (int fi : closed) ToggleNote(fi);
+    }
 
     void Game::ScheduleNextTalk(double appTime)
     {

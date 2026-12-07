@@ -33,7 +33,7 @@ namespace vc::presentation
         bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)
         int buyPerk = -1;                   // 얻을 전설 특전
 
-        bool closePanel = false;            // 책갈피 줄의 [접기]
+        bool closePanel = false;            // 큰 책: [접기] / 쪽지: [닫기]
     };
 
     struct CampPanelState
@@ -54,4 +54,8 @@ namespace vc::presentation
     // ImGui::Begin() ~ ImGui::End() 사이에서 호출
     PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
         DisplaySettings& display, float currentHour);
+
+    // 건물 쪽지 하나 (ImGui::Begin ~ End 사이에서). arrow: -1 건물이 왼쪽 화면 밖, +1 오른쪽 밖, 0 화면 안
+    PanelAction DrawFacilityNote(const vc::sim::Camp& camp, CampPanelState& state, int facilityIndex,
+        vc::sim::TimeSec now, int arrow);
 }

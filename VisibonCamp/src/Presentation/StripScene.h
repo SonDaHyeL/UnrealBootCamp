@@ -93,6 +93,9 @@ namespace vc::presentation
         // 마우스를 올린 물체의 말풍선 (건물 · 유물 진열대). enabled = false면 끈다 (패널 위 등)
         void UpdateHover(const vc::sim::Camp& camp, SDL_FPoint mouse, bool enabled, double appTime);
 
+        // 지은 시설의 지금 화면 x (그림 가운데, 카메라 적용). 안 지어졌으면 false. 마지막 Update 기준
+        bool GetBuildingScreenX(int facilityIndex, float& outX) const;
+
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };
 

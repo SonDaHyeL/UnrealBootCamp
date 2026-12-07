@@ -231,6 +231,17 @@ namespace vc::data
                 {
                     throw std::runtime_error("시설 " + def.id + "의 artWidth는 8~64");
                 }
+                // 쪽지 내용: Presentation(CampPanel)이 아는 이름만
+                def.page = fj.value("page", std::string{});
+                if (!def.page.empty())
+                {
+                    static const char* kPages[] = { "expedition", "equipment", "relations", "inventory", "journal", "codex" };
+                    if (std::find(std::begin(kPages), std::end(kPages), def.page) == std::end(kPages))
+                    {
+                        throw std::runtime_error("시설 " + def.id + "의 page \"" + def.page + "\"는 없는 쪽지");
+                    }
+                    def.interactive = true;   // 쪽지가 있으면 누를 수 있는 건물
+                }
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
                 {
                     throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");

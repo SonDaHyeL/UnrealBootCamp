@@ -724,6 +724,19 @@ namespace vc::presentation
         return hit;   // 아무것도 없음 = None (바탕화면)
     }
 
+    bool StripScene::GetBuildingScreenX(int facilityIndex, float& outX) const
+    {
+        for (const SceneObject& object : m_objects)
+        {
+            if (object.kind == SceneObject::Kind::Building && object.facilityIndex == facilityIndex)
+            {
+                outX = ToScreenX(object.centerX);
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ───────── 그리기 ─────────
 
     void StripScene::Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,
