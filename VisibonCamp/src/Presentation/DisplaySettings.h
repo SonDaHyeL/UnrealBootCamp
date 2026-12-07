@@ -13,5 +13,9 @@ namespace vc::presentation {
 
 		bool useRealTime = true; //실제 시간을 사용해서 적용할 것인지의 여부. 기본:true
 		float previewHour = 12.0f; //실제 시간을 사용하지 않을 경우 사용하는 미리보기 시간 값
+
+		bool skyBodies = true;    // 해 · 달: 머리 공간을 시각에 따라 가로지른다
+		bool birds = true;        // 새: 낮에 가끔 머리 공간을 날아간다
+		bool stars = true;        // 별: 밤에 하늘에 은은하게 반짝인다
 	};
 }

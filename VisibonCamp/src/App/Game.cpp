@@ -184,6 +184,7 @@ namespace vc::app
             const StripLayout layout = StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(),
                 m_strip.GetHeadroom(), m_strip.GetHeight());
             m_scene.Update(m_camp, layout, dt, appTime);
+            m_sky.Update(layout, m_display, m_background.GetHour(), dt, appTime);
             UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
 
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
@@ -320,6 +321,7 @@ namespace vc::app
         m_background.Update(m_display);
         m_background.DrawBack(r, layout, m_display, m_scene.GetCameraX(),
             m_scene.GetContentLeft(), m_scene.GetContentRight(), m_camp.GetCampStage());
+        m_sky.Draw(r, layout, m_display, m_scene.GetCameraX(), appTime);   // 하늘: 원경 · 땅 뒤, 건물 앞이 아니라 뒤로
         m_scene.Draw(r, m_camp, appTime, nowSec, m_background.GetLighting());
 
 

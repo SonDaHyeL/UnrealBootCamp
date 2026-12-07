@@ -17,6 +17,7 @@
 #include "Presentation/StripScene.h"
 #include "Presentation/BackgroundLayer.h"
 #include "Presentation/DisplaySettings.h"
+#include "Presentation/SkyLayer.h"
 
 #include "Simulation/Camp.h"
 
@@ -56,6 +57,7 @@ namespace vc::app
         presentation::StripScene m_scene;
         presentation::BackgroundLayer m_background;   // 배경
         presentation::DisplaySettings m_display;
+        presentation::SkyLayer m_sky;                 // 머리 공간: 해 · 달 · 새
         sim::Camp m_camp;
         presentation::CampPanelState m_panelState;
         std::filesystem::path m_savePath;

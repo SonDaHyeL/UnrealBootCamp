@@ -27,6 +27,10 @@ namespace vc::presentation
         static float LocalHour();                  // 실제 시각 0~24
         static Lighting LightingAt(float hour);    // 키프레임 사이를 섞는다
         void DrawFarCastle(SDL_Renderer* r, const StripLayout& layout, float cameraX, int campStage) const;
+        // 밤하늘 별: 저장해 둘 필요 없이 칸마다 해시로 자리를 정한다 (매 프레임 같은 자리)
+        void DrawStars(SDL_Renderer* r, const StripLayout& layout, float cameraX,
+            float contentLeft, float contentRight) const;
+        static float NightAmount(float hour);      // 0(낮) ~ 1(한밤)
         Lighting m_lighting;
         float m_hour = 12.0f;
     };

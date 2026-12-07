@@ -57,6 +57,7 @@
     <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
     <ClCompile Include="src\Presentation\StripScene.cpp" />
     <ClCompile Include="src\Presentation\BackgroundLayer.cpp" />
+    <ClCompile Include="src\Presentation\SkyLayer.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -107,6 +108,7 @@
     <ClInclude Include="src\Presentation\DisplaySettings.h" />
     <ClInclude Include="src\Presentation\Lighting.h" />
     <ClInclude Include="src\Presentation\BackgroundLayer.h" />
+    <ClInclude Include="src\Presentation\SkyLayer.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">
@@ -125,5 +127,6 @@
     <None Include="assets\data\dialogues.json" />
     <None Include="assets\data\rules.json" />
     <None Include="assets\data\legacy.json" />
+    <None Include="assets\data\relics.json" />
   </ItemGroup>
 </Project>
