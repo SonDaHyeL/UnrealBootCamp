@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>   // std::hash (옛 세이브 특성 정하기)
+#include <iterator>     // std::size
 
 #include "Camp.h"
 
@@ -20,7 +21,22 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 6;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag) / v6: 특성 (traits)
+        constexpr int kSaveVersion = 8;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag) / v6: 특성 (traits) / v7: 직업을 id로 (job) / v8: 용병 · 따라온 사람
+
+        // 직업: v7부터 id 문자열. v6 이하는 옛 enum 번호 (Warrior, Ranger, Mage, Cleric 순서)였다
+        int JobFromJson(const json& j, const GameData& data)
+        {
+            static constexpr const char* kLegacyJobIds[] = { "warrior", "ranger", "mage", "cleric" };
+            std::string id;
+            if (j.is_string()) id = j.get<std::string>();
+            else if (j.is_number_integer())
+            {
+                const int legacy = j.get<int>();
+                if (legacy >= 0 && legacy < static_cast<int>(std::size(kLegacyJobIds))) id = kLegacyJobIds[legacy];
+            }
+            const int index = data.FindJobIndex(id);
+            return index >= 0 ? index : 0;   // 데이터에서 사라진 직업 → 첫 직업으로 (번호가 어긋나지 않게 사람은 남긴다)
+        }
         constexpr int kMinSaveVersion = 4;           // 이보다 옛 세이브는 읽지 않는다
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
@@ -148,7 +164,7 @@ namespace vc::sim
         {
             json aj;
             aj["name"] = a.name;
-            aj["job"] = static_cast<int>(a.job);
+            aj["job"] = m_data.jobs[a.job].id;
             aj["state"] = static_cast<int>(a.state);
             aj["stats"] = StatsToJson(a.stats);
             aj["pendingLoot"] = BagToJson(a.pendingLoot);   // 모험가별 주머니
@@ -164,6 +180,12 @@ namespace vc::sim
             json traits = json::array();   // id로 저장 (데이터 순서가 바뀌어도 안전)
             for (int t : a.traits) traits.push_back(m_data.traits[t].id);
             aj["traits"] = traits;
+            if (a.mercenary)   // 용병만 (정식 동료는 키를 안 쓴다)
+            {
+                aj["mercenary"] = true;
+                aj["contracted"] = a.contracted;
+                aj["leaveAt"] = a.leaveAt;
+            }
             adventurers.push_back(aj);
         }
         j["adventurers"] = adventurers;
@@ -224,11 +246,23 @@ namespace vc::sim
         {
             json traits = json::array();
             for (int t : c.traits) traits.push_back(m_data.traits[t].id);
-            candidates.push_back({ { "name", c.name }, { "job", static_cast<int>(c.job) },
+            candidates.push_back({ { "name", c.name }, { "job", m_data.jobs[c.job].id },
                 { "stats", StatsToJson(c.stats) }, { "traits", traits } });
         }
         j["candidates"] = candidates;
         j["candidatesRefreshAt"] = m_candidatesRefreshAt;
+
+        json wanderers = json::array();
+        for (const Wanderer& w : m_wanderers)
+        {
+            json traits = json::array();
+            for (int t : w.person.traits) traits.push_back(m_data.traits[t].id);
+            wanderers.push_back({ { "name", w.person.name }, { "job", m_data.jobs[w.person.job].id },
+                { "stats", StatsToJson(w.person.stats) }, { "traits", traits },
+                { "leaveAt", w.leaveAt }, { "metAt", w.metAt } });
+        }
+        j["wanderers"] = wanderers;
+        j["nextMercenaryAt"] = m_nextMercenaryAt;
 
         return j;
     }
@@ -246,8 +280,7 @@ namespace vc::sim
             {
                 Adventurer a;
                 a.name = aj.at("name").get<std::string>();
-                const int jobValue = aj.at("job").get<int>();
-                a.job = (jobValue >= 0 && jobValue < kJobCount) ? static_cast<Job>(jobValue) : Job::Warrior;
+                a.job = JobFromJson(aj.at("job"), m_data);
 
                 const int stateValue = aj.at("state").get<int>();
                 a.state = (stateValue >= 0 && stateValue <= static_cast<int>(AdventurerState::Injured))
@@ -284,6 +317,9 @@ namespace vc::sim
                 {
                     a.traits = RollTraits(std::hash<std::string>{}(a.name) ^ static_cast<std::uint64_t>(j.value("savedAt", TimeSec{ 0 })));
                 }
+                a.mercenary = aj.value("mercenary", false);
+                a.contracted = a.mercenary && aj.value("contracted", false);
+                a.leaveAt = a.mercenary ? aj.value("leaveAt", TimeSec{ 0 }) : 0;
                 adventurers.push_back(a);
             }
             if (adventurers.empty()) return false;
@@ -373,23 +409,31 @@ namespace vc::sim
             std::vector<int> dialogueSeen = CountsFromJson(j.value("dialoguesSeen", json::object()), m_data.dialogues);
 
             // 모집 후보 (v6 이전엔 없음 → refreshAt 0 → 다음 Update에서 새로 뽑는다)
-            std::vector<Adventurer> candidates;
-            for (const json& cj : j.value("candidates", json::array()))
-            {
-                Adventurer c;
-                c.name = cj.at("name").get<std::string>();
-                const int jobValue = cj.at("job").get<int>();
-                c.job = (jobValue >= 0 && jobValue < kJobCount) ? static_cast<Job>(jobValue) : Job::Warrior;
-                c.stats = StatsFromJson(cj.at("stats"));
-                for (const std::string& id : cj.value("traits", std::vector<std::string>{}))
+            // 아직 캠프 사람이 아닌 사람 (후보 · 따라온 사람): 이름 · 직업 · 능력치 · 특성만
+            auto parsePerson = [&](const json& pj)
                 {
-                    const int t = m_data.FindTraitIndex(id);
-                    if (t >= 0 && std::find(c.traits.begin(), c.traits.end(), t) == c.traits.end() &&
-                        static_cast<int>(c.traits.size()) < m_data.maxTraits) c.traits.push_back(t);
-                }
-                candidates.push_back(std::move(c));
-            }
+                    Adventurer p;
+                    p.name = pj.at("name").get<std::string>();
+                    p.job = JobFromJson(pj.at("job"), m_data);
+                    p.stats = StatsFromJson(pj.at("stats"));
+                    for (const std::string& id : pj.value("traits", std::vector<std::string>{}))
+                    {
+                        const int t = m_data.FindTraitIndex(id);
+                        if (t >= 0 && std::find(p.traits.begin(), p.traits.end(), t) == p.traits.end() &&
+                            static_cast<int>(p.traits.size()) < m_data.maxTraits) p.traits.push_back(t);
+                    }
+                    return p;
+                };
+            std::vector<Adventurer> candidates;
+            for (const json& cj : j.value("candidates", json::array())) candidates.push_back(parsePerson(cj));
             const TimeSec candidatesRefreshAt = candidates.empty() ? 0 : j.value("candidatesRefreshAt", TimeSec{ 0 });
+
+            std::vector<Wanderer> wanderers;   // v8 이전엔 없음
+            for (const json& wj : j.value("wanderers", json::array()))
+            {
+                wanderers.push_back(Wanderer{ parsePerson(wj), wj.value("leaveAt", TimeSec{ 0 }), wj.value("metAt", std::string{}) });
+            }
+            const TimeSec nextMercenaryAt = j.value("nextMercenaryAt", TimeSec{ 0 });
 
             const bool bossDefeated = j.value("bossDefeated", false);
             const bool endingPending = bossDefeated && j.value("endingPending", false);
@@ -423,6 +467,9 @@ namespace vc::sim
             m_stage = stage;
             m_candidates = std::move(candidates);
             m_candidatesRefreshAt = candidatesRefreshAt;
+            m_wanderers = std::move(wanderers);
+            m_nextMercenaryAt = nextMercenaryAt;
+            m_departures.clear();
 
             m_bossDefeated = bossDefeated;
             m_endingPending = endingPending;
@@ -438,7 +485,7 @@ namespace vc::sim
                     m_adventurers[i].state = AdventurerState::Resting;
                 }
             }
-            AddMissingStarters();
+            if (GetMemberCount() == 0) AddStarter();   // 손상 대비: 정식 동료가 하나도 없으면 한 명 (옛 세이브는 그대로 둔다)
 
             ResizeAffinity();
             for (const auto& [a, b, value] : affinity)   // 구조적 바인딩: std::array도 풀어 쓸 수 있다

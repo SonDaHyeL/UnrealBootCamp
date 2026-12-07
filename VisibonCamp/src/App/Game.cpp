@@ -82,6 +82,9 @@ namespace vc::app
             if (action.upgradeCamp)         camp.UpgradeCamp();
             if (action.hireCandidate >= 0)  camp.Hire(action.hireCandidate);   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
             if (action.rerollCandidates)    camp.RerollCandidates(now);
+            if (action.acceptWanderer >= 0) camp.AcceptWanderer(action.acceptWanderer);
+            if (action.contractMercenary >= 0) camp.Contract(action.contractMercenary);
+            if (action.enlistMercenary >= 0)   camp.Enlist(action.enlistMercenary);
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
             if (action.buyPerk >= 0)        camp.BuyPerk(action.buyPerk);
             // becomeLegend는 장면까지 다시 만들어야 해서 Game::DrawPanel이 직접 처리
@@ -180,7 +183,13 @@ namespace vc::app
             const sim::TimeSec nowSec = sim::NowSec();
 
             // 시뮬레이션 → 연출
-            m_scene.OnReturned(m_camp.Update(nowSec), appTime);
+            const std::vector<int> returned = m_camp.Update(nowSec);
+            for (int index : m_camp.ConsumeDepartures())   // 떠난 용병: 장면 · 패널의 모험가 번호를 먼저 맞춘다
+            {
+                m_scene.OnAdventurerRemoved(index);
+                presentation::OnAdventurerRemoved(m_panelState, index);
+            }
+            m_scene.OnReturned(returned, appTime);   // (귀환 번호는 떠난 뒤 기준)
             const StripLayout layout = StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(),
                 m_strip.GetHeadroom(), m_strip.GetHeight());
             m_scene.Update(m_camp, layout, dt, appTime);

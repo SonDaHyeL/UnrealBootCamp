@@ -14,18 +14,6 @@ namespace vc::sim
         constexpr size_t kJournalTrimChunk = 50;   // 넘치면 한 번에 50줄씩 지운다 
         constexpr int kMaxExpeditionSlots = 3; //최대 동시 원정 가능 수
 
-        struct Starter
-        {
-            const char* name;
-            Job job;
-        };
-        constexpr Starter kStarters[] = {
-            { "다인", Job::Ranger },
-            { "브람",     Job::Warrior },
-            { "세레나",   Job::Mage },
-            { "오린",     Job::Cleric },
-        };
-
         //각각의 원정마다 새 시드를 지정함. random_device = OS가 주는 랜덤값.(미리 결정할 필요 없는 지점)
         std::uint64_t MakeSeed() {
             std::random_device rd;
@@ -55,14 +43,15 @@ namespace vc::sim
     void Camp::ResetRun()
     {
         m_adventurers.clear();
-        AddMissingStarters();
-        ResizeAffinity();
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
         m_storage.assign(kStorageSlotCount, ItemStack{}); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
         m_regionClears.assign(m_data.regions.size(), 0);
         m_candidates.clear();
         m_candidatesRefreshAt = 0;   // 첫 Update에서 뽑는다
+        m_wanderers.clear();
+        m_nextMercenaryAt = 0;       // 첫 Update에서 정한다
+        m_departures.clear();
         m_expeditions.clear();
         m_journal.clear();
         m_inventory.Clear();
@@ -75,6 +64,9 @@ namespace vc::sim
         m_bossSlayers.clear();
 
         m_inventory[Resource::Gold] += GetStartGold();   // 특전: 불씨 주머니
+
+        AddStarter();       // 새 회차는 한 명으로 시작한다 (일지를 비운 뒤에: 첫 줄이 남게)
+        ResizeAffinity();
         m_dirty = true;
     }
 
@@ -104,15 +96,20 @@ namespace vc::sim
 
         if (party.empty() || static_cast<int>(party.size()) > kMaxPartySize) return false;
 
+        bool hasMember = false;   // 용병만으로는 못 떠난다 (고용주가 있어야)
         for (size_t a = 0; a < party.size(); ++a)
         {
             if (!IsValidAdventurer(party[a])) return false;
-            if (m_adventurers[party[a]].state != AdventurerState::Resting) return false;
+            const Adventurer& adventurer = m_adventurers[party[a]];
+            if (adventurer.state != AdventurerState::Resting) return false;
+            if (adventurer.mercenary && !adventurer.contracted) return false;   // 계약하지 않은 용병
+            if (!adventurer.mercenary) hasMember = true;
             for (size_t b = 0; b < a; ++b)
             {
                 if (party[a] == party[b]) return false;   // 같은 사람이 두 번
             }
         }
+        if (!hasMember) return false;
 
         const Region& region = m_data.regions[regionIndex];
 
@@ -170,6 +167,13 @@ namespace vc::sim
         m_lastSeenTime = now;
         if (elapsed > 0) RecoverOverTime(now, elapsed);
         if (now >= m_candidatesRefreshAt) RefreshCandidates(now);   // 모집 후보 교체 (처음 · 시간이 됐을 때)
+        CheckDepartures(now);                                       // 시간이 다 된 용병 · 따라온 사람은 떠난다
+        if (m_nextMercenaryAt == 0) ScheduleNextMercenary(now);
+        else if (now >= m_nextMercenaryAt)                          // 용병이 찾아올 때
+        {
+            SpawnMercenary(now);
+            ScheduleNextMercenary(now);
+        }
 
         while (!m_expeditions.empty() && m_expeditions.front().IsFinished(now))
         {
@@ -267,7 +271,7 @@ namespace vc::sim
         for (int m : expedition.members)
         {
             if (m == injured) continue;
-            if (carrier < 0)
+            if (carrier < 0 && !m_adventurers[m].mercenary)   // 용병은 곧 떠나니 주머니를 맡기지 않는다
             {
                 carrier = m;
                 m_adventurers[m].pendingLoot = loot;
@@ -315,6 +319,32 @@ namespace vc::sim
                 if (gain > 0) AddAffinity(x, y, gain);
             }
         }
+
+        // 용병: 계약 1회가 끝났다 → 잠깐 더 머물다 떠난다 (그 사이 다시 계약 · 정식 영입 가능)
+        for (int m : expedition.members)
+        {
+            Adventurer& a = m_adventurers[m];
+            if (!a.mercenary) continue;
+            a.contracted = false;
+            a.leaveAt = expedition.returnAt + m_data.mercenary.lingerSec;
+            AddJournal("  용병 " + a.name + "의 계약이 끝났다." +   // '의'는 받침과 상관없다
+                (IsBonded(m) ? " 함께 지내며 정이 든 것 같다. (정식 영입 가능)" : ""));
+        }
+
+        // 우연한 만남: 완주한 원정에서 가끔 누군가 캠프까지 따라온다
+        if (!retreat.retreated && !region.isBoss)
+        {
+            std::mt19937_64 rng(expedition.seed ^ 0x9E3779B97F4A7C15ull);   // 원정마다 정해진 운
+            if (std::uniform_int_distribution<int>(1, 100)(rng) <= m_data.recruit.encounterChancePercent)
+            {
+                Wanderer wanderer{ MakeCandidate(rng(), UsedNames()),
+                    expedition.returnAt + m_data.recruit.encounterWaitSec, region.name };
+                const JobDef* job = m_data.FindJob(wanderer.person.job);
+                AddJournal("  ☆ " + FillToken(FillToken("{지역}에서 만난 {이름이} 캠프까지 따라왔다.", "지역", region.name),
+                    "이름", wanderer.person.name) + " (" + (job ? job->name : std::string("?")) + " · 모집 쪽에서 맞이할 수 있다)");
+                m_wanderers.push_back(std::move(wanderer));
+            }
+        }
     }
 
 
@@ -336,20 +366,36 @@ namespace vc::sim
         return true;
     }
 
-    void Camp::AddMissingStarters()
+    void Camp::AddStarter()
     {
-        for (const Starter& starter : kStarters)
+        // 시작 직업 (jobs.json에 "starter"가 있는 직업) 중 하나를 무작위로 → 회차마다 시작이 달라진다
+        std::vector<int> starters;
+        for (int job = 0; job < static_cast<int>(m_data.jobs.size()); ++job)
         {
-            // 이 직업의 모험가가 이미 있나? (람다: 그 자리에서 만드는 작은 함수)
-            const bool hasJob = std::any_of(m_adventurers.begin(), m_adventurers.end(),
-                [&](const Adventurer& a) { return a.job == starter.job; });
-            if (hasJob) continue;
-
-            const JobDef* def = m_data.FindJob(starter.job);
-            Adventurer adventurer{ starter.name, starter.job, def ? def->baseStats : Stats{} };
-            adventurer.traits = RollTraits(MakeSeed());   // 회차마다 성격이 새로 정해진다
-            m_adventurers.push_back(adventurer);
+            if (!m_data.jobs[job].starterName.empty()) starters.push_back(job);
         }
+        if (starters.empty()) return;   // DataLoader가 막지만 혹시 몰라
+
+        std::mt19937_64 rng(MakeSeed());
+        const int job = starters[std::uniform_int_distribution<size_t>(0, starters.size() - 1)(rng)];
+        const JobDef& def = m_data.jobs[job];
+
+        Adventurer adventurer;
+        adventurer.name = def.starterName;
+        adventurer.job = job;
+        adventurer.stats = def.baseStats;
+        adventurer.traits = RollTraits(rng());   // 회차마다 성격이 새로 정해진다
+        m_adventurers.push_back(adventurer);
+        AddJournal(FillToken("{이름이} 모닥불을 피웠다. 여기서부터 시작이다.", "이름", adventurer.name));
+    }
+
+    std::vector<std::string> Camp::UsedNames() const
+    {
+        std::vector<std::string> used;
+        for (const Adventurer& a : m_adventurers) used.push_back(a.name);
+        for (const Adventurer& c : m_candidates) used.push_back(c.name);
+        for (const Wanderer& w : m_wanderers) used.push_back(w.person.name);
+        return used;
     }
 
     // ========= 특성 =========
@@ -399,22 +445,29 @@ namespace vc::sim
         const RecruitRules& rules = m_data.recruit;
         Adventurer candidate;
 
-        // 이름: 아직 아무도 안 쓰는 이름 중에서 (다 쓰였으면 아무거나)
+        // 이름: 아직 아무도 안 쓰는 이름 중에서 (다 쓰였으면 아무거나). 시작 직업의 이름들(브람 · 다인 …)도 섞여 있다
+        std::vector<std::string> all = rules.names;
+        for (const JobDef& job : m_data.jobs)
+        {
+            if (!job.starterName.empty()) all.push_back(job.starterName);
+        }
         std::vector<std::string> free;
-        for (const std::string& name : rules.names)
+        for (const std::string& name : all)
         {
             if (std::find(usedNames.begin(), usedNames.end(), name) == usedNames.end()) free.push_back(name);
         }
-        const std::vector<std::string>& pool = free.empty() ? rules.names : free;
+        const std::vector<std::string>& pool = free.empty() ? all : free;
         candidate.name = pool[std::uniform_int_distribution<size_t>(0, pool.size() - 1)(rng)];
 
-        // 직업: 데이터의 직업 중 하나, 능력치는 기본값 ± statVariance (1 아래로는 안 내려감)
-        if (!m_data.jobs.empty())
+        // 직업: 모집 가능한 직업 중 하나, 능력치는 기본값 ± statVariance (1 아래로는 안 내려감)
+        std::vector<int> jobs;
+        for (int j = 0; j < static_cast<int>(m_data.jobs.size()); ++j)
         {
-            const JobDef& job = m_data.jobs[std::uniform_int_distribution<size_t>(0, m_data.jobs.size() - 1)(rng)];
-            candidate.job = job.job;
-            candidate.stats = job.baseStats;
+            if (m_data.jobs[j].recruitable) jobs.push_back(j);
         }
+        if (jobs.empty()) jobs.push_back(0);   // 다 막혀 있으면 첫 직업
+        candidate.job = jobs[std::uniform_int_distribution<size_t>(0, jobs.size() - 1)(rng)];
+        candidate.stats = m_data.jobs[candidate.job].baseStats;
         std::uniform_int_distribution<int> wobble(-rules.statVariance, rules.statVariance);
         candidate.stats.might = std::max(1, candidate.stats.might + wobble(rng));
         candidate.stats.cunning = std::max(1, candidate.stats.cunning + wobble(rng));
@@ -427,10 +480,8 @@ namespace vc::sim
 
     void Camp::RefreshCandidates(TimeSec now)
     {
-        std::vector<std::string> used;
-        for (const Adventurer& a : m_adventurers) used.push_back(a.name);
-
         m_candidates.clear();
+        std::vector<std::string> used = UsedNames();
         for (int i = 0; i < m_data.recruit.candidateCount; ++i)
         {
             Adventurer candidate = MakeCandidate(MakeSeed(), used);
@@ -447,42 +498,210 @@ namespace vc::sim
         return m_data.campStages[m_stage].maxAdventurers;
     }
 
+    int Camp::GetMemberCount() const
+    {
+        return static_cast<int>(std::count_if(m_adventurers.begin(), m_adventurers.end(),
+            [](const Adventurer& a) { return !a.mercenary; }));
+    }
+
     int Camp::GetHireCost() const
     {
-        const int starters = static_cast<int>(std::size(kStarters));
-        const int extra = std::max(0, GetAdventurerCount() - starters);
+        const int extra = std::max(0, GetMemberCount() - 1);   // 시작한 한 명보다 많은 만큼 비싸진다
         return m_data.recruit.hireGold + m_data.recruit.hireGoldPerExtra * extra;
+    }
+
+    std::string Camp::DescribePerson(const Adventurer& a) const
+    {
+        const JobDef* job = m_data.FindJob(a.job);
+        std::string text = job ? job->name : std::string("?");
+        for (size_t i = 0; i < a.traits.size(); ++i)
+        {
+            text += (i == 0 ? " · " : ", ") + m_data.traits[a.traits[i]].name;
+        }
+        return text;   // "전사 · 용감한, 책벌레"
+    }
+
+    void Camp::AddMember(Adventurer adventurer)
+    {
+        adventurer.state = AdventurerState::Resting;
+        adventurer.mercenary = false;
+        adventurer.contracted = false;
+        adventurer.leaveAt = 0;
+        m_adventurers.push_back(adventurer);
+        GrowAffinity();   // 새 사람은 모두와 낯선 사이
+        AddJournal(FillToken("{이름이} 캠프에 합류했다! (", "이름", adventurer.name) + DescribePerson(adventurer) + ")");
     }
 
     bool Camp::CanHire(int candidateIndex) const
     {
         if (candidateIndex < 0 || candidateIndex >= static_cast<int>(m_candidates.size())) return false;
-        if (GetAdventurerCount() >= GetAdventurerCapacity()) return false;
+        if (!HasRoom()) return false;
         return m_inventory[Resource::Gold] >= GetHireCost();
     }
 
     bool Camp::Hire(int candidateIndex)
     {
         if (!CanHire(candidateIndex)) return false;
-
         m_inventory[Resource::Gold] -= GetHireCost();   // 비용은 늘기 "전" 인원으로
         Adventurer adventurer = m_candidates[candidateIndex];
-        adventurer.state = AdventurerState::Resting;
         m_candidates.erase(m_candidates.begin() + candidateIndex);
-
-        m_adventurers.push_back(adventurer);
-        GrowAffinity();   // 새 사람은 모두와 낯선 사이
-
-        const JobDef* job = m_data.FindJob(adventurer.job);
-        std::string traits;
-        for (int t : adventurer.traits)
-        {
-            if (!traits.empty()) traits += ", ";
-            traits += m_data.traits[t].name;
-        }
-        AddJournal(FillToken("{이름이} 캠프에 합류했다! (", "이름", adventurer.name) +
-            (job ? job->name : std::string("?")) + (traits.empty() ? "" : " · " + traits) + ")");
+        AddMember(std::move(adventurer));
         return true;
+    }
+
+    bool Camp::CanAcceptWanderer(int wandererIndex) const
+    {
+        return wandererIndex >= 0 && wandererIndex < static_cast<int>(m_wanderers.size()) && HasRoom();
+    }
+
+    bool Camp::AcceptWanderer(int wandererIndex)
+    {
+        if (!CanAcceptWanderer(wandererIndex)) return false;
+        Adventurer person = m_wanderers[wandererIndex].person;
+        m_wanderers.erase(m_wanderers.begin() + wandererIndex);
+        AddMember(std::move(person));
+        return true;
+    }
+
+    // ========= 용병 =========
+    int Camp::GetMercenaryFee() const
+    {
+        return m_data.mercenary.feeGold + m_data.mercenary.feePerStage * m_stage;
+    }
+
+    void Camp::ScheduleNextMercenary(TimeSec now)
+    {
+        std::mt19937_64 rng(MakeSeed());
+        m_nextMercenaryAt = now + std::uniform_int_distribution<TimeSec>(
+            m_data.mercenary.intervalMinSec, m_data.mercenary.intervalMaxSec)(rng);
+        m_dirty = true;
+    }
+
+    void Camp::SpawnMercenary(TimeSec now)
+    {
+        const int atCamp = GetAdventurerCount() - GetMemberCount();
+        if (atCamp >= m_data.mercenary.maxAtCamp) return;   // 이미 와 있다
+
+        Adventurer mercenary = MakeCandidate(MakeSeed(), UsedNames());
+        const int bonus = m_data.mercenary.statBonus;     // 떠돌이 실력자
+        mercenary.stats += Stats{ bonus, bonus, bonus, bonus };
+        mercenary.mercenary = true;
+        mercenary.leaveAt = now + m_data.mercenary.staySec;
+        m_adventurers.push_back(mercenary);
+        GrowAffinity();
+        AddJournal(FillToken("용병 {이름이} 모닥불 곁에 자리를 잡았다. (", "이름", mercenary.name) +
+            DescribePerson(mercenary) + " · 계약금 금화 " + std::to_string(GetMercenaryFee()) + ")");
+    }
+
+    bool Camp::CanContract(int adventurerIndex) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return false;
+        const Adventurer& a = m_adventurers[adventurerIndex];
+        return a.mercenary && !a.contracted && a.state == AdventurerState::Resting &&
+            m_inventory[Resource::Gold] >= GetMercenaryFee();
+    }
+
+    bool Camp::Contract(int adventurerIndex)
+    {
+        if (!CanContract(adventurerIndex)) return false;
+        m_inventory[Resource::Gold] -= GetMercenaryFee();
+        Adventurer& a = m_adventurers[adventurerIndex];
+        a.contracted = true;   // 다음 원정까지 떠나지 않고 기다린다
+        AddJournal(FillToken("용병 {이름과} 원정 1회 계약을 맺었다. (금화 ", "이름", a.name) +
+            std::to_string(GetMercenaryFee()) + ")");
+        return true;
+    }
+
+    bool Camp::IsBonded(int adventurerIndex) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return false;
+        for (int other = 0; other < GetAdventurerCount(); ++other)
+        {
+            if (other == adventurerIndex || m_adventurers[other].mercenary) continue;
+            if (GetRelationLevel(adventurerIndex, other) >= m_data.mercenary.bondLevel) return true;
+        }
+        return false;
+    }
+
+    bool Camp::CanEnlist(int adventurerIndex) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return false;
+        const Adventurer& a = m_adventurers[adventurerIndex];
+        return a.mercenary && a.state != AdventurerState::OnExpedition && IsBonded(adventurerIndex) &&
+            HasRoom() && m_inventory[Resource::Gold] >= GetHireCost();
+    }
+
+    bool Camp::Enlist(int adventurerIndex)
+    {
+        if (!CanEnlist(adventurerIndex)) return false;
+        m_inventory[Resource::Gold] -= GetHireCost();
+        Adventurer& a = m_adventurers[adventurerIndex];
+        a.mercenary = false;   // 이제 정식 동료 (가방 · 장비 · 인원 한도에 들어간다)
+        a.contracted = false;
+        a.leaveAt = 0;
+        AddJournal(FillToken("용병이던 {이름이} 정식 동료가 되었다!", "이름", a.name));
+        return true;
+    }
+
+    void Camp::CheckDepartures(TimeSec now)
+    {
+        // 용병: 계약 중이 아니고, 캠프에 있고(쉼 · 부상), 시간이 다 됐으면 떠난다. 뒤에서부터 (번호가 당겨지니까)
+        for (int i = GetAdventurerCount() - 1; i >= 0; --i)
+        {
+            const Adventurer& a = m_adventurers[i];
+            const bool atCamp = a.state == AdventurerState::Resting || a.state == AdventurerState::Injured;
+            if (!a.mercenary || a.contracted || !atCamp || now < a.leaveAt) continue;
+            AddJournal(FillToken("용병 {이름이} 짐을 챙겨 캠프를 떠났다.", "이름", a.name));
+            RemoveAdventurer(i);
+        }
+        // 따라온 사람: 기다리다 지쳐 떠난다
+        for (size_t w = m_wanderers.size(); w-- > 0;)
+        {
+            if (now < m_wanderers[w].leaveAt) continue;
+            AddJournal(FillToken("기다리던 {이름이} 다시 길을 떠났다.", "이름", m_wanderers[w].person.name));
+            m_wanderers.erase(m_wanderers.begin() + static_cast<std::ptrdiff_t>(w));
+        }
+    }
+
+    void Camp::RemoveAdventurer(int index)
+    {
+        if (!IsValidAdventurer(index)) return;
+        const int n = GetAdventurerCount();
+
+        // 관계 표: index 행 · 열을 빼고 (n-1)×(n-1)로
+        std::vector<int> shrunk(static_cast<size_t>(n - 1) * (n - 1), 0);
+        for (int a = 0, na = 0; a < n; ++a)
+        {
+            if (a == index) continue;
+            for (int b = 0, nb = 0; b < n; ++b)
+            {
+                if (b == index) continue;
+                shrunk[na * (n - 1) + nb] = m_affinity[a * n + b];
+                ++nb;
+            }
+            ++na;
+        }
+        m_affinity = std::move(shrunk);
+
+        // 진행 중인 원정의 파티원 번호 당기기 (떠나는 사람은 캠프에 있으니 원정엔 없다)
+        for (Expedition& e : m_expeditions)
+        {
+            for (int& m : e.members)
+            {
+                if (m > index) --m;
+            }
+        }
+
+        m_adventurers.erase(m_adventurers.begin() + index);
+        m_departures.push_back(index);
+        m_dirty = true;
+    }
+
+    std::vector<int> Camp::ConsumeDepartures()
+    {
+        std::vector<int> out;
+        out.swap(m_departures);
+        return out;
     }
 
     bool Camp::CanRerollCandidates() const
@@ -729,7 +948,9 @@ namespace vc::sim
     bool Camp::IsSlotLocked(const SlotRef& ref) const
     {
         if (ref.area == SlotArea::Storage) return false;
-        return m_adventurers[ref.owner].state == AdventurerState::OnExpedition;   // 원정 중엔 가방 · 장비를 못 만진다
+        const Adventurer& a = m_adventurers[ref.owner];
+        // 원정 중엔 가방 · 장비를 못 만진다. 용병은 자기 짐만 들고 다닌다 (떠날 때 캠프 물건을 가져가지 않게)
+        return a.state == AdventurerState::OnExpedition || a.mercenary;
     }
 
     ItemStack Camp::GetSlot(const SlotRef& ref) const

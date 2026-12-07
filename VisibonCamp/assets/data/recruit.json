@@ -5,6 +5,20 @@
   "hireGold": 30,
   "hireGoldPerExtra": 20,
   "statVariance": 1,
+  "encounter": {
+    "chancePercent": 15,
+    "waitSec": 1800
+  },
+  "mercenary": {
+    "intervalSec": [ 600, 1500 ],
+    "staySec": 1200,
+    "lingerSec": 600,
+    "maxAtCamp": 1,
+    "feeGold": 20,
+    "feePerStage": 10,
+    "statBonus": 1,
+    "bondLevel": 1
+  },
   "names": [
     "가람", "나래", "다온", "로하", "마루", "바람", "새봄", "아라",
     "온새", "은솔", "하랑", "한별", "루미", "미르", "보라", "소담",

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <array>
+#include <cstdint>
 #include <utility>
 
 #include "Adventurer.h"
@@ -16,13 +17,17 @@ namespace vc::sim
     enum class SpritePose { Walk, Rest, Idle };
     constexpr int kSpritePoseCount = 3;
 
+    // 직업 정의 (jobs.json). 직업을 늘리려면 여기에 항목 하나 + (있으면) 그림만 추가하면 된다
     struct JobDef
     {
-        Job job = Job::Warrior;
         std::string id;          // "ranger"
         std::string name;        // "레인저"
+        std::string description; // 모집 화면 등에서 보이는 한 줄
         Stats baseStats;         // 새 모험가의 시작 능력치
         std::array<std::string, kSpritePoseCount> sprites;
+        std::array<std::uint8_t, 3> tint{ 255, 255, 255 };   // 전용 그림이 없을 때 대체 그림에 입힐 색 (RGB)
+        std::string starterName; // 새 게임에 이 직업으로 시작하는 모험가 이름 (비어 있으면 모집으로만)
+        bool recruitable = true; // 모집 후보로 나올 수 있나
     };
 
     // 캠프 단계 번호 (camp_stages.json의 순서). 단계별 장식 · 원경이 이 번호를 기준으로 바뀐다
@@ -107,6 +112,24 @@ namespace vc::sim
         int hireGoldPerExtra = 20;       // 시작 인원(4명)보다 한 명 많을 때마다 추가 비용
         int statVariance = 1;            // 직업 기본 능력치에서 ± 이만큼 흔들린다
         std::vector<std::string> names;  // 후보 이름 (이미 있는 이름은 피한다)
+
+        // 원정에서 우연히 만난 사람: 완주한 원정 뒤 이 확률로 따라와 모집 쪽에서 기다린다 (무료)
+        int encounterChancePercent = 15;
+        TimeSec encounterWaitSec = 1800;   // 이만큼 기다리다 떠난다
+    };
+
+    // 용병 (recruit.json의 "mercenary")
+    struct MercenaryRules
+    {
+        TimeSec intervalMinSec = 600;    // 다음 용병이 찾아오기까지 (무작위 범위)
+        TimeSec intervalMaxSec = 1500;
+        TimeSec staySec = 1200;          // 계약하지 않으면 이만큼 머물다 떠난다
+        TimeSec lingerSec = 600;         // 원정을 다녀온 뒤 이만큼 더 머문다 (다시 계약 · 정식 영입 기회)
+        int maxAtCamp = 1;               // 동시에 캠프에 있는 용병 수
+        int feeGold = 20;                // 원정 1회 계약금
+        int feePerStage = 10;            // 캠프 단계마다 계약금 +
+        int statBonus = 1;               // 떠돌이 실력자: 모든 능력치 +
+        int bondLevel = 1;               // 정식 영입에 필요한 관계 단계 (정식 동료 누군가와)
     };
 
     // 관계 단계 (낯선 사이 → 동료 → 친구 → 전우)
@@ -196,6 +219,7 @@ namespace vc::sim
         std::vector<TraitDef> traits;
         int maxTraits = 3;                   // 모험가 한 명이 가질 수 있는 특성 수
         RecruitRules recruit;
+        MercenaryRules mercenary;
 
         std::vector<DialogueDef> dialogues;
         int dialogueIntervalMinSec = 60;     // 대화를 시도하는 간격 (무작위 범위)
@@ -205,14 +229,17 @@ namespace vc::sim
         LegacyRules legacy;
         std::vector<LegacyPerkDef> perks;
 
-        // 없으면 nullptr
-        const JobDef* FindJob(Job job) const
+        // 직업 번호 → 정의. 범위 밖이면 nullptr
+        const JobDef* FindJob(int jobIndex) const
         {
-            for (const JobDef& def : jobs)
-            {
-                if (def.job == job) return &def;
-            }
-            return nullptr;
+            return (jobIndex >= 0 && jobIndex < static_cast<int>(jobs.size())) ? &jobs[jobIndex] : nullptr;
+        }
+        int FindJobIndex(const std::string& id) const { return FindIndexById(jobs, id); }
+        int GetStarterCount() const   // 시작 모험가가 있는 직업 수 (= 새 게임 인원)
+        {
+            int count = 0;
+            for (const JobDef& def : jobs) count += def.starterName.empty() ? 0 : 1;
+            return count;
         }
 
         // id → 번호. 없으면 -1

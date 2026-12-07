@@ -9,9 +9,7 @@
 #include "GameTime.h"
 
 namespace vc::sim {
-	//직업 4종
-	enum class Job { Warrior, Ranger, Mage, Cleric };
-	constexpr int kJobCount = 4;
+	// 직업은 데이터(jobs.json)로 정한다 → Adventurer::job = GameData::jobs의 번호
 	enum class StatType { Might, Cunning, Intellect, Vitality };
 	constexpr int kStatCount = 4;   // StatType 개수 (능력치별 배열 크기용)
 
@@ -67,7 +65,7 @@ namespace vc::sim {
 
 	struct Adventurer {
 		std::string name;
-		Job job = Job::Warrior;
+		int job = 0;   // GameData::jobs의 번호 (세이브에는 id로)
 		Stats stats;
 		AdventurerState state = AdventurerState::Resting;
 		ResourceBag pendingLoot; //정리 되지 않은 전리품
@@ -80,6 +78,11 @@ namespace vc::sim {
 		std::array<ItemStack, kBagSlotCount> bag{};
 		// 특성 (GameData::traits의 번호, 최대 GameData::maxTraits개). 태어날 때 정해지고 바뀌지 않는다
 		std::vector<int> traits;
+
+		// 용병: 캠프에 잠깐 머무는 사람 (정식 동료가 아니다 → 인원 한도 · 가방 · 장비 없음)
+		bool mercenary = false;
+		bool contracted = false;   // 계약금을 냈다 → 다음 원정 1회 함께 간다 (계약 중엔 떠나지 않는다)
+		TimeSec leaveAt = 0;       // 계약하지 않은 용병은 이 시각에 떠난다
 	};
 
 }

@@ -25,6 +25,14 @@ namespace vc::sim {
 		std::string text;
 	};
 
+	// 원정에서 우연히 만나 캠프까지 따라온 사람 (모집 쪽에서 무료로 맞이할 수 있다)
+	struct Wanderer
+	{
+		Adventurer person;
+		TimeSec leaveAt = 0;   // 이때까지 맞이하지 않으면 떠난다
+		std::string metAt;     // 만난 곳 (지역 이름)
+	};
+
 	// 전설: 회차가 바뀌어도 남는 것
 	struct LegacyState
 	{
@@ -94,12 +102,29 @@ namespace vc::sim {
 		// 캠프를 찾아온 후보들 (Update가 refreshSec마다 새 얼굴로 바꾼다)
 		const std::vector<Adventurer>& GetCandidates() const { return m_candidates; }
 		TimeSec GetCandidatesRefreshAt() const { return m_candidatesRefreshAt; }   // 다음에 후보가 바뀌는 시각
-		int GetAdventurerCapacity() const;          // 지금 캠프 단계의 인원 한도
+		int GetAdventurerCapacity() const;          // 지금 캠프 단계의 인원 한도 (정식 동료만 센다)
+		int GetMemberCount() const;                 // 정식 동료 수 (용병 제외)
+		bool HasRoom() const { return GetMemberCount() < GetAdventurerCapacity(); }
 		int GetHireCost() const;                    // 다음 한 명 고용 비용 (금화)
 		bool CanHire(int candidateIndex) const;     // 자리가 있고 금화가 충분한가
 		bool Hire(int candidateIndex);              // 후보 → 모험가 (목록 끝에 추가)
 		bool CanRerollCandidates() const;
 		bool RerollCandidates(TimeSec now);         // 금화를 내고 지금 바로 새 후보
+
+		// 원정에서 만나 따라온 사람 (무료, 자리만 있으면)
+		const std::vector<Wanderer>& GetWanderers() const { return m_wanderers; }
+		bool CanAcceptWanderer(int wandererIndex) const;
+		bool AcceptWanderer(int wandererIndex);
+
+		// ── 용병 ── (모험가 목록 안에 mercenary = true로 들어 있다)
+		int GetMercenaryFee() const;                    // 원정 1회 계약금
+		bool CanContract(int adventurerIndex) const;    // 쉬고 있는 · 계약 전 용병 + 금화
+		bool Contract(int adventurerIndex);
+		bool IsBonded(int adventurerIndex) const;       // 정식 동료 누군가와 bondLevel 이상 사이인가
+		bool CanEnlist(int adventurerIndex) const;      // 정식 영입: 용병 + 유대 + 자리 + 금화(고용 비용)
+		bool Enlist(int adventurerIndex);
+		// 이번 Update에서 떠나 목록에서 빠진 모험가 번호 (빠진 순서대로, 각 번호는 그때의 번호). 읽으면 비워진다
+		std::vector<int> ConsumeDepartures();
 
 		// ── 관계 ──
 		int GetAffinity(int a, int b) const;                     // 두 사람의 친밀도
@@ -165,7 +190,14 @@ namespace vc::sim {
 		int FindStorageSlotFor(int item) const;                        // 같은 종류의 덜 찬 칸 → 없으면 빈 칸 → 없으면 -1
 
 		void ResetRun();                                       // 회차 데이터만 처음으로 (Init · BecomeLegend가 같이 쓴다)
-		void AddMissingStarters();                             // 아직 없는 직업의 시작 모험가를 목록 끝에 (새 게임 · 옛 세이브 보충)
+		void AddStarter();                                     // 새 게임: 시작 직업 중 하나로 한 명
+		void AddMember(Adventurer adventurer);                 // 정식 동료로 목록 끝에 (고용 · 따라온 사람 맞이)
+		std::string DescribePerson(const Adventurer& a) const; // "전사 · 용감한, 책벌레" (일지용)
+		std::vector<std::string> UsedNames() const;            // 모험가 · 후보 · 따라온 사람 이름 (새 얼굴 이름이 안 겹치게)
+		void SpawnMercenary(TimeSec now);                      // 용병 한 명이 캠프에 찾아온다
+		void ScheduleNextMercenary(TimeSec now);
+		void CheckDepartures(TimeSec now);                     // 시간이 다 된 용병 · 따라온 사람이 떠난다
+		void RemoveAdventurer(int index);                      // 목록에서 빼고 관계 · 원정 번호를 당긴다
 		int GetStartGold() const;                              // 특전: 새 회차 시작 금화
 		void AddJournal(std::string line);                     // 일지 한 줄 추가 (+ 오래된 줄 정리 + dirty 표시)
 		std::string JoinNames(const std::vector<int>& members) const;   // "다인, 브람"
@@ -211,6 +243,9 @@ namespace vc::sim {
 		int m_stage = 0;                         // 캠프 단계
 		std::vector<Adventurer> m_candidates;    // 모집 후보
 		TimeSec m_candidatesRefreshAt = 0;       // 다음 후보 교체 시각 (0 = 아직 안 뽑음 → 다음 Update에서)
+		std::vector<Wanderer> m_wanderers;       // 원정에서 따라온 사람들
+		TimeSec m_nextMercenaryAt = 0;           // 다음 용병이 찾아오는 시각 (0 = 아직 안 정함)
+		std::vector<int> m_departures;           // 떠난 모험가 번호 (Game이 ConsumeDepartures로 가져간다)
 
 		bool m_bossDefeated = false;    // 최종 보스를 쓰러뜨렸나
 		bool m_endingPending = false;   // 용을 처음 쓰러뜨렸고 아직 선택 전

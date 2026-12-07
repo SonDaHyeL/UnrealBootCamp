@@ -118,6 +118,16 @@
     },
 
     {
+      "id": "bard_warrior",
+      "minLevel": 0,
+      "jobs": [ "bard", "warrior" ],
+      "lines": [
+        { "who": "bard", "text": "{warrior}, 오늘 싸움을 노래로 지어 봤는데 들어 볼래요?" },
+        { "who": "warrior", "text": "...내가 넘어진 부분은 빼 줘." }
+      ]
+    },
+
+    {
       "id": "trait_brave_timid",
       "minLevel": 0,
       "traits": [ "brave", "timid" ],

@@ -16,10 +16,6 @@ namespace vc::data
         using namespace vc::sim;
 
         // ── 문자열 → enum 변환표 ──
-        const std::pair<const char*, Job> kJobTable[] = {
-            { "warrior", Job::Warrior },{ "ranger", Job::Ranger },
-            { "mage",    Job::Mage },{ "cleric", Job::Cleric },
-        };
         const std::pair<const char*, StatType> kStatTable[] = {
             { "might",     StatType::Might },{ "cunning",  StatType::Cunning },
             { "intellect", StatType::Intellect },{ "vitality", StatType::Vitality },
@@ -87,8 +83,16 @@ namespace vc::data
             {
                 JobDef def;
                 def.id = jj.at("id").get<std::string>();
-                def.job = LookUp(kJobTable, def.id, "직업");
+                if (data.FindJobIndex(def.id) >= 0) throw std::runtime_error("직업 id가 겹침: " + def.id);
                 def.name = jj.at("name").get<std::string>();
+                def.description = jj.value("description", std::string{});
+                def.starterName = jj.value("starter", std::string{});
+                def.recruitable = jj.value("recruitable", true);
+                if (jj.contains("tint"))   // [r, g, b]
+                {
+                    const json& t = jj.at("tint");
+                    for (int c = 0; c < 3; ++c) def.tint[c] = static_cast<std::uint8_t>(std::clamp(t.at(c).get<int>(), 0, 255));
+                }
                 if (jj.contains("sprites"))   // 새 형식: 자세별
                 {
                     const json& s = jj.at("sprites");
@@ -104,8 +108,9 @@ namespace vc::data
                 def.baseStats = Stats{ s.at("might").get<int>(), s.at("cunning").get<int>(),
                                        s.at("intellect").get<int>(), s.at("vitality").get<int>() };
                 data.jobs.push_back(def);
-                
             }
+            if (data.jobs.empty()) throw std::runtime_error("직업이 하나도 없음");
+            if (data.GetStarterCount() == 0) throw std::runtime_error("시작 모험가(starter)가 있는 직업이 하나도 없음");
 
             // ── 지역 ──
             const json regions = ReadOrThrow(dataDir / "regions.json");
@@ -356,6 +361,31 @@ namespace vc::data
             if (rr.refreshSec < 1) throw std::runtime_error("refreshSec는 1 이상");
             if (rr.statVariance < 0) throw std::runtime_error("statVariance는 0 이상");
             if (rr.names.empty()) throw std::runtime_error("모집 후보 이름(names)이 하나도 없음");
+            if (recruit.contains("encounter"))
+            {
+                const json& ej = recruit.at("encounter");
+                rr.encounterChancePercent = std::clamp(ej.value("chancePercent", 15), 0, 100);
+                rr.encounterWaitSec = ej.value("waitSec", TimeSec{ 1800 });
+            }
+            if (recruit.contains("mercenary"))
+            {
+                const json& mj = recruit.at("mercenary");
+                MercenaryRules& mr = data.mercenary;
+                if (mj.contains("intervalSec"))
+                {
+                    mr.intervalMinSec = mj.at("intervalSec").at(0).get<TimeSec>();
+                    mr.intervalMaxSec = mj.at("intervalSec").at(1).get<TimeSec>();
+                }
+                mr.staySec = mj.value("staySec", mr.staySec);
+                mr.lingerSec = mj.value("lingerSec", mr.lingerSec);
+                mr.maxAtCamp = mj.value("maxAtCamp", mr.maxAtCamp);
+                mr.feeGold = mj.value("feeGold", mr.feeGold);
+                mr.feePerStage = mj.value("feePerStage", mr.feePerStage);
+                mr.statBonus = mj.value("statBonus", mr.statBonus);
+                mr.bondLevel = mj.value("bondLevel", mr.bondLevel);
+                if (mr.intervalMinSec < 1 || mr.intervalMaxSec < mr.intervalMinSec) throw std::runtime_error("용병 intervalSec가 이상함");
+                if (mr.maxAtCamp < 0) throw std::runtime_error("용병 maxAtCamp는 0 이상");
+            }
 
             // ── 모닥불 대화 (관계 · 특성 다음: minLevel · traits 검사) ──
             const json dialogues = ReadOrThrow(dataDir / "dialogues.json");
@@ -388,7 +418,7 @@ namespace vc::data
                 }
                 for (const std::string& jobId : def.jobs)
                 {
-                    LookUp(kJobTable, jobId, "직업");   // 오타 검사 (없는 직업이면 예외)
+                    if (data.FindJobIndex(jobId) < 0) throw std::runtime_error("대화 " + def.id + "의 jobs에 없는 직업: " + jobId);
                 }
                 def.traits = dj.value("traits", std::vector<std::string>{});
                 if (def.traits.size() > 2) throw std::runtime_error("대화 " + def.id + "의 traits는 0~2개");

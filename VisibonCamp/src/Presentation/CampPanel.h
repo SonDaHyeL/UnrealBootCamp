@@ -41,6 +41,9 @@ namespace vc::presentation
 
         int hireCandidate = -1;         // 고용할 모집 후보 번호
         bool rerollCandidates = false;  // 금화를 내고 새 후보 찾기
+        int acceptWanderer = -1;        // 맞이할 따라온 사람 번호
+        int contractMercenary = -1;     // 원정 1회 계약할 용병 (모험가 번호)
+        int enlistMercenary = -1;       // 정식 동료로 영입할 용병 (모험가 번호)
 
         bool continueAfterEnding = false;   // 엔딩: 계속 키우기
         bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)
@@ -107,6 +110,8 @@ namespace vc::presentation
     std::vector<PlacedNote> LayoutNotes(CampPanelState& state, const std::vector<NoteAnchor>& anchors,
         float screenWidth, float skyTop);
     void ToggleNote(CampPanelState& state, int noteId);   // 열려 있으면 닫고, 아니면 맨 앞에 연다
+    // 모험가가 목록에서 빠졌다 (용병이 떠남): 그 사람의 쪽지 · 파티 체크를 지우고, 뒤 번호를 당긴다
+    void OnAdventurerRemoved(CampPanelState& state, int index);
 
     // 열린 쪽지들을 각자의 창으로 그린다 (ImGui 프레임 안에서). 눌린 버튼들을 돌려준다
     std::vector<PanelAction> DrawFacilityNotes(const vc::sim::Camp& camp, CampPanelState& state,

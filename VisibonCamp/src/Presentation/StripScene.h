@@ -56,6 +56,8 @@ namespace vc::presentation
         void Destroy();   // 렌더러보다 먼저
 
         void OnReturned(const std::vector<int>& adventurers, double appTime);   // 귀환 연출 시작
+        // Camp에서 모험가가 빠졌다 (용병이 떠남): 그 그림은 오른쪽 화면 밖으로 걸어 나가고, 뒤 번호는 당겨진다
+        void OnAdventurerRemoved(int index);
         void Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime);
 
         StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준
@@ -102,6 +104,9 @@ namespace vc::presentation
             SDL_FRect rect{};                                                  // 마지막 Update의 화면 영역
             std::array<PoseSprite, vc::sim::kSpritePoseCount> sprites;          // 시작할 때 한 번 정함
             bool tinted = false;                                               // 대체 그림이라 직업 색을 입혀야 하나
+            SDL_Color tint{ 255, 255, 255, 255 };                              // 입힐 색 (tinted가 아니면 흰색)
+            bool mercenary = false;                                            // 용병 표시 (머리 위 금화). 매 Update에 Camp에서 갱신
+            bool contracted = false;
 
             vc::sim::SpritePose pose = vc::sim::SpritePose::Walk;              // 지금 자세
             double poseTime = 0.0;                                             // 이 자세가 된 뒤 흐른 시간 (쉬기 · 서 있기 애니메이션)
@@ -152,7 +157,7 @@ namespace vc::presentation
 
 
         // 모험가 그림 하나 추가 (m_views 끝에). walkIn = 화면 밖에서 걸어 들어오기 (새로 고용된 사람)
-        void AddView(const vc::sim::Adventurer& adventurer, float startX, bool walkIn);
+        void AddView(const vc::sim::GameData& data, const vc::sim::Adventurer& adventurer, float startX, bool walkIn);
 
         static void UpdateView(AdventurerView& view, vc::sim::AdventurerState simState,
             double dt, float offscreenX, float homeX);
@@ -160,8 +165,20 @@ namespace vc::presentation
         int FindFreeSeat(float fromOffset) const;   // 비어 있는 가장 가까운 자리 (모닥불 기준 거리로 비교, 없으면 -1)
 
         SpriteSheet m_fallbackSheet;                                  // 직업 그림이 없을 때 (색을 입혀 사용)
-        std::array<std::array<SpriteSheet, vc::sim::kSpritePoseCount>, vc::sim::kJobCount> m_jobSheets;
+        // 직업별 자세 그림 (GameData::jobs 순서). 직업 수가 데이터로 정해지니 vector, SpriteSheet는 옮길 수 없어서 포인터로
+        using JobSheets = std::array<SpriteSheet, vc::sim::kSpritePoseCount>;
+        std::vector<std::unique_ptr<JobSheets>> m_jobSheets;
         std::vector<AdventurerView> m_views;                          // 모험가마다 하나 (Camp와 같은 순서)
+
+        // 캠프를 떠나 화면 밖으로 걸어 나가는 중인 그림 (Camp에는 이미 없다 → 클릭 · 판정 없음)
+        struct Departing
+        {
+            Walker walker;
+            const SpriteSheet* sheet = nullptr;   // 걷기 그림
+            SDL_Color tint{ 255, 255, 255, 255 };
+            float bottomY = 0.0f;                 // 그림 위쪽 y (view.rect.y)
+        };
+        std::vector<Departing> m_departing;
         StripLayout m_layout;
         double m_flareUntil = 0.0;                                    // 모닥불 타오름이 끝나는 시각
 

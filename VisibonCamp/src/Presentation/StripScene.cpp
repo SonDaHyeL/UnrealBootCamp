@@ -68,17 +68,12 @@ namespace vc::presentation
         constexpr double kRestFps = 2.0;   // 앉아서 숨 쉬는 정도로 천천히
         constexpr double kIdleFps = 3.0;
 
-        // 직업별 임시 색 (직업 그림이 없어서 대체 그림을 쓸 때만)
-        SDL_Color JobTint(vc::sim::Job job)
+        // 직업별 임시 색 (직업 그림이 없어서 대체 그림을 쓸 때만). jobs.json의 "tint"
+        SDL_Color JobTint(const vc::sim::GameData& data, int job)
         {
-            switch (job)
-            {
-            case vc::sim::Job::Warrior: return { 255, 160, 150, 255 };
-            case vc::sim::Job::Ranger:  return { 255, 255, 255, 255 };
-            case vc::sim::Job::Mage:    return { 160, 180, 255, 255 };
-            case vc::sim::Job::Cleric:  return { 255, 235, 150, 255 };
-            }
-            return { 255, 255, 255, 255 };
+            const vc::sim::JobDef* def = data.FindJob(job);
+            if (!def) return { 255, 255, 255, 255 };
+            return { def->tint[0], def->tint[1], def->tint[2], 255 };
         }
 
         // 32x32 칸 중 그림이 있는 범위(left ~ right 칸, top ~ 30번째 칸)를 세계 좌표 사각형으로 (판정용)
@@ -117,8 +112,10 @@ namespace vc::presentation
     {
         // 그림 불러오기
         m_fallbackSheet.Load(renderer, vc::core::AssetPath("sprites/travel.png").c_str(), kSpriteSize, kSpriteSize);
-        for (const vc::sim::JobDef& def : camp.GetData().jobs)
+        m_jobSheets.clear();
+        for (const vc::sim::JobDef& def : camp.GetData().jobs)   // 직업 순서대로 (Adventurer::job 번호 = 이 목록 번호)
         {
+            auto& sheets = *m_jobSheets.emplace_back(std::make_unique<JobSheets>());
             for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
             {
                 const std::string& relative = def.sprites[pose];
@@ -129,7 +126,7 @@ namespace vc::presentation
                     SDL_Log("Job sprite not found: %s", relative.c_str());
                     continue;
                 }
-                m_jobSheets[static_cast<int>(def.job)][pose].Load(renderer, path.c_str(), kSpriteSize, kSpriteSize);
+                sheets[pose].Load(renderer, path.c_str(), kSpriteSize, kSpriteSize);
             }
         }
         LoadObjectArt(renderer, camp.GetData());   // 건물 · 장식 그림 (없으면 임시 그림)
@@ -138,11 +135,12 @@ namespace vc::presentation
         m_views.clear();
         for (int i = 0; i < camp.GetAdventurerCount(); ++i)
         {
-            AddView(camp.GetAdventurer(i), stripWidth * 0.5f - 150.0f + 100.0f * i, false);   // 모닥불 주변에 흩어 놓기
+            AddView(camp.GetData(), camp.GetAdventurer(i), stripWidth * 0.5f - 150.0f + 100.0f * i, false);   // 모닥불 주변에 흩어 놓기
         }
+        m_departing.clear();
     }
 
-    void StripScene::AddView(const vc::sim::Adventurer& adventurer, float startX, bool walkIn)
+    void StripScene::AddView(const vc::sim::GameData& data, const vc::sim::Adventurer& adventurer, float startX, bool walkIn)
     {
         const int i = static_cast<int>(m_views.size());
         AdventurerView& view = m_views.emplace_back();
@@ -156,14 +154,17 @@ namespace vc::presentation
             view.visual = Visual::Away;
         }
         view.pendingBubble = walkIn;   // 새 얼굴: 자리에 서면 인사 말풍선
-        if (walkIn) view.bubbleText = "잘 부탁해요!";
+        if (walkIn) view.bubbleText = adventurer.mercenary ? "일감 있소?" : "잘 부탁해요!";
 
         // 그림 정하기: 걷기 그림이 기준. 다른 자세 그림이 없으면 걷기 그림의 첫 칸으로 서 있는다
-        const auto& own = m_jobSheets[static_cast<int>(adventurer.job)];
+        static const JobSheets kNoSheets{};   // 직업 번호가 이상할 때 (전부 안 불러온 그림 → 대체 그림)
+        const bool validJob = adventurer.job >= 0 && adventurer.job < static_cast<int>(m_jobSheets.size());
+        const JobSheets& own = validJob ? *m_jobSheets[adventurer.job] : kNoSheets;
         const SpriteSheet& ownWalk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
         const SpriteSheet* walk = ownWalk.IsLoaded() ? &ownWalk
             : (m_fallbackSheet.IsLoaded() ? &m_fallbackSheet : nullptr);
         view.tinted = (walk == &m_fallbackSheet);
+        view.tint = view.tinted ? JobTint(data, adventurer.job) : SDL_Color{ 255, 255, 255, 255 };
 
         for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
         {
@@ -184,10 +185,7 @@ namespace vc::presentation
     {
         for (SpriteSheet& sheet : m_decorSheets) sheet.Destroy();
         m_buildingSheets.clear();   // unique_ptr가 지워지면서 SpriteSheet 소멸자가 텍스처를 정리
-        for (auto& poses : m_jobSheets)
-        {
-            for (SpriteSheet& sheet : poses) sheet.Destroy();
-        }
+        m_jobSheets.clear();   // unique_ptr가 지워지면서 텍스처 정리
         m_fallbackSheet.Destroy();
         for (AdventurerView& view : m_views)
         {
@@ -209,6 +207,40 @@ namespace vc::presentation
                 m_views[index].bubbleText = "다녀왔어요!";
             }
         }
+    }
+
+    void StripScene::OnAdventurerRemoved(int index)
+    {
+        if (index < 0 || index >= static_cast<int>(m_views.size())) return;
+        const AdventurerView& view = m_views[index];
+
+        // 화면에 보이던 사람이면 오른쪽 밖으로 걸어 나가는 그림을 남긴다
+        if (view.visual != Visual::Away)
+        {
+            Departing leaving;
+            leaving.walker = view.walker;
+            leaving.walker.minX = -1.0e6f;   // 왕복 범위에 막히지 않게
+            leaving.walker.maxX = 1.0e6f;
+            leaving.walker.WalkTo(m_layout.width + kSpriteDrawSize);
+            leaving.sheet = view.sprites[static_cast<int>(vc::sim::SpritePose::Walk)].sheet;
+            leaving.tint = view.tint;   // Camp에서는 이미 빠졌으니 그림을 정할 때 기억해 둔 색으로
+            leaving.bottomY = view.rect.y;
+            if (leaving.sheet) m_departing.push_back(leaving);
+        }
+
+        // 대화 중이었다면 끝낸다. 뒤 사람들의 번호를 당긴다
+        if (m_talk.active && (m_talk.a == index || m_talk.b == index)) m_talk = Talk{};
+        if (m_talk.active)
+        {
+            if (m_talk.a > index) --m_talk.a;
+            if (m_talk.b > index) --m_talk.b;
+            for (vc::sim::TalkLine& line : m_talk.lines)
+            {
+                if (line.speaker > index) --line.speaker;
+            }
+        }
+        m_views.erase(m_views.begin() + index);
+        m_drawOrder.clear();   // 다음 Update에서 다시 만든다
     }
 
     void StripScene::ScrollBy(float dx)
@@ -243,9 +275,17 @@ namespace vc::presentation
         // 새로 고용된 모험가: 오른쪽 화면 밖에서 걸어 들어온다 (Camp는 목록 끝에 추가한다)
         while (static_cast<int>(m_views.size()) < camp.GetAdventurerCount())
         {
-            AddView(camp.GetAdventurer(static_cast<int>(m_views.size())), offscreenX, true);
+            AddView(camp.GetData(), camp.GetAdventurer(static_cast<int>(m_views.size())), offscreenX, true);
             FocusCampfire();
         }
+        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)   // 용병 표시 (계약 · 정식 영입으로 바뀐다)
+        {
+            m_views[i].mercenary = camp.GetAdventurer(i).mercenary;
+            m_views[i].contracted = camp.GetAdventurer(i).contracted;
+        }
+        // 떠나는 사람: 화면 밖에 닿으면 지운다
+        for (Departing& leaving : m_departing) leaving.walker.Update(dt);
+        std::erase_if(m_departing, [](const Departing& d) { return d.walker.HasArrived(); });
 
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
         {
@@ -830,7 +870,7 @@ namespace vc::presentation
             if (sprite.sheet)
             {
                 // 직업 색(대체 그림일 때만) × 시간대 조명 × 모닥불 빛
-                const SDL_Color base = view.tinted ? JobTint(adventurer.job) : SDL_Color{ 255, 255, 255, 255 };
+                const SDL_Color base = view.tint;
                 const SDL_Color lit = LitColor(base, light, drawX + view.rect.w * 0.5f, fireX);
                 sprite.sheet->SetTint(lit.r, lit.g, lit.b);
 
@@ -859,6 +899,36 @@ namespace vc::presentation
                 SDL_SetRenderDrawColor(r, bagColor.r, bagColor.g, bagColor.b, 255);   // 색 정하기
                 SDL_RenderFillRect(r, &bag);                                          // 실제로 칠하기
             }
+
+            // 용병: 머리 위에 작은 금화 (계약하면 초록 테두리)
+            if (view.mercenary && view.visual == Visual::Patrol)
+            {
+                const float s = static_cast<float>(kPixelScale);
+                const float cx = drawX + view.rect.w * 0.5f;
+                const float top = view.rect.y + 2.0f * s;
+                const SDL_FRect coin{ cx - 2.0f * s, top, 4.0f * s, 4.0f * s };
+                if (view.contracted)
+                {
+                    const SDL_FRect ring{ coin.x - s, coin.y - s, coin.w + 2.0f * s, coin.h + 2.0f * s };
+                    SDL_SetRenderDrawColor(r, 70, 170, 80, 255);
+                    SDL_RenderFillRect(r, &ring);
+                }
+                SDL_SetRenderDrawColor(r, 240, 190, 60, 255);
+                SDL_RenderFillRect(r, &coin);
+                const SDL_FRect shine{ coin.x + s, coin.y + s, s, s };
+                SDL_SetRenderDrawColor(r, 255, 240, 170, 255);
+                SDL_RenderFillRect(r, &shine);
+            }
+        }
+
+        // 캠프를 떠나는 사람 (오른쪽 밖으로 걸어 나간다)
+        for (const Departing& leaving : m_departing)
+        {
+            const float drawX = ToScreenX(leaving.walker.centerX - kSpriteDrawSize * 0.5f);
+            const SDL_Color lit = LitColor(leaving.tint, light, drawX + kSpriteDrawSize * 0.5f, fireX);
+            leaving.sheet->SetTint(lit.r, lit.g, lit.b);
+            leaving.sheet->Draw(r, leaving.walker.GetCurrentFrame(leaving.sheet->GetFrameCount()), drawX, leaving.bottomY,
+                static_cast<float>(kPixelScale), leaving.walker.IsFacingLeft());
         }
 
         // 원정 진행 바: 원정 수만큼 모닥불 위에 나란히 (귀환이 빠른 순)

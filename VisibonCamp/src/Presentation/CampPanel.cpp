@@ -115,6 +115,11 @@ namespace vc::presentation
         std::string ShortStatus(const Camp& camp, int index, TimeSec now)
         {
             const Adventurer& a = camp.GetAdventurer(index);
+            if (a.mercenary && a.state != AdventurerState::OnExpedition)   // 용병: 계약 여부 · 떠나기까지
+            {
+                if (a.contracted) return "용병 · 계약됨 (다음 원정 1회)";
+                return "용병 · " + FormatDuration(a.leaveAt - now) + " 뒤 떠남";
+            }
             switch (a.state)
             {
             case AdventurerState::Resting:
@@ -171,8 +176,9 @@ namespace vc::presentation
             ClampSelectedAdventurer(camp, state);
             std::erase_if(state.party, [&](int i)   // 방금 출발했거나 돌아와 정리 대기 등
                 {
-                    return i < 0 || i >= camp.GetAdventurerCount() ||
-                        camp.GetAdventurer(i).state != AdventurerState::Resting;
+                    if (i < 0 || i >= camp.GetAdventurerCount()) return true;
+                    const Adventurer& a = camp.GetAdventurer(i);
+                    return a.state != AdventurerState::Resting || (a.mercenary && !a.contracted);
                 });
         }
 
@@ -195,7 +201,8 @@ namespace vc::presentation
 
                 ImGui::PushID(i);
                 bool inParty = std::find(state.party.begin(), state.party.end(), i) != state.party.end();
-                ImGui::BeginDisabled(a.state != AdventurerState::Resting || (!inParty && partyFull));
+                const bool unhired = a.mercenary && !a.contracted;   // 계약 전 용병은 데려갈 수 없다
+                ImGui::BeginDisabled(a.state != AdventurerState::Resting || unhired || (!inParty && partyFull));
                 if (ImGui::Checkbox("##party", &inParty))   // "##" = 화면에 안 보이는 ID
                 {
                     if (inParty) state.party.push_back(i);
@@ -285,6 +292,11 @@ namespace vc::presentation
             else if (state.party.empty())
             {
                 TextDisabledWrapped("함께 떠날 모험가를 체크하세요. (최대 %d명, 처음 체크한 사람이 리더)", kMaxPartySize);
+            }
+            else if (std::all_of(state.party.begin(), state.party.end(),
+                [&](int i) { return camp.GetAdventurer(i).mercenary; }))
+            {
+                TextDisabledWrapped("용병만으로는 떠날 수 없어요. 캠프 동료가 한 명은 함께 가야 해요.");
             }
             else if (partySize < minParty)   // 보스 원정 등 최소 인원 미달
             {
@@ -784,13 +796,98 @@ namespace vc::presentation
         }
 
         // 모집: 인원 · 다음 후보까지 남은 시간 · [새 후보 찾기], 그 아래 후보 카드 (이름 · 직업 · 능력치 · 특성 · [고용])
+        // 용병 계약 버튼: [계약 (금화 N)] 또는 [정식 영입 (금화 M)] + 안내 한 줄. 쪽지와 모집 쪽이 같이 쓴다
+        void DrawMercenaryControls(const Camp& camp, int adventurerIndex, PanelAction& action)
+        {
+            const Adventurer& a = camp.GetAdventurer(adventurerIndex);
+            if (!a.mercenary) return;
+            ImGui::PushID(adventurerIndex);
+            if (a.state == AdventurerState::OnExpedition)
+            {
+                ImGui::TextDisabled("계약대로 원정에 함께 가 있어요.");
+            }
+            else
+            {
+                if (!a.contracted)
+                {
+                    const std::string label = "원정 1회 계약 (금화 " + std::to_string(camp.GetMercenaryFee()) + ")";
+                    ImGui::BeginDisabled(!camp.CanContract(adventurerIndex));
+                    if (ImGui::SmallButton(label.c_str())) action.contractMercenary = adventurerIndex;
+                    ImGui::EndDisabled();
+                }
+                else
+                {
+                    ImGui::TextColored(kGreen, "계약됨 · 원정 파티에 넣을 수 있어요");
+                }
+                if (camp.IsBonded(adventurerIndex))   // 함께 다녀와 정이 들었다
+                {
+                    const std::string label = "정식 영입 (금화 " + std::to_string(camp.GetHireCost()) + ")";
+                    if (!a.contracted) ImGui::SameLine();
+                    ImGui::BeginDisabled(!camp.CanEnlist(adventurerIndex));
+                    if (ImGui::SmallButton(label.c_str())) action.enlistMercenary = adventurerIndex;
+                    ImGui::EndDisabled();
+                    if (!camp.HasRoom()) ImGui::TextDisabled("(캠프에 자리가 없어요)");
+                }
+                else
+                {
+                    ImGui::TextDisabled("함께 원정을 다녀와 가까워지면 정식 영입할 수 있어요.");
+                }
+            }
+            ImGui::PopID();
+        }
+
         void DrawRecruitPage(const Camp& camp, TimeSec now, PanelAction& action)
         {
             const GameData& data = camp.GetData();
-            const int count = camp.GetAdventurerCount();
+            const int count = camp.GetMemberCount();
             const int capacity = camp.GetAdventurerCapacity();
             const bool full = count >= capacity;
 
+            // ── 원정에서 따라온 사람 (무료) ──
+            const std::vector<Wanderer>& wanderers = camp.GetWanderers();
+            if (!wanderers.empty())
+            {
+                ImGui::TextColored(kGreen, "따라온 사람");
+                for (int i = 0; i < static_cast<int>(wanderers.size()); ++i)
+                {
+                    const Wanderer& w = wanderers[i];
+                    const JobDef* job = data.FindJob(w.person.job);
+                    ImGui::PushID(5000 + i);
+                    ImGui::TextColored(kGold, "%s", w.person.name.c_str());
+                    ImGui::SameLine();
+                    ImGui::TextDisabled("%s · %s에서 만남", job ? job->name.c_str() : "?", w.metAt.c_str());
+                    SameLineRight(SmallButtonWidth("맞이하기"));
+                    ImGui::BeginDisabled(!camp.CanAcceptWanderer(i));
+                    if (ImGui::SmallButton("맞이하기")) action.acceptWanderer = i;
+                    ImGui::EndDisabled();
+                    ImGui::TextDisabled("%s · %s 뒤 떠남", StatsText(w.person.stats).c_str(), FormatDuration(w.leaveAt - now).c_str());
+                    DrawTraitTags(data, w.person);
+                    ImGui::PopID();
+                    ImGui::Spacing();
+                }
+                ImGui::Separator();
+            }
+
+            // ── 캠프에 와 있는 용병 ──
+            bool anyMercenary = false;
+            for (int i = 0; i < camp.GetAdventurerCount(); ++i)
+            {
+                const Adventurer& a = camp.GetAdventurer(i);
+                if (!a.mercenary) continue;
+                if (!anyMercenary) ImGui::TextColored(kGold, "용병");
+                anyMercenary = true;
+                const JobDef* job = data.FindJob(a.job);
+                ImGui::Text("%s", a.name.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled("%s · %s", job ? job->name.c_str() : "?", ShortStatus(camp, i, now).c_str());
+                ImGui::TextDisabled("%s", StatsText(a.stats).c_str());
+                DrawTraitTags(data, a);
+                DrawMercenaryControls(camp, i, action);
+                ImGui::Spacing();
+            }
+            if (anyMercenary) ImGui::Separator();
+
+            // ── 찾아온 후보 (금화로 고용) ──
             ImGui::Text("동료 %d / %d명", count, capacity);
             ImGui::SameLine();
             ImGui::TextDisabled("· 새 얼굴까지 %s", FormatDuration(camp.GetCandidatesRefreshAt() - now).c_str());
@@ -819,6 +916,7 @@ namespace vc::presentation
                 ImGui::TextColored(kGold, "%s", candidate.name.c_str());
                 ImGui::SameLine();
                 ImGui::TextDisabled("%s", job ? job->name.c_str() : "?");
+                if (job && !job->description.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", job->description.c_str());
                 SameLineRight(SmallButtonWidth(hireLabel.c_str()));
                 ImGui::BeginDisabled(!camp.CanHire(i));
                 if (ImGui::SmallButton(hireLabel.c_str())) action.hireCandidate = i;
@@ -835,6 +933,12 @@ namespace vc::presentation
         void DrawAdventurerItems(const Camp& camp, int adventurerIndex, PanelAction& action)
         {
             const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
+            if (adventurer.mercenary)
+            {
+                ImGui::TextDisabled("%s", StatsText(camp.GetEffectiveStats(adventurerIndex)).c_str());
+                TextDisabledWrapped("용병은 자기 짐만 들고 다녀요. (정식 동료가 되면 가방 · 장비를 쓸 수 있어요)");
+                return;
+            }
             if (adventurer.state == AdventurerState::OnExpedition)
             {
                 TextDisabledWrapped("원정 중이라 가방과 장비가 잠겨 있어요.");
@@ -1429,11 +1533,12 @@ namespace vc::presentation
             DrawParchmentBackground();
             const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
             const JobDef* job = camp.GetData().FindJob(adventurer.job);
-            DrawNoteHeader(state, AdventurerNoteId(adventurerIndex), frame, adventurer.name,
-                job ? job->name.c_str() : "?", action);
+            const std::string subtitle = (job ? job->name : std::string("?")) + (adventurer.mercenary ? " · 용병" : "");
+            DrawNoteHeader(state, AdventurerNoteId(adventurerIndex), frame, adventurer.name, subtitle.c_str(), action);
 
             ImGui::TextDisabled("%s", ShortStatus(camp, adventurerIndex, now).c_str());
             DrawTraitTags(camp.GetData(), adventurer);   // 성격 (마우스를 올리면 효과)
+            DrawMercenaryControls(camp, adventurerIndex, action);   // 용병이면 계약 · 정식 영입
 
             // 쪽 고르기: 소지품 · 관계 (쪽지마다 따로 기억)
             int& page = state.noteOptions[AdventurerNoteId(adventurerIndex)].page;
@@ -1566,6 +1671,37 @@ namespace vc::presentation
         if (std::erase(state.openNotes, noteId) > 0) return;   // 열려 있었다 → 닫음 (옵션은 LayoutNotes가 정리)
         state.openNotes.push_back(noteId);
         state.focusNote = noteId;   // 새로 연 쪽지는 맨 앞에
+    }
+
+    void OnAdventurerRemoved(CampPanelState& state, int index)
+    {
+        auto shift = [index](int i) { return i > index ? i - 1 : i; };   // 뒤 번호는 하나씩 당겨진다
+
+        if (state.selectedAdventurer == index) state.selectedAdventurer = 0;
+        else state.selectedAdventurer = shift(state.selectedAdventurer);
+
+        std::erase(state.party, index);
+        for (int& member : state.party) member = shift(member);
+
+        // 쪽지: 떠난 사람의 쪽지는 닫고, 뒤 사람들의 쪽지 번호(+ 옵션)를 당긴다
+        const int removedNote = AdventurerNoteId(index);
+        std::erase(state.openNotes, removedNote);
+        state.noteOptions.erase(removedNote);
+        for (int& noteId : state.openNotes)
+        {
+            if (IsAdventurerNote(noteId) && NoteAdventurer(noteId) > index) noteId -= 1;
+        }
+        std::map<int, NoteOptions> options;
+        for (auto& [noteId, option] : state.noteOptions)
+        {
+            const bool moved = IsAdventurerNote(noteId) && NoteAdventurer(noteId) > index;
+            NoteOptions copy = option;
+            if (moved && copy.pinned) copy.placePinned = true;   // 창 이름이 바뀌니 고정 자리로 다시 옮겨 준다
+            options[moved ? noteId - 1 : noteId] = copy;
+        }
+        state.noteOptions = std::move(options);
+        if (state.focusNote == removedNote) state.focusNote = -1;
+        else if (IsAdventurerNote(state.focusNote) && NoteAdventurer(state.focusNote) > index) state.focusNote -= 1;
     }
 
     std::vector<PanelAction> DrawFacilityNotes(const Camp& camp, CampPanelState& state,
