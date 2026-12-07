@@ -16,6 +16,7 @@
 
     {
       "id": "cartographer",
+      "artWidth": 48,
       "name": "지도 제작소",
       "description": "원정 시간 20% 단축",
       "cost": {
@@ -44,6 +45,7 @@
 
     {
       "id": "war_room",
+      "artWidth": 48,
       "name": "작전 회의실",
       "description": "동시 원정 +1",
       "cost": {
@@ -58,6 +60,7 @@
 
     {
       "id": "drill_yard",
+      "artWidth": 48,
       "name": "고급 훈련장",
       "description": "모든 사건 판정 +1",
       "requiredStage": 1,
@@ -88,6 +91,7 @@
 
     {
       "id": "command_hall",
+      "artWidth": 64,
       "name": "작전 본부",
       "description": "동시 원정 +1",
       "requiredStage": 2,
@@ -103,6 +107,7 @@
     },
     {
       "id": "wall_storehouse",
+      "artWidth": 48,
       "name": "성벽 창고",
       "description": "원정 금화 +25%",
       "requiredStage": 3,
@@ -117,6 +122,7 @@
     },
     {
       "id": "hall_of_heroes",
+      "artWidth": 64,
       "name": "영웅의 전당",
       "description": "모든 사건 판정 +1",
       "requiredStage": 4,

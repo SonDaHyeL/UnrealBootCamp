@@ -226,6 +226,11 @@ namespace vc::data
 
                 def.requiredStage = fj.value("requiredStage", 0);
                 def.interactive = fj.value("interactive", false);   // 띠에서 클릭 가능한 건물인가
+                def.artWidth = fj.value("artWidth", 32);              // 그림 폭 (도트)
+                if (def.artWidth < 8 || def.artWidth > 64)
+                {
+                    throw std::runtime_error("시설 " + def.id + "의 artWidth는 8~64");
+                }
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
                 {
                     throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");

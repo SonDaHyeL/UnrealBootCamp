@@ -46,6 +46,7 @@ namespace vc::sim
         int value = 0;
         int requiredStage = 0;
         bool interactive = false;   // 띠에서 클릭할 수 있는 건물인가 (false = 장식: 휠만)
+        int artWidth = 32;          // 그림 한 프레임의 폭 (도트). 배치 간격도 이 폭을 따른다 (32 / 48 / 64)
     };
 
     // 장비 정의

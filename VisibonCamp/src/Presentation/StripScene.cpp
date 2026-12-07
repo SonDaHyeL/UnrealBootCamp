@@ -33,7 +33,7 @@ namespace vc::presentation
 
         // 시설 · 장식 배치 (Update와 Draw가 같은 값을 쓰도록 한 곳에)
         constexpr float kFirstBuildingOffset = 300.0f;   // 모닥불 → 첫 건물 (왼쪽)
-        constexpr float kBuildingSpacing = 90.0f;
+        constexpr float kBuildingOverlap = 6.0f;   // 이웃 건물과 겹치는 폭 (32도트 건물끼리면 간격 90 = 예전과 같다)
         constexpr float kRelicShelfOffset = -235.0f;   // 유물 진열대: 모닥불 왼쪽, 첫 건물(-300) 앞
         constexpr float kTentOffsets[] = { 280.0f, 380.0f };   // 캠프 단계: 천막 (오른쪽)
         constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
@@ -393,8 +393,10 @@ namespace vc::presentation
         float contentRight = layout.fireCenterX + kWalkRange + kSpriteDrawSize;
         for (const SceneObject& object : m_objects)
         {
-            contentLeft = std::min(contentLeft, object.centerX - kSpriteDrawSize * 0.5f);
-            contentRight = std::max(contentRight, object.centerX + kSpriteDrawSize * 0.5f);
+            // 32도트 칸 또는 실제 그림 크기 중 넓은 쪽 (넓은 건물이 끝에 와도 잘리지 않게)
+            contentLeft = std::min({ contentLeft, object.centerX - kSpriteDrawSize * 0.5f, object.hitRect.x });
+            contentRight = std::max({ contentRight, object.centerX + kSpriteDrawSize * 0.5f,
+                                      object.hitRect.x + object.hitRect.w });
         }
 
         // ── 카메라: 내용이 화면보다 넓을 때만 움직인다 ──
@@ -513,22 +515,23 @@ namespace vc::presentation
         static_assert(std::size(kDecorFiles) == kDecorArtCount, "kDecorFiles와 DecorArt의 순서 · 개수를 맞출 것");
 
         // 파일이 있으면 불러오고, 없으면 조용히 넘어간다 (그 물체는 임시 그림)
-        auto tryLoad = [&](SpriteSheet& sheet, const std::string& relative)
+        // frameW: 한 프레임의 폭 (도트). 높이는 이미지 높이 그대로
+        auto tryLoad = [&](SpriteSheet& sheet, const std::string& relative, int frameW)
             {
                 const std::string path = vc::core::AssetPath(relative);
                 if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) return;
-                sheet.Load(renderer, path.c_str(), kSpriteSize, 0);   // 폭 32도트, 높이는 이미지 그대로
+                sheet.Load(renderer, path.c_str(), frameW, 0);
             };
 
         m_buildingSheets.clear();
         for (const vc::sim::FacilityDef& def : data.facilities)
         {
             m_buildingSheets.push_back(std::make_unique<SpriteSheet>());
-            tryLoad(*m_buildingSheets.back(), "sprites/buildings/" + def.id + ".png");
+            tryLoad(*m_buildingSheets.back(), "sprites/buildings/" + def.id + ".png", def.artWidth);   // 건물마다 폭이 다르다
         }
         for (int i = 0; i < kDecorArtCount; ++i)
         {
-            tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i]);
+            tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i], kSpriteSize);   // 장식은 32도트
         }
     }
 
@@ -602,14 +605,19 @@ namespace vc::presentation
             m_objects.push_back({ Kind::RelicShelf, Interaction::Scroll, x, ArtRect(x, bottom, 5, 12, 28) });
         }
 
-        // 지은 시설: 모닥불 왼쪽으로 (interactive면 활성, 아니면 장식)
-        int slot = 0;
+        // 지은 시설: 모닥불 왼쪽으로, 각자의 폭(artWidth)만큼 밀어 가며 (interactive면 활성, 아니면 장식)
+        // 그림이 아직 없어도 데이터의 폭으로 자리를 잡는다 → 그림을 넣어도 배치가 바뀌지 않는다
+        const float scale = static_cast<float>(kPixelScale);
+        float edge = fire - kFirstBuildingOffset + 16.0f * scale;   // 다음 건물의 오른쪽 끝 (32도트 건물이면 중심이 -300)
         for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
         {
             if (!camp.IsBuilt(i)) continue;
-            const float x = fire - kFirstBuildingOffset - kBuildingSpacing * static_cast<float>(slot++);
-            const Interaction interaction =
-                camp.GetData().facilities[i].interactive ? Interaction::Click : Interaction::Scroll;
+            const vc::sim::FacilityDef& def = camp.GetData().facilities[i];
+            const float width = static_cast<float>(def.artWidth) * scale;
+            const float x = edge - width * 0.5f;
+            edge -= width - kBuildingOverlap;   // 그림 양옆의 빈 여백만큼 살짝 겹쳐 세운다
+
+            const Interaction interaction = def.interactive ? Interaction::Click : Interaction::Scroll;
             m_objects.push_back({ Kind::Building, interaction, x, ArtRect(x, bottom, 4, 7, 28), i });
         }
 
