@@ -125,11 +125,6 @@ namespace vc::presentation
         ImGui_ImplSDL3_ProcessEvent(&e);
     }
 
-    bool ImGuiLayer::WantsMouse() const
-    {
-        return ImGui::GetIO().WantCaptureMouse;
-    }
-
     void ImGuiLayer::BeginFrame()
     {
         ImGui_ImplSDLRenderer3_NewFrame();

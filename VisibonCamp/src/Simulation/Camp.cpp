@@ -40,7 +40,7 @@ namespace vc::sim
         }
     }
     
-    //프로토타입 용도의 모험가 / 지역 선언. 초기화!
+    // 완전히 새 게임 (전설까지 비운다)
     void Camp::Init(const GameData& data)
     {
         m_data = data;

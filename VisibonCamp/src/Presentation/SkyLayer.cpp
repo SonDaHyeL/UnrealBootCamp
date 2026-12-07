@@ -4,6 +4,8 @@
 #include <cmath>
 #include <cstring>
 
+#include "Presentation/Lighting.h"   // LerpColor
+
 namespace vc::presentation
 {
     namespace
@@ -38,7 +40,7 @@ namespace vc::presentation
             ".mmms...",
             "..mmmm..",
         };
-        constexpr float kSpriteSize = 8.0f;   // 해 · 달 그림의 칸 수
+        constexpr float kBodyCells = 8.0f;    // 해 · 달 그림의 칸 수
 
         // 새: 날개 올림 / 펼침 두 장면
         constexpr const char* kBirdUp[] = { "#...#", ".#.#.", "..#.." };
@@ -98,12 +100,6 @@ namespace vc::presentation
                 const SDL_FRect puff{ std::round(cx - size * 0.5f), std::round(cy - size * 0.5f), size, size };
                 SDL_RenderFillRect(r, &puff);
             }
-        }
-
-        SDL_Color Lerp(SDL_Color a, SDL_Color b, float t)
-        {
-            auto mix = [t](Uint8 x, Uint8 y) { return static_cast<Uint8>(x + (y - x) * t); };
-            return SDL_Color{ mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a) };
         }
 
         // 도트 그림 그리기. palette(글자) → 색 (알파 0이면 안 그림). flip이면 좌우 반전
@@ -226,7 +222,7 @@ namespace vc::presentation
 
     void SkyLayer::DrawSunOrMoon(SDL_Renderer* r, const StripLayout& layout, float cameraX) const
     {
-        const float size = kSpriteSize * kSunScale;
+        const float size = kBodyCells * kSunScale;
 
         // 지평선 아래는 그리지 않는다 → 땅 밑에서 떠오르고 땅 밑으로 진다
         const SDL_Rect clip{ 0, 0, static_cast<int>(layout.width), static_cast<int>(HorizonY(layout)) };
@@ -236,8 +232,8 @@ namespace vc::presentation
         {
             const float t = (m_hour - 6.0f) / 12.0f;
             const float high = std::sin(kPi * t);   // 0 지평선 ~ 1 정오
-            const SDL_Color core = Lerp({ 255, 140, 70, 255 }, { 255, 220, 100, 255 }, high);   // 낮을수록 붉게
-            const SDL_Color rim = Lerp({ 220, 90, 50, 255 }, { 245, 170, 60, 255 }, high);
+            const SDL_Color core = LerpColor({ 255, 140, 70, 255 }, { 255, 220, 100, 255 }, high);   // 낮을수록 붉게
+            const SDL_Color rim = LerpColor({ 220, 90, 50, 255 }, { 245, 170, 60, 255 }, high);
             const SDL_Color shine{ 255, 245, 205, 255 };
             const SDL_FPoint p = ArcPosition(layout, cameraX, t, size);
             DrawDots(r, kSun, p.x, p.y, kSunScale, [&](char c)

@@ -11,6 +11,8 @@
 #include "Adventurer.h"
 
 namespace vc::sim {
+	constexpr int kMaxPartySize = 4;   // 기획서: 파티 1~4명
+
 	struct Region {
 		std::string id; //지역 아이디. 세이브 및 이벤트 발생 연결에 쓴다.
 		std::string name; //지역 이름. 일지에 직접적으로 출력된다.

@@ -1,11 +1,11 @@
 ﻿#include "CampPanel.h"
 
+#include <algorithm>
 #include <cstdarg>
+#include <initializer_list>
 #include <string>
 
 #include <imgui.h>
-#include <algorithm>
-#include <initializer_list>
 
 namespace vc::presentation
 {
@@ -15,8 +15,10 @@ namespace vc::presentation
         const ImVec4 kGold(0.60f, 0.38f, 0.04f, 1.0f);    // 금박 잉크
         const ImVec4 kGreen(0.20f, 0.45f, 0.20f, 1.0f);   // 초록 잉크
 
+        // ─────────────────────────── 글 만들기 ───────────────────────────
+
         // 42 > 42초, 900 > 15분, 3725 > 1시간 2분
-        std::string FormatDuration(TimeSec sec) //원정 효과 감소 버프 반영을 위해 변경
+        std::string FormatDuration(TimeSec sec)
         {
             if (sec < 0) sec = 0;
             const TimeSec h = sec / 3600;
@@ -27,17 +29,6 @@ namespace vc::presentation
             return std::to_string(s) + "초";
         }
 
-        const char* StateText(AdventurerState state)
-        {
-            switch (state)
-            {
-            case AdventurerState::Resting:      return "쉬는 중";
-            case AdventurerState::OnExpedition: return "원정 중";
-            case AdventurerState::Returned:     return "돌아옴 (전리품 정리 대기)";
-            case AdventurerState::Injured:      return "부상";
-            }
-            return "?";
-        }
         const char* SlotName(EquipSlot slot)
         {
             switch (slot)
@@ -61,34 +52,42 @@ namespace vc::presentation
             return "?";
         }
 
-        // Stats{0, 2, 0, 1} → "요령+2 활력+1"
+        // Stats{3, 2, 1, 4} → "힘 3 · 요령 2 · 지능 1 · 활력 4"
+        std::string StatsText(const Stats& stats)
+        {
+            std::string out;
+            for (int i = 0; i < kStatCount; ++i)
+            {
+                const StatType type = static_cast<StatType>(i);
+                if (!out.empty()) out += " · ";
+                out += std::string(GetStatName(type)) + " " + std::to_string(stats.Get(type));
+            }
+            return out;
+        }
+
+        // Stats{0, 2, 0, 1} → "요령+2 · 활력+1" (0은 빼고)
         std::string BonusText(const Stats& bonus)
         {
             std::string out;
-            auto add = [&](const char* name, int value)
-                {
-                    if (value == 0) return;
-                    if (!out.empty()) out += " · ";
-                    out += name;
-                    out += (value > 0 ? "+" : "");
-                    out += std::to_string(value);
-                };
-            add("힘", bonus.might);
-            add("요령", bonus.cunning);
-            add("지능", bonus.intellect);
-            add("활력", bonus.vitality);
+            for (int i = 0; i < kStatCount; ++i)
+            {
+                const StatType type = static_cast<StatType>(i);
+                const int value = bonus.Get(type);
+                if (value == 0) continue;
+                if (!out.empty()) out += " · ";
+                out += std::string(GetStatName(type)) + (value > 0 ? "+" : "") + std::to_string(value);
+            }
             return out.empty() ? "효과 없음" : out;
         }
-    
+
         std::string RegionFocusText(const Region& region)
         {
-            static const char* kStatNames[kStatCount] = { "힘", "요령", "지능", "활력" };
             std::string out;
             for (int i = 0; i < kStatCount; ++i)
             {
                 if (!region.focusStats[i]) continue;
                 if (!out.empty()) out += "·";
-                out += kStatNames[i];
+                out += GetStatName(static_cast<StatType>(i));
             }
             return out.empty() ? "특별히 없음" : out;
         }
@@ -112,45 +111,6 @@ namespace vc::presentation
             return need;
         }
 
-        // 원정 고르기 상태 정리: 잠긴 지역 · 없는 모험가 · 더 이상 쉬는 중이 아닌 파티원 (큰 책 · 쪽지 공용)
-        void SanitizeExpeditionState(const Camp& camp, CampPanelState& state)
-        {
-            if (!camp.IsRegionUnlocked(state.selectedRegion)) state.selectedRegion = 0;   // 잠긴 지역은 고를 수 없게
-            if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
-            {
-                state.selectedAdventurer = 0;
-            }
-            // 방금 출발했거나 돌아와 정리 대기 등
-            std::erase_if(state.party, [&](int i)
-                {
-                    return i < 0 || i >= camp.GetAdventurerCount() ||
-                        camp.GetAdventurer(i).state != AdventurerState::Resting;
-                });
-        }
-
-        // 흐린 글씨 + 폭에 맞춰 줄바꿈 (쪽지처럼 좁은 곳용)
-        void TextDisabledWrapped(const char* fmt, ...)
-        {
-            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-            va_list args;
-            va_start(args, fmt);
-            ImGui::TextWrappedV(fmt, args);
-            va_end(args);
-            ImGui::PopStyleColor();
-        }
-
-        // 같은 줄의 오른쪽 끝으로 (뒤에 올 것의 폭 = width)
-        void SameLineRight(float width)
-        {
-            ImGui::SameLine();
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - width));
-        }
-
-        float SmallButtonWidth(const char* label)
-        {
-            return ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-        }
-
         // 모험가 상태 짧게 ("쉼", "원정 12분", "부상 3분", "가방 정리 대기")
         std::string ShortStatus(const Camp& camp, int index, TimeSec now)
         {
@@ -170,41 +130,68 @@ namespace vc::presentation
             return "?";
         }
 
-        // ---원정 탭 표시---
-        void DrawExpeditionTab(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
+        // ─────────────────────────── 작은 UI 도우미 ───────────────────────────
+
+        // 흐린 글씨 + 폭에 맞춰 줄바꿈 (쪽지처럼 좁은 곳에서도 넘치지 않게)
+        void TextDisabledWrapped(const char* fmt, ...)
         {
-            SanitizeExpeditionState(camp, state);
-            if (camp.IsBossDefeated())
+            ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+            va_list args;
+            va_start(args, fmt);
+            ImGui::TextWrappedV(fmt, args);
+            va_end(args);
+            ImGui::PopStyleColor();
+        }
+
+        float SmallButtonWidth(const char* label)
+        {
+            return ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2.0f;
+        }
+
+        // 같은 줄의 오른쪽 끝으로 (뒤에 올 것의 폭 = width)
+        void SameLineRight(float width)
+        {
+            ImGui::SameLine();
+            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - width));
+        }
+
+        // 고른 모험가 번호가 범위 안에 있게
+        void ClampSelectedAdventurer(const Camp& camp, CampPanelState& state)
+        {
+            if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
             {
-                ImGui::TextColored(kGold, "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
-                ImGui::Separator();
+                state.selectedAdventurer = 0;
             }
+        }
 
-            const int activeCount = static_cast<int>(camp.GetExpeditions().size());
-            const int maxCount = camp.GetMaxExpeditions();
-            const bool slotsFull = activeCount >= maxCount;
-            const bool partyFull = static_cast<int>(state.party.size()) >= Camp::kMaxPartySize;
+        // 원정 고르기 상태 정리: 잠긴 지역 · 없는 모험가 · 더 이상 쉬는 중이 아닌 파티원
+        void SanitizeExpeditionState(const Camp& camp, CampPanelState& state)
+        {
+            if (!camp.IsRegionUnlocked(state.selectedRegion)) state.selectedRegion = 0;   // 잠긴 지역은 고를 수 없게
+            ClampSelectedAdventurer(camp, state);
+            std::erase_if(state.party, [&](int i)   // 방금 출발했거나 돌아와 정리 대기 등
+                {
+                    return i < 0 || i >= camp.GetAdventurerCount() ||
+                        camp.GetAdventurer(i).state != AdventurerState::Resting;
+                });
+        }
 
-            // ── 모험가 목록: [체크 = 파티] + 이름(클릭 = 자세히 보기) ──
-            ImGui::Text("모험가   (원정 중 %d / %d)   파티 %d / %d",
-                activeCount, maxCount, static_cast<int>(state.party.size()), Camp::kMaxPartySize);
+        // ─────────────────────────── 페이지: 원정 ───────────────────────────
+        // 큰 책(wide)과 원정 쪽지가 같이 쓴다. 다른 점: 원정지 고르기(목록 / 콤보), 고른 모험가 자세히 보기
+
+        // [체크 = 파티] 이름 (직업) — 상태. 이름을 누르면 그 모험가를 고른다
+        void DrawPartyList(const Camp& camp, CampPanelState& state, TimeSec now)
+        {
+            const bool partyFull = static_cast<int>(state.party.size()) >= kMaxPartySize;
+            ImGui::TextDisabled("원정 %d / %d · 파티 %d / %d", static_cast<int>(camp.GetExpeditions().size()),
+                camp.GetMaxExpeditions(), static_cast<int>(state.party.size()), kMaxPartySize);
+
             for (int i = 0; i < camp.GetAdventurerCount(); ++i)
             {
                 const Adventurer& a = camp.GetAdventurer(i);
                 const JobDef* job = camp.GetData().FindJob(a.job);
-                std::string label = a.name + " (" + (job ? job->name : std::string("?")) + ") — " + StateText(a.state);
-                if (const Expedition* e = camp.GetExpeditionFor(i))
-                {
-                    label += " · 남은 " + FormatDuration(e->returnAt - now);
-                }
-                if (a.state == AdventurerState::Injured)
-                {
-                    label += " · 남은 " + FormatDuration(a.injuredUntil - now);
-                }
-                if (a.fatigue >= 1.0)
-                {
-                    label += " · 피로 " + std::to_string(static_cast<int>(a.fatigue));
-                }
+                const std::string label = a.name + " (" + (job ? job->name : std::string("?")) + ") — " +
+                    ShortStatus(camp, i, now);
 
                 ImGui::PushID(i);
                 bool inParty = std::find(state.party.begin(), state.party.end(), i) != state.party.end();
@@ -216,21 +203,19 @@ namespace vc::presentation
                 }
                 ImGui::EndDisabled();
                 ImGui::SameLine();
-                if (ImGui::Selectable(label.c_str(), state.selectedAdventurer == i))
-                {
-                    state.selectedAdventurer = i;
-                }
+                if (ImGui::Selectable(label.c_str(), state.selectedAdventurer == i)) state.selectedAdventurer = i;
                 ImGui::PopID();
             }
-            ImGui::Separator();
+        }
 
-            // ── 원정지 ──
+        // 넓은 곳: 모든 원정지를 라디오 버튼 목록으로 (잠긴 곳은 조건 한 줄)
+        void DrawRegionList(const Camp& camp, CampPanelState& state)
+        {
             ImGui::TextUnformatted("원정지");
-            ImGui::BeginDisabled(slotsFull);
             for (int i = 0; i < camp.GetRegionCount(); ++i)
             {
                 const Region& region = camp.GetRegion(i);
-                if (!camp.IsRegionUnlocked(i))   // 잠긴 지역: 한 줄로 조건만
+                if (!camp.IsRegionUnlocked(i))
                 {
                     ImGui::TextDisabled("  [잠김] %s — %s", region.name.c_str(), RegionLockText(camp, i).c_str());
                     continue;
@@ -247,56 +232,84 @@ namespace vc::presentation
                 ImGui::TextDisabled("      주로 요구: %s", RegionFocusText(region).c_str());
                 ImGui::PopID();
             }
-            ImGui::EndDisabled();
-            ImGui::Spacing();
+        }
 
-            // ── 출발 ──
-            const int minParty = camp.GetRegion(state.selectedRegion).minPartySize;
-            if (slotsFull)
+        // 좁은 곳: 콤보 하나 + 고른 곳의 정보 두 줄
+        void DrawRegionCombo(const Camp& camp, CampPanelState& state)
+        {
+            const Region& current = camp.GetRegion(state.selectedRegion);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::BeginCombo("##region", current.name.c_str()))
             {
-                ImGui::TextDisabled("원정 슬롯이 가득 찼어요. (%d / %d)", activeCount, maxCount);
+                for (int i = 0; i < camp.GetRegionCount(); ++i)
+                {
+                    const Region& region = camp.GetRegion(i);
+                    ImGui::PushID(1000 + i);
+                    if (!camp.IsRegionUnlocked(i))
+                    {
+                        ImGui::BeginDisabled();
+                        ImGui::Selectable(("[잠김] " + region.name).c_str(), false);
+                        ImGui::EndDisabled();
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                        {
+                            ImGui::SetTooltip("%s", RegionLockText(camp, i).c_str());
+                        }
+                    }
+                    else if (ImGui::Selectable(region.name.c_str(), state.selectedRegion == i))
+                    {
+                        state.selectedRegion = i;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            if (current.isBoss) ImGui::TextColored(kGold, "최종 원정 · %d명 이상", current.minPartySize);
+            TextDisabledWrapped("%s · 난이도 %d · 특산 %s · 완주 %d회",
+                FormatDuration(camp.GetExpeditionDuration(state.selectedRegion)).c_str(), current.difficulty,
+                GetResourceName(current.specialty), camp.GetRegionClears(state.selectedRegion));
+            TextDisabledWrapped("주로 요구: %s", RegionFocusText(current).c_str());
+        }
+
+        // 출발 조건 안내 또는 [출발!]
+        void DrawDepartSection(const Camp& camp, const CampPanelState& state, PanelAction& action)
+        {
+            const int activeCount = static_cast<int>(camp.GetExpeditions().size());
+            const int maxCount = camp.GetMaxExpeditions();
+            const int partySize = static_cast<int>(state.party.size());
+            const int minParty = camp.GetRegion(state.selectedRegion).minPartySize;
+
+            if (activeCount >= maxCount)
+            {
+                TextDisabledWrapped("원정 슬롯이 가득 찼어요. (%d / %d)", activeCount, maxCount);
             }
             else if (state.party.empty())
             {
-                ImGui::TextDisabled("함께 떠날 모험가를 체크하세요. (최대 %d명, 처음 체크한 사람이 리더)", Camp::kMaxPartySize);
+                TextDisabledWrapped("함께 떠날 모험가를 체크하세요. (최대 %d명, 처음 체크한 사람이 리더)", kMaxPartySize);
             }
-            else if (static_cast<int>(state.party.size()) < minParty)   // 보스 원정 등 최소 인원 미달
+            else if (partySize < minParty)   // 보스 원정 등 최소 인원 미달
             {
-                ImGui::TextDisabled("이 원정은 최소 %d명이 함께 가야 해요. (지금 %d명)",
-                    minParty, static_cast<int>(state.party.size()));
+                TextDisabledWrapped("이 원정은 최소 %d명이 함께 가야 해요. (지금 %d명)", minParty, partySize);
             }
             else
             {
-                std::string names;
-                for (int i : state.party)
-                {
-                    if (!names.empty()) names += ", ";
-                    names += camp.GetAdventurer(i).name;
-                }
-                ImGui::Text("파티: %s", names.c_str());
-                ImGui::SameLine();
-                if (ImGui::Button("출발!", ImVec2(120.0f, 0.0f)))
+                const int bonus = camp.GetPartyBonus(state.party);
+                if (bonus > 0) ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", bonus);
+                if (ImGui::Button("출발!", ImVec2(-FLT_MIN, 0.0f)))
                 {
                     action.startExpedition = true;
                     action.party = state.party;
                     action.regionIndex = state.selectedRegion;
                 }
-                else {
-                    const int bonus = camp.GetPartyBonus(state.party);
-                    if (bonus > 0)
-                    {
-                        ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", bonus);
-                    }
-                }
             }
-            ImGui::Separator();
+        }
 
-            // ── 고른 모험가 자세히 ──
+        // 고른 모험가 자세히: 능력치 · 피로 바 · 원정 진행 · 전리품 정리
+        void DrawSelectedAdventurer(const Camp& camp, const CampPanelState& state, TimeSec now, PanelAction& action)
+        {
             const int selected = state.selectedAdventurer;
             const Adventurer& adventurer = camp.GetAdventurer(selected);
-            const Stats stats = camp.GetEffectiveStats(selected);
-            ImGui::Text("%s — 힘 %d · 요령 %d · 지능 %d · 활력 %d", adventurer.name.c_str(),
-                stats.might, stats.cunning, stats.intellect, stats.vitality);
+            ImGui::Text("%s — %s", adventurer.name.c_str(), StatsText(camp.GetEffectiveStats(selected)).c_str());
+
             const int penalty = camp.GetFatiguePenalty(selected);
             const std::string fatigueText = "피로 " + std::to_string(static_cast<int>(adventurer.fatigue)) + " / 100" +
                 (penalty > 0 ? "  (출발 시 능력치 -" + std::to_string(penalty) + ")" : "");
@@ -306,8 +319,7 @@ namespace vc::presentation
             {
                 if (const Expedition* expedition = camp.GetExpeditionFor(selected))
                 {
-                    const Region& region = camp.GetRegion(expedition->regionIndex);
-                    const std::string overlay = region.name + " — 남은 시간 " +
+                    const std::string overlay = camp.GetRegion(expedition->regionIndex).name + " — 남은 시간 " +
                         FormatDuration(expedition->returnAt - now);
                     ImGui::ProgressBar(expedition->GetProgress(now), ImVec2(-1.0f, 0.0f), overlay.c_str());
                 }
@@ -322,16 +334,44 @@ namespace vc::presentation
                 }
             }
         }
-        // -- 장비 관리 --
-        void DrawEquipmentTab(const Camp& camp, CampPanelState& state, PanelAction& action)
+
+        void DrawExpeditionPage(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action, bool wide)
         {
-            if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
+            SanitizeExpeditionState(camp, state);
+            if (wide && camp.IsBossDefeated())
             {
-                state.selectedAdventurer = 0;
+                ImGui::TextColored(kGold, "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
+                ImGui::Separator();
             }
 
-            // ── 모험가 고르기 (콤보 박스: 원정 탭과 선택을 공유) ──
-            if (ImGui::BeginCombo("모험가", camp.GetAdventurer(state.selectedAdventurer).name.c_str()))
+            DrawPartyList(camp, state, now);
+            ImGui::Separator();
+
+            const bool slotsFull = static_cast<int>(camp.GetExpeditions().size()) >= camp.GetMaxExpeditions();
+            ImGui::BeginDisabled(slotsFull);
+            if (wide) DrawRegionList(camp, state);
+            else      DrawRegionCombo(camp, state);
+            ImGui::EndDisabled();
+            ImGui::Spacing();
+
+            DrawDepartSection(camp, state, action);
+
+            if (wide)
+            {
+                ImGui::Separator();
+                DrawSelectedAdventurer(camp, state, now, action);
+            }
+        }
+
+        // ─────────────────────────── 페이지: 장비 · 관계 ───────────────────────────
+        // 좁은 쪽지에 맞춘 한 줄 + 정보 줄 형태. 큰 책에서도 그대로 쓴다
+
+        // 모험가 콤보 → 장착 칸 → 장비 목록 (한 장비 = 이름줄 + 정보줄)
+        void DrawEquipmentPage(const Camp& camp, CampPanelState& state, PanelAction& action)
+        {
+            ClampSelectedAdventurer(camp, state);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::BeginCombo("##adventurer", camp.GetAdventurer(state.selectedAdventurer).name.c_str()))
             {
                 for (int i = 0; i < camp.GetAdventurerCount(); ++i)
                 {
@@ -348,11 +388,8 @@ namespace vc::presentation
             const int selected = state.selectedAdventurer;
             const Adventurer& adventurer = camp.GetAdventurer(selected);
             const bool away = adventurer.state == AdventurerState::OnExpedition;
-            const Stats stats = camp.GetEffectiveStats(selected);
-            ImGui::Text("능력치: 힘 %d · 요령 %d · 지능 %d · 활력 %d",
-                stats.might, stats.cunning, stats.intellect, stats.vitality);
-            if (away) ImGui::TextDisabled("원정 중이라 장비를 바꿀 수 없어요.");
-            ImGui::Separator();
+            ImGui::TextDisabled("%s", StatsText(camp.GetEffectiveStats(selected)).c_str());
+            if (away) TextDisabledWrapped("원정 중이라 장비를 바꿀 수 없어요.");
 
             // ── 장착 칸 ──
             const std::vector<EquipmentDef>& defs = camp.GetData().equipment;
@@ -363,9 +400,8 @@ namespace vc::presentation
                 const char* slotName = SlotName(static_cast<EquipSlot>(s));
                 if (index >= 0)
                 {
-                    const EquipmentDef& def = defs[index];
-                    ImGui::Text("%s: %s (%s)", slotName, def.name.c_str(), BonusText(def.bonus).c_str());
-                    ImGui::SameLine();
+                    ImGui::Text("%s: %s (%s)", slotName, defs[index].name.c_str(), BonusText(defs[index].bonus).c_str());
+                    SameLineRight(SmallButtonWidth("해제"));
                     ImGui::BeginDisabled(away);
                     if (ImGui::SmallButton("해제"))
                     {
@@ -382,105 +418,78 @@ namespace vc::presentation
             }
             ImGui::Separator();
 
-            // ── 제작 , 창고 표 ──
-            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY;
-            if (ImGui::BeginTable("equipment", 5, flags, ImVec2(0.0f, 0.0f)))   // (0,0) = 남은 공간을 채움
+            // ── 장비 목록 ──
+            const float buttonsW = SmallButtonWidth("제작") + ImGui::GetStyle().ItemSpacing.x + SmallButtonWidth("장착");
+            for (int i = 0; i < static_cast<int>(defs.size()); ++i)
             {
-                ImGui::TableSetupColumn("장비");
-                ImGui::TableSetupColumn("효과");
-                ImGui::TableSetupColumn("비용");
-                ImGui::TableSetupColumn("보유");
-                ImGui::TableSetupColumn("");
-                ImGui::TableHeadersRow();
+                const EquipmentDef& def = defs[i];
+                const int stock = camp.GetEquipmentStock(i);
+                ImGui::PushID(i);
 
-                for (int i = 0; i < static_cast<int>(defs.size()); ++i)
+                ImGui::Text("[%s] %s", TierName(def.tier), def.name.c_str());
+                SameLineRight(buttonsW);
+                ImGui::BeginDisabled(!camp.CanCraft(i));
+                if (ImGui::SmallButton("제작")) action.craftEquipment = i;
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                ImGui::BeginDisabled(away || stock <= 0);
+                if (ImGui::SmallButton("장착"))
                 {
-                    const EquipmentDef& def = defs[i];
-                    ImGui::PushID(i);
-                    ImGui::TableNextRow();
-
-                    ImGui::TableNextColumn();
-                    ImGui::Text("[%s] %s (%s)", TierName(def.tier), def.name.c_str(), SlotName(def.slot));
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(BonusText(def.bonus).c_str());
-                    ImGui::TableNextColumn();
-                    ImGui::TextUnformatted(def.cost.Describe().c_str());
-                    ImGui::TableNextColumn();
-                    ImGui::Text("%d", camp.GetEquipmentStock(i));
-
-                    ImGui::TableNextColumn();
-                    ImGui::BeginDisabled(!camp.CanCraft(i));
-                    if (ImGui::SmallButton("제작")) action.craftEquipment = i;
-                    ImGui::EndDisabled();
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(away || camp.GetEquipmentStock(i) <= 0);
-                    if (ImGui::SmallButton("장착"))
-                    {
-                        action.equipEquipment = i;
-                        action.adventurerIndex = selected;
-                    }
-                    ImGui::EndDisabled();
-
-                    ImGui::PopID();
+                    action.equipEquipment = i;
+                    action.adventurerIndex = selected;
                 }
-                ImGui::EndTable();
+                ImGui::EndDisabled();
+
+                TextDisabledWrapped("%s · %s · %s · 보유 %d", SlotName(def.slot), BonusText(def.bonus).c_str(),
+                    def.cost.Describe().c_str(), stock);
+                ImGui::Spacing();
+                ImGui::PopID();
             }
         }
-        // -- 관계 관리 --
-        void DrawRelationsTab(const Camp& camp)
+
+        // 한 쌍 = "두 사람  관계" 줄 + 친밀도 바
+        void DrawRelationsPage(const Camp& camp)
         {
             const std::vector<RelationLevelDef>& levels = camp.GetData().relationLevels;
-            const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
-            if (ImGui::BeginTable("relations", 3, flags))
+            const int n = camp.GetAdventurerCount();
+            for (int a = 0; a < n; ++a)
             {
-                ImGui::TableSetupColumn("두 사람");
-                ImGui::TableSetupColumn("관계");
-                ImGui::TableSetupColumn("친밀도");
-                ImGui::TableHeadersRow();
-
-                const int n = camp.GetAdventurerCount();
-                for (int a = 0; a < n; ++a)
+                for (int b = a + 1; b < n; ++b)
                 {
-                    for (int b = a + 1; b < n; ++b)
+                    const int value = camp.GetAffinity(a, b);
+                    const int level = camp.GetRelationLevel(a, b);
+                    ImGui::PushID(a * n + b);
+
+                    ImGui::Text("%s · %s", camp.GetAdventurer(a).name.c_str(), camp.GetAdventurer(b).name.c_str());
+                    ImGui::SameLine();
+                    if (levels[level].partyBonus > 0)
+                        ImGui::TextDisabled("%s (판정 +%d)", levels[level].name.c_str(), levels[level].partyBonus);
+                    else
+                        ImGui::TextDisabled("%s", levels[level].name.c_str());
+
+                    if (level + 1 < static_cast<int>(levels.size()))   // 다음 단계까지 진행 바
                     {
-                        const int value = camp.GetAffinity(a, b);
-                        const int level = camp.GetRelationLevel(a, b);
-                        ImGui::PushID(a * n + b);
-                        ImGui::TableNextRow();
-
-                        ImGui::TableNextColumn();
-                        ImGui::Text("%s · %s", camp.GetAdventurer(a).name.c_str(), camp.GetAdventurer(b).name.c_str());
-
-                        ImGui::TableNextColumn();
-                        if (levels[level].partyBonus > 0)
-                            ImGui::Text("%s (판정 +%d)", levels[level].name.c_str(), levels[level].partyBonus);
-                        else
-                            ImGui::TextUnformatted(levels[level].name.c_str());
-
-                        ImGui::TableNextColumn();
-                        if (level + 1 < static_cast<int>(levels.size()))   // 다음 단계까지 진행 바
-                        {
-                            const int from = levels[level].minAffinity;
-                            const int to = levels[level + 1].minAffinity;
-                            const std::string overlay = std::to_string(value) + " / " + std::to_string(to);
-                            ImGui::ProgressBar(static_cast<float>(value - from) / static_cast<float>(to - from),
-                                ImVec2(-1.0f, 0.0f), overlay.c_str());
-                        }
-                        else
-                        {
-                            ImGui::Text("%d (최고)", value);
-                        }
-                        ImGui::PopID();
+                        const int from = levels[level].minAffinity;
+                        const int to = levels[level + 1].minAffinity;
+                        const std::string overlay = std::to_string(value) + " / " + std::to_string(to);
+                        ImGui::ProgressBar(static_cast<float>(value - from) / static_cast<float>(to - from),
+                            ImVec2(-FLT_MIN, 0.0f), overlay.c_str());
                     }
+                    else
+                    {
+                        ImGui::TextDisabled("친밀도 %d (최고)", value);
+                    }
+                    ImGui::Spacing();
+                    ImGui::PopID();
                 }
-                ImGui::EndTable();
             }
-            ImGui::Spacing();
-            ImGui::TextDisabled("함께 원정을 다녀오면 친밀도 +%d. 파티에서 가장 높은 관계의 보너스가 판정에 더해져요.",
+            TextDisabledWrapped("함께 원정을 다녀오면 친밀도 +%d. 파티에서 가장 높은 관계의 보너스가 판정에 더해져요.",
                 camp.GetData().affinityPerExpedition);
         }
-        // --- 건설 탭 표시---
-        void DrawBuildTab(const Camp& camp, PanelAction& action)
+
+        // ─────────────────────────── 페이지: 건설 ───────────────────────────
+
+        void DrawBuildPage(const Camp& camp, PanelAction& action)
         {
             // ── 캠프 단계 ──
             const std::vector<CampStageDef>& stages = camp.GetData().campStages;
@@ -532,19 +541,18 @@ namespace vc::presentation
                     ImGui::Text("  비용: %s", def.cost.Describe().c_str());
                     ImGui::SameLine();
                     ImGui::BeginDisabled(!camp.CanBuild(i));
-                    if (ImGui::Button("짓기"))
-                    {
-                        action.buildFacility = i;
-                    }
+                    if (ImGui::Button("짓기")) action.buildFacility = i;
                     ImGui::EndDisabled();
                 }
-                
+
                 ImGui::Spacing();
                 ImGui::PopID();
             }
         }
-        // ---인벤토리 표시---
-        void DrawInventoryTab(const Camp& camp)
+
+        // ─────────────────────────── 페이지: 기록 (인벤토리 · 도감 · 일지) ───────────────────────────
+
+        void DrawInventoryPage(const Camp& camp)
         {
             const ResourceBag& inventory = camp.GetInventory();
             const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH;
@@ -562,8 +570,8 @@ namespace vc::presentation
                 ImGui::EndTable();
             }
         }
-        // ---일지 탭 표시---
-        void DrawJournalTab(const Camp& camp, CampPanelState& state)
+
+        void DrawJournalPage(const Camp& camp, CampPanelState& state)
         {
             const std::vector<std::string>& journal = camp.GetJournal();
 
@@ -581,8 +589,57 @@ namespace vc::presentation
             }
             ImGui::EndChild();
         }
-        // ---보기 탭 표시---
-        void DrawDisplayTab(DisplaySettings& display, float currentHour)
+
+        // 못 찾은 유물의 힌트: 어느 지역의 사건인가
+        std::string RelicHint(const Camp& camp, const RelicDef& relic)
+        {
+            const std::vector<std::string>& regions = camp.GetData().events[relic.eventIndex].regions;
+            if (regions.empty()) return "어느 원정에서든, 아주 드물게";
+
+            const int region = camp.GetData().FindRegionIndex(regions.front());
+            if (region < 0 || !camp.IsRegionUnlocked(region)) return "아직 가 보지 못한 곳 어딘가에";
+            return "[" + camp.GetRegion(region).name + "] 어딘가에 잠들어 있다";
+        }
+
+        // 유물 도감: 찾은 것은 이름 · 설명 · 개수, 못 찾은 것은 ??? + 힌트
+        void DrawCodexPage(const Camp& camp)
+        {
+            const std::vector<RelicDef>& relics = camp.GetData().relics;
+            ImGui::TextColored(kGold, "유물 도감  %d / %d", camp.GetRelicsFound(), static_cast<int>(relics.size()));
+            if (ImGui::GetContentRegionAvail().x > 420.0f) ImGui::SameLine();   // 좁은 쪽지에선 다음 줄로
+            ImGui::TextDisabled("  (전설로 남겨도 도감은 남아요)");
+            ImGui::Separator();
+
+            ImGui::BeginChild("codex", ImVec2(0.0f, 0.0f));   // 남은 공간을 채우는 스크롤 영역
+            for (int i = 0; i < static_cast<int>(relics.size()); ++i)
+            {
+                const RelicDef& relic = relics[i];
+                const int count = camp.GetRelicCount(i);
+                ImGui::PushID(i);
+                if (count > 0)
+                {
+                    ImGui::TextColored(kGold, "%s", relic.name.c_str());
+                    if (count > 1)
+                    {
+                        ImGui::SameLine();
+                        ImGui::TextDisabled("x%d", count);
+                    }
+                    ImGui::TextWrapped("  %s", relic.description.c_str());
+                }
+                else
+                {
+                    ImGui::TextDisabled("???");
+                    ImGui::TextDisabled("  %s", RelicHint(camp, relic).c_str());
+                }
+                ImGui::Spacing();
+                ImGui::PopID();
+            }
+            ImGui::EndChild();
+        }
+
+        // ─────────────────────────── 페이지: 보기 ───────────────────────────
+
+        void DrawDisplayPage(DisplaySettings& display, float currentHour)
         {
             ImGui::TextUnformatted("배경 (화면을 얼마나 가릴지 직접 비교해 보세요)");
             ImGui::Checkbox("조명: 시간대에 따라 빛의 색 (화면은 가리지 않음)", &display.lighting);
@@ -590,7 +647,11 @@ namespace vc::presentation
             ImGui::Checkbox("하늘: 아래에서 위로 옅어짐 (가장 많이 가림)", &display.sky);
             ImGui::Checkbox("원경: 멀리 보이는 성 (변두리 성 단계부터)", &display.farView);
             ImGui::Checkbox("별: 밤하늘에 은은하게 반짝임", &display.stars);
-            ImGui::Checkbox("머리 공간: 띠 위 48px (높은 지붕 · 나중에 해 · 새, 그린 곳만 가림)", &display.headroom);
+            ImGui::Checkbox("머리 공간: 띠 위 48px (높은 지붕 · 해 · 새, 그린 곳만 가림)", &display.headroom);
+            ImGui::BeginDisabled(!display.headroom);   // 해 · 달 · 새는 머리 공간에만 그려진다
+            ImGui::Checkbox("해 · 달: 시각에 따라 머리 공간을 가로지름", &display.skyBodies);
+            ImGui::Checkbox("새: 낮에 가끔 머리 공간을 날아감", &display.birds);
+            ImGui::EndDisabled();
             ImGui::Separator();
 
             const int hour = static_cast<int>(currentHour);
@@ -601,6 +662,8 @@ namespace vc::presentation
             ImGui::SliderFloat("미리보기 시각", &display.previewHour, 0.0f, 24.0f, "%.1f시");
             ImGui::EndDisabled();
         }
+
+        // ─────────────────────────── 엔딩 · 전설 ───────────────────────────
 
         constexpr double kReminiscenceLineSec = 1.6;   // 회상 한 줄이 나오는 간격
 
@@ -662,7 +725,7 @@ namespace vc::presentation
         }
 
         // 전설 탭: 불씨 · 특전 · 전설로 남기기 · 지난 전설
-        void DrawLegendTab(const Camp& camp, CampPanelState& state, PanelAction& action)
+        void DrawLegendPage(const Camp& camp, CampPanelState& state, PanelAction& action)
         {
             const LegacyState& legacy = camp.GetLegacy();
             ImGui::TextColored(kGold, "전설의 불씨: %d", legacy.embers);
@@ -736,62 +799,16 @@ namespace vc::presentation
             }
         }
 
-        // 못 찾은 유물의 힌트: 어느 지역의 사건인가
-        std::string RelicHint(const Camp& camp, const RelicDef& relic)
-        {
-            const std::vector<std::string>& regions = camp.GetData().events[relic.eventIndex].regions;
-            if (regions.empty()) return "어느 원정에서든, 아주 드물게";
+        // ─────────────────────────── 양피지 · 책갈피 ───────────────────────────
 
-            const int region = camp.GetData().FindRegionIndex(regions.front());
-            if (region < 0 || !camp.IsRegionUnlocked(region)) return "아직 가 보지 못한 곳 어딘가에";
-            return "[" + camp.GetRegion(region).name + "] 어딘가에 잠들어 있다";
-        }
-
-        // 유물 도감: 찾은 것은 이름 · 설명 · 개수, 못 찾은 것은 ??? + 힌트
-        void DrawCodexTab(const Camp& camp)
-        {
-            const std::vector<RelicDef>& relics = camp.GetData().relics;
-            ImGui::TextColored(kGold, "유물 도감  %d / %d", camp.GetRelicsFound(), static_cast<int>(relics.size()));
-            if (ImGui::GetContentRegionAvail().x > 420.0f) ImGui::SameLine();   // 좁은 쪽지에선 다음 줄로
-            ImGui::TextDisabled("  (전설로 남겨도 도감은 남아요)");
-            ImGui::Separator();
-
-            ImGui::BeginChild("codex", ImVec2(0.0f, 0.0f));   // 남은 공간을 채우는 스크롤 영역
-            for (int i = 0; i < static_cast<int>(relics.size()); ++i)
-            {
-                const RelicDef& relic = relics[i];
-                const int count = camp.GetRelicCount(i);
-                ImGui::PushID(i);
-                if (count > 0)
-                {
-                    ImGui::TextColored(kGold, "%s", relic.name.c_str());
-                    if (count > 1)
-                    {
-                        ImGui::SameLine();
-                        ImGui::TextDisabled("x%d", count);
-                    }
-                    ImGui::TextWrapped("  %s", relic.description.c_str());
-                }
-                else
-                {
-                    ImGui::TextDisabled("???");
-                    ImGui::TextDisabled("  %s", RelicHint(camp, relic).c_str());
-                }
-                ImGui::Spacing();
-                ImGui::PopID();
-            }
-            ImGui::EndChild();
-        }
-
-
-        // ─── 양피지 · 책갈피 ───
-        constexpr float kCoverBand = 8.0f;    // 위쪽 가죽 표지 띠 두께
+        constexpr float kCoverBand = 8.0f;      // 위쪽 가죽 표지 띠 두께
         constexpr float kRibbonW = 54.0f;
         constexpr float kRibbonShort = 32.0f;   // 안 고른 책갈피 길이 (V자 포함)
-        constexpr float kRibbonLong = 44.0f;   // 고른 책갈피
+        constexpr float kRibbonLong = 44.0f;    // 고른 책갈피
         constexpr float kRibbonNotch = 7.0f;    // V자 홈 깊이
         constexpr float kRibbonGap = 6.0f;
         constexpr ImU32 kPaperColor = IM_COL32(233, 217, 180, 255);
+        constexpr ImU32 kLeatherColor = IM_COL32(107, 74, 43, 255);
 
         struct BookmarkDef
         {
@@ -850,7 +867,7 @@ namespace vc::presentation
             }
 
             // 위쪽 가죽 표지 띠 (책갈피가 여기서 늘어진다)
-            dl->AddRectFilled(p0, ImVec2(p1.x, p0.y + kCoverBand), IM_COL32(107, 74, 43, 255));
+            dl->AddRectFilled(p0, ImVec2(p1.x, p0.y + kCoverBand), kLeatherColor);
             dl->AddLine(ImVec2(p0.x, p0.y + kCoverBand), ImVec2(p1.x, p0.y + kCoverBand),
                 IM_COL32(70, 46, 24, 255), 2.0f);
 
@@ -917,8 +934,7 @@ namespace vc::presentation
                 x += kRibbonW + kRibbonGap;
             }
 
-            const float closeW = ImGui::CalcTextSize("접기").x + style.FramePadding.x * 2.0f;
-            ImGui::SetCursorScreenPos(ImVec2(winPos.x + winW - style.WindowPadding.x - closeW, top + 6.0f));
+            ImGui::SetCursorScreenPos(ImVec2(winPos.x + winW - style.WindowPadding.x - SmallButtonWidth("접기"), top + 6.0f));
             const bool close = ImGui::SmallButton("접기");
 
             ImGui::SetCursorScreenPos(ImVec2(winPos.x + style.WindowPadding.x, top + kRibbonLong + 6.0f));
@@ -956,241 +972,76 @@ namespace vc::presentation
             ImGui::Separator();
         }
 
-        // ─── 쪽지용 좁은 화면 (폭 300 안팎) ───
+        // ─────────────────────────── 건물 쪽지 ───────────────────────────
 
-        // 원정 쪽지: 모험가 체크 → 원정지 콤보 → 출발. 자세한 능력치 · 피로 바는 큰 책에
-        void DrawExpeditionNote(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
+        constexpr float kNoteWidth = 320.0f;    // 큰 책보다 작게
+        constexpr float kNoteHeight = 330.0f;
+        constexpr float kNoteGap = 10.0f;       // 쪽지 아래 ~ 머리 공간 윗변 (꼬리가 이만큼 내려온다)
+        constexpr float kNoteMargin = 4.0f;     // 화면 가장자리 여백
+
+        // 시설 데이터의 page → 그릴 내용 (좁은 화면용)
+        void DrawNotePage(NotePage page, const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
         {
-            SanitizeExpeditionState(camp, state);
-            const int activeCount = static_cast<int>(camp.GetExpeditions().size());
-            const int maxCount = camp.GetMaxExpeditions();
-            const bool slotsFull = activeCount >= maxCount;
-            const bool partyFull = static_cast<int>(state.party.size()) >= Camp::kMaxPartySize;
-
-            // ── 모험가: [체크] 이름 (직업)  상태 ──
-            ImGui::TextDisabled("원정 %d / %d · 파티 %d / %d",
-                activeCount, maxCount, static_cast<int>(state.party.size()), Camp::kMaxPartySize);
-            for (int i = 0; i < camp.GetAdventurerCount(); ++i)
+            switch (page)
             {
-                const Adventurer& a = camp.GetAdventurer(i);
-                const JobDef* job = camp.GetData().FindJob(a.job);
-                ImGui::PushID(i);
-                bool inParty = std::find(state.party.begin(), state.party.end(), i) != state.party.end();
-                ImGui::BeginDisabled(a.state != AdventurerState::Resting || (!inParty && partyFull));
-                if (ImGui::Checkbox("##party", &inParty))
-                {
-                    if (inParty) state.party.push_back(i);
-                    else std::erase(state.party, i);
-                }
-                ImGui::EndDisabled();
-                ImGui::SameLine();
-                ImGui::Text("%s (%s)", a.name.c_str(), job ? job->name.c_str() : "?");
-                ImGui::SameLine();
-                ImGui::TextDisabled("%s", ShortStatus(camp, i, now).c_str());
-                ImGui::PopID();
+            case NotePage::Expedition: DrawExpeditionPage(camp, state, now, action, false); break;
+            case NotePage::Equipment:  DrawEquipmentPage(camp, state, action); break;
+            case NotePage::Relations:  DrawRelationsPage(camp); break;
+            case NotePage::Inventory:  DrawInventoryPage(camp); break;
+            case NotePage::Journal:    DrawJournalPage(camp, state); break;
+            case NotePage::Codex:      DrawCodexPage(camp); break;
+            case NotePage::None:       break;
             }
+        }
+
+        // 쪽지 하나의 내용 (ImGui::Begin ~ End 사이). 닫기를 누르면 action.closePanel
+        PanelAction DrawFacilityNote(const Camp& camp, CampPanelState& state, int facilityIndex, TimeSec now, int arrow)
+        {
+            PanelAction action;
+            DrawParchmentBackground();
+            const FacilityDef& def = camp.GetData().facilities[facilityIndex];
+
+            // 머리줄: (◀) 건물 이름 (▶) ............ [닫기]
+            ImGui::SetCursorPosY(kCoverBand + 6.0f);
+            if (arrow < 0)
+            {
+                ImGui::TextDisabled("◀");
+                ImGui::SameLine();
+            }
+            ImGui::TextColored(kGold, "%s", def.name.c_str());
+            if (arrow > 0)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("▶");
+            }
+            ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::GetStyle().WindowPadding.x - SmallButtonWidth("닫기"));
+            if (ImGui::SmallButton("닫기")) action.closePanel = true;
+
+            ImGui::TextDisabled("%s", def.description.c_str());
             ImGui::Separator();
 
-            // ── 원정지: 콤보 하나 + 고른 곳의 정보 두 줄 ──
-            const Region& current = camp.GetRegion(state.selectedRegion);
-            ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::BeginCombo("##region", current.name.c_str()))
-            {
-                for (int i = 0; i < camp.GetRegionCount(); ++i)
-                {
-                    const Region& region = camp.GetRegion(i);
-                    ImGui::PushID(1000 + i);
-                    if (!camp.IsRegionUnlocked(i))
-                    {
-                        ImGui::BeginDisabled();
-                        ImGui::Selectable(("[잠김] " + region.name).c_str(), false);
-                        ImGui::EndDisabled();
-                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                        {
-                            ImGui::SetTooltip("%s", RegionLockText(camp, i).c_str());
-                        }
-                    }
-                    else if (ImGui::Selectable(region.name.c_str(), state.selectedRegion == i))
-                    {
-                        state.selectedRegion = i;
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndCombo();
-            }
-            if (current.isBoss) ImGui::TextColored(kGold, "최종 원정 · %d명 이상", current.minPartySize);
-            TextDisabledWrapped("%s · 난이도 %d · 특산 %s · 완주 %d회",
-                FormatDuration(camp.GetExpeditionDuration(state.selectedRegion)).c_str(), current.difficulty,
-                GetResourceName(current.specialty), camp.GetRegionClears(state.selectedRegion));
-            TextDisabledWrapped("주로 요구: %s", RegionFocusText(current).c_str());
-            ImGui::Spacing();
-
-            // ── 출발 ──
-            const int partySize = static_cast<int>(state.party.size());
-            if (slotsFull)
-            {
-                TextDisabledWrapped("원정 슬롯이 가득 찼어요. (%d / %d)", activeCount, maxCount);
-            }
-            else if (state.party.empty())
-            {
-                TextDisabledWrapped("함께 떠날 모험가를 체크하세요. (처음 체크한 사람이 리더)");
-            }
-            else if (partySize < current.minPartySize)
-            {
-                TextDisabledWrapped("최소 %d명이 함께 가야 해요. (지금 %d명)", current.minPartySize, partySize);
-            }
-            else
-            {
-                const int bonus = camp.GetPartyBonus(state.party);
-                if (bonus > 0) ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", bonus);
-                if (ImGui::Button("출발!", ImVec2(-FLT_MIN, 0.0f)))
-                {
-                    action.startExpedition = true;
-                    action.party = state.party;
-                    action.regionIndex = state.selectedRegion;
-                }
-            }
+            ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
+            DrawNotePage(def.page, camp, state, now, action);
+            ImGui::EndChild();
+            return action;
         }
 
-        // 장비 쪽지: 모험가 콤보 → 장착 칸 → 장비 목록 (한 장비 = 이름줄 + 정보줄)
-        void DrawEquipmentNote(const Camp& camp, CampPanelState& state, PanelAction& action)
+        // 꼬리: 쪽지 아래에서 건물 쪽으로 (창들 뒤에 그려진다)
+        void DrawNoteTail(const NoteFrame& frame)
         {
-            if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
-            {
-                state.selectedAdventurer = 0;
-            }
-            ImGui::SetNextItemWidth(-FLT_MIN);
-            if (ImGui::BeginCombo("##adventurer", camp.GetAdventurer(state.selectedAdventurer).name.c_str()))
-            {
-                for (int i = 0; i < camp.GetAdventurerCount(); ++i)
-                {
-                    ImGui::PushID(i);
-                    if (ImGui::Selectable(camp.GetAdventurer(i).name.c_str(), state.selectedAdventurer == i))
-                    {
-                        state.selectedAdventurer = i;
-                    }
-                    ImGui::PopID();
-                }
-                ImGui::EndCombo();
-            }
-
-            const int selected = state.selectedAdventurer;
-            const Adventurer& adventurer = camp.GetAdventurer(selected);
-            const bool away = adventurer.state == AdventurerState::OnExpedition;
-            const Stats stats = camp.GetEffectiveStats(selected);
-            ImGui::TextDisabled("힘 %d · 요령 %d · 지능 %d · 활력 %d",
-                stats.might, stats.cunning, stats.intellect, stats.vitality);
-            if (away) TextDisabledWrapped("원정 중이라 장비를 바꿀 수 없어요.");
-
-            // ── 장착 칸 ──
-            const std::vector<EquipmentDef>& defs = camp.GetData().equipment;
-            for (int s = 0; s < kEquipSlotCount; ++s)
-            {
-                ImGui::PushID(s);
-                const int index = adventurer.equipment[s];
-                const char* slotName = SlotName(static_cast<EquipSlot>(s));
-                if (index >= 0)
-                {
-                    ImGui::Text("%s: %s", slotName, defs[index].name.c_str());
-                    SameLineRight(SmallButtonWidth("해제"));
-                    ImGui::BeginDisabled(away);
-                    if (ImGui::SmallButton("해제"))
-                    {
-                        action.unequipSlot = s;
-                        action.adventurerIndex = selected;
-                    }
-                    ImGui::EndDisabled();
-                }
-                else
-                {
-                    ImGui::TextDisabled("%s: 없음", slotName);
-                }
-                ImGui::PopID();
-            }
-            ImGui::Separator();
-
-            // ── 장비 목록 ──
-            const float buttonsW = SmallButtonWidth("제작") + ImGui::GetStyle().ItemSpacing.x + SmallButtonWidth("장착");
-            for (int i = 0; i < static_cast<int>(defs.size()); ++i)
-            {
-                const EquipmentDef& def = defs[i];
-                const int stock = camp.GetEquipmentStock(i);
-                ImGui::PushID(i);
-
-                ImGui::Text("[%s] %s", TierName(def.tier), def.name.c_str());
-                SameLineRight(buttonsW);
-                ImGui::BeginDisabled(!camp.CanCraft(i));
-                if (ImGui::SmallButton("제작")) action.craftEquipment = i;
-                ImGui::EndDisabled();
-                ImGui::SameLine();
-                ImGui::BeginDisabled(away || stock <= 0);
-                if (ImGui::SmallButton("장착"))
-                {
-                    action.equipEquipment = i;
-                    action.adventurerIndex = selected;
-                }
-                ImGui::EndDisabled();
-
-                TextDisabledWrapped("%s · %s · %s · 보유 %d", SlotName(def.slot), BonusText(def.bonus).c_str(),
-                    def.cost.Describe().c_str(), stock);
-                ImGui::Spacing();
-                ImGui::PopID();
-            }
+            ImDrawList* bg = ImGui::GetBackgroundDrawList();
+            const float bottom = frame.rect.y + frame.rect.h;
+            const float tx = std::clamp(frame.anchorX, frame.rect.x + 16.0f, frame.rect.x + frame.rect.w - 16.0f);
+            const ImVec2 left(tx - 9.0f, bottom - 2.0f);
+            const ImVec2 right(tx + 9.0f, bottom - 2.0f);
+            const ImVec2 tip(tx, bottom + kNoteGap);
+            bg->AddTriangleFilled(left, right, tip, kPaperColor);
+            bg->AddLine(left, tip, kLeatherColor, 2.0f);
+            bg->AddLine(right, tip, kLeatherColor, 2.0f);
         }
-
-        // 관계 쪽지: 한 쌍 = "두 사람  관계" 줄 + 친밀도 바
-        void DrawRelationsNote(const Camp& camp)
-        {
-            const std::vector<RelationLevelDef>& levels = camp.GetData().relationLevels;
-            const int n = camp.GetAdventurerCount();
-            for (int a = 0; a < n; ++a)
-            {
-                for (int b = a + 1; b < n; ++b)
-                {
-                    const int value = camp.GetAffinity(a, b);
-                    const int level = camp.GetRelationLevel(a, b);
-                    ImGui::PushID(a * n + b);
-
-                    ImGui::Text("%s · %s", camp.GetAdventurer(a).name.c_str(), camp.GetAdventurer(b).name.c_str());
-                    ImGui::SameLine();
-                    if (levels[level].partyBonus > 0)
-                        ImGui::TextDisabled("%s (판정 +%d)", levels[level].name.c_str(), levels[level].partyBonus);
-                    else
-                        ImGui::TextDisabled("%s", levels[level].name.c_str());
-
-                    if (level + 1 < static_cast<int>(levels.size()))
-                    {
-                        const int from = levels[level].minAffinity;
-                        const int to = levels[level + 1].minAffinity;
-                        const std::string overlay = std::to_string(value) + " / " + std::to_string(to);
-                        ImGui::ProgressBar(static_cast<float>(value - from) / static_cast<float>(to - from),
-                            ImVec2(-FLT_MIN, 0.0f), overlay.c_str());
-                    }
-                    else
-                    {
-                        ImGui::TextDisabled("친밀도 %d (최고)", value);
-                    }
-                    ImGui::Spacing();
-                    ImGui::PopID();
-                }
-            }
-            TextDisabledWrapped("함께 원정을 다녀오면 친밀도 +%d. 파티에서 가장 높은 관계의 보너스가 판정에 더해져요.",
-                camp.GetData().affinityPerExpedition);
-        }
-
-        // 시설 데이터의 page 이름 → 그릴 내용 (이름 목록은 DataLoader의 kPages와 같아야 한다)
-        void DrawNotePage(const std::string& page, const Camp& camp, CampPanelState& state, TimeSec now,
-            PanelAction& action)
-        {
-            if (page == "expedition")     DrawExpeditionNote(camp, state, now, action);
-            else if (page == "equipment") DrawEquipmentNote(camp, state, action);
-            else if (page == "relations") DrawRelationsNote(camp);
-            else if (page == "inventory") DrawInventoryTab(camp);
-            else if (page == "journal")   DrawJournalTab(camp, state);
-            else if (page == "codex")     DrawCodexTab(camp);
-        }
-      
     }
+
+    // ─────────────────────────── 공개 함수 ───────────────────────────
 
     PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now,
         DisplaySettings& display, float currentHour)
@@ -1216,55 +1067,73 @@ namespace vc::presentation
         ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
         switch (state.tab)
         {
-        case PanelTab::Expedition: DrawExpeditionTab(camp, state, now, action); break;
+        case PanelTab::Expedition: DrawExpeditionPage(camp, state, now, action, true); break;
         case PanelTab::Companions:
-            if (state.companionsPage == 0) DrawEquipmentTab(camp, state, action);
-            else DrawRelationsTab(camp);
+            if (state.companionsPage == 0) DrawEquipmentPage(camp, state, action);
+            else                           DrawRelationsPage(camp);
             break;
-        case PanelTab::Build:      DrawBuildTab(camp, action); break;
+        case PanelTab::Build:      DrawBuildPage(camp, action); break;
         case PanelTab::Records:
-            if (state.recordsPage == 0)      DrawInventoryTab(camp);
-            else if (state.recordsPage == 1) DrawCodexTab(camp);
-            else                             DrawJournalTab(camp, state);
+            if (state.recordsPage == 0)      DrawInventoryPage(camp);
+            else if (state.recordsPage == 1) DrawCodexPage(camp);
+            else                             DrawJournalPage(camp, state);
             break;
-        case PanelTab::Legend:     DrawLegendTab(camp, state, action); break;
-        case PanelTab::Display:    DrawDisplayTab(display, currentHour); break;
+        case PanelTab::Legend:     DrawLegendPage(camp, state, action); break;
+        case PanelTab::Display:    DrawDisplayPage(display, currentHour); break;
         case PanelTab::Count:      break;
         }
         ImGui::EndChild();
         return action;
     }
-    
-    PanelAction DrawFacilityNote(const Camp& camp, CampPanelState& state, int facilityIndex, TimeSec now, int arrow)
+
+    NoteFrame PlaceNote(float buildingScreenX, float screenWidth, float skyTop)
     {
-        PanelAction action;
-        DrawParchmentBackground();
-        const FacilityDef& def = camp.GetData().facilities[facilityIndex];
+        NoteFrame frame;
+        frame.anchorX = buildingScreenX;
+        frame.arrow = (buildingScreenX < 0.0f) ? -1 : (buildingScreenX > screenWidth ? 1 : 0);
+        const float x = std::clamp(buildingScreenX - kNoteWidth * 0.5f, kNoteMargin, screenWidth - kNoteWidth - kNoteMargin);
+        frame.rect = SDL_FRect{ x, skyTop - kNoteGap - kNoteHeight, kNoteWidth, kNoteHeight };
+        return frame;
+    }
 
-        // 머리줄: (◀) 건물 이름 (▶) ............ [닫기]
-        ImGui::SetCursorPosY(kCoverBand + 6.0f);
-        if (arrow < 0)
+    void ToggleNote(CampPanelState& state, int facilityIndex)
+    {
+        if (std::erase(state.openNotes, facilityIndex) > 0) return;   // 열려 있었다 → 닫음
+        state.openNotes.push_back(facilityIndex);
+        state.focusNote = facilityIndex;   // 새로 연 쪽지는 맨 앞에
+    }
+
+    std::vector<PanelAction> DrawFacilityNotes(const Camp& camp, CampPanelState& state,
+        const std::vector<PlacedNote>& notes, TimeSec now)
+    {
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+            ImGuiWindowFlags_NoSavedSettings;
+
+        std::vector<PanelAction> actions;
+        std::vector<int> closed;   // 그리는 도중엔 목록을 안 건드리고, 다 그린 뒤 닫는다
+        for (const auto& [facilityIndex, frame] : notes)
         {
-            ImGui::TextDisabled("◀");
-            ImGui::SameLine();
-        }
-        ImGui::TextColored(kGold, "%s", def.name.c_str());
-        if (arrow > 0)
-        {
-            ImGui::SameLine();
-            ImGui::TextDisabled("▶");
-        }
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const float closeW = ImGui::CalcTextSize("닫기").x + style.FramePadding.x * 2.0f;
-        ImGui::SameLine(ImGui::GetWindowWidth() - style.WindowPadding.x - closeW);
-        if (ImGui::SmallButton("닫기")) action.closePanel = true;
+            // 매 프레임 위치를 다시 정한다 → 휠로 스크롤하면 건물을 따라간다
+            ImGui::SetNextWindowPos(ImVec2(frame.rect.x, frame.rect.y));
+            ImGui::SetNextWindowSize(ImVec2(frame.rect.w, frame.rect.h));
+            if (facilityIndex == state.focusNote) ImGui::SetNextWindowFocus();
 
-        ImGui::TextDisabled("%s", def.description.c_str());
-        ImGui::Separator();
+            // 창 이름 = 시설 id (## 뒤는 화면에 안 나오고 구분용)
+            const std::string name = "##note_" + camp.GetData().facilities[facilityIndex].id;
+            if (ImGui::Begin(name.c_str(), nullptr, flags))
+            {
+                PanelAction action = DrawFacilityNote(camp, state, facilityIndex, now, frame.arrow);
+                if (action.closePanel) closed.push_back(facilityIndex);
+                actions.push_back(std::move(action));
+            }
+            ImGui::End();
 
-        ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
-        DrawNotePage(def.page, camp, state, now, action);
-        ImGui::EndChild();
-        return action;
+            if (frame.arrow == 0) DrawNoteTail(frame);   // 건물이 화면 안일 때만 꼬리
+        }
+        state.focusNote = -1;
+        for (int fi : closed) std::erase(state.openNotes, fi);
+        return actions;
     }
 }

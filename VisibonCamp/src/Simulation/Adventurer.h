@@ -25,6 +25,14 @@ namespace vc::sim {
 		Injured, //부상 상태. 회복 될 때까지 원정 불가.
 	};
 
+	// 능력치 이름 (패널 · 일지 표시용). StatType 순서와 같다
+	inline const char* GetStatName(StatType type)
+	{
+		static constexpr const char* kNames[kStatCount] = { "힘", "요령", "지능", "활력" };
+		const int i = static_cast<int>(type);
+		return (i >= 0 && i < kStatCount) ? kNames[i] : "?";
+	}
+
 	struct Stats
 	{
 		int might = 1; //힘 (전투)

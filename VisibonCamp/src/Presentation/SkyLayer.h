@@ -9,7 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "Presentation/DisplaySettings.h"
-#include "Presentation/StripScene.h"   // StripLayout
+#include "Presentation/RenderConstants.h"   // StripLayout
 
 namespace vc::presentation
 {

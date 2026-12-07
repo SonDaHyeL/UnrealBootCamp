@@ -39,7 +39,7 @@
     <ClCompile Include="src\Simulation\Camp.cpp">
       <Filter>src\Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="src\Simulation\Korean.cpp" />
+    <ClCompile Include="src\Simulation\KoreanText.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />

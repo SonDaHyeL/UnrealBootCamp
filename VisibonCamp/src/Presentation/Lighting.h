@@ -14,6 +14,16 @@ namespace vc::presentation {
 		float skyAlpha = 0.0f;                  // 하늘의 진하기 0~1 
 	};
 
+	// a → b 사이를 t(0~1)만큼 섞은 색 (알파도 함께)
+	inline SDL_Color LerpColor(SDL_Color a, SDL_Color b, float t)
+	{
+		auto mix = [t](Uint8 x, Uint8 y)
+			{
+				return static_cast<Uint8>(static_cast<float>(x) + (static_cast<float>(y) - static_cast<float>(x)) * t);
+			};
+		return SDL_Color{ mix(a.r, b.r), mix(a.g, b.g), mix(a.b, b.b), mix(a.a, b.a) };
+	}
+
 	// base 색에 조명을 입힌다: 빛의 색을 곱하고, 모닥불(fireX) 가까이면 따뜻한 빛 쪽으로 끌어당긴다
 	inline SDL_Color LitColor(SDL_Color base, const Lighting& light, float x, float fireX) {
         constexpr float kGlowRadius = 260.0f;   // 모닥불 빛이 닿는 거리

@@ -25,6 +25,30 @@ namespace vc::sim
         std::array<std::string, kSpritePoseCount> sprites;
     };
 
+    // 캠프 단계 번호 (camp_stages.json의 순서). 단계별 장식 · 원경이 이 번호를 기준으로 바뀐다
+    namespace CampStage
+    {
+        constexpr int Campfire = 0;      // 모닥불
+        constexpr int Camp = 1;          // 캠프: 천막
+        constexpr int Village = 2;       // 작은 마을: 목책
+        constexpr int OuterCastle = 3;   // 변두리 성: 성벽 · 망루 · 원경 성(일부)
+        constexpr int GreatCastle = 4;   // 거대한 성: 성문 · 깃발 · 원경 성(완성)
+    }
+
+    // 건물을 누르면 뜨는 쪽지의 내용 (facilities.json의 "page")
+    enum class NotePage { None, Expedition, Equipment, Relations, Inventory, Journal, Codex };
+
+    // id가 같은 항목의 번호. 없으면 -1 (T에 id 멤버만 있으면 된다)
+    template <typename T>
+    int FindIndexById(const std::vector<T>& items, const std::string& id)
+    {
+        for (int i = 0; i < static_cast<int>(items.size()); ++i)
+        {
+            if (items[i].id == id) return i;
+        }
+        return -1;
+    }
+
     // 시설 효과 종류 (수치는 데이터에서)
     enum class FacilityEffect
     {
@@ -47,7 +71,7 @@ namespace vc::sim
         int requiredStage = 0;
         bool interactive = false;   // 띠에서 클릭할 수 있는 건물인가 (false = 장식: 휠만)
         int artWidth = 32;          // 그림 한 프레임의 폭 (도트). 배치 간격도 이 폭을 따른다 (32 / 48 / 64)
-        std::string page;           // 띠에서 누르면 뜨는 쪽지 내용 ("" = 없음). 있으면 자동으로 interactive
+        NotePage page = NotePage::None;   // 띠에서 누르면 뜨는 쪽지 내용. 있으면 자동으로 interactive
     };
 
     // 장비 정의
@@ -132,9 +156,12 @@ namespace vc::sim
         std::vector<JobDef> jobs;
         std::vector<Region> regions;
         std::vector<EventDef> events;
-        std::vector<EquipmentDef> equipment;
+        std::vector<RelicDef> relics;
         std::vector<CampStageDef> campStages;
-        std::vector<RelationLevelDef> relationLevels;  
+        std::vector<FacilityDef> facilities;
+        std::vector<EquipmentDef> equipment;
+
+        std::vector<RelationLevelDef> relationLevels;
         int affinityPerExpedition = 1;
 
         std::vector<DialogueDef> dialogues;
@@ -144,25 +171,6 @@ namespace vc::sim
 
         LegacyRules legacy;
         std::vector<LegacyPerkDef> perks;
-
-        std::vector<RelicDef> relics;
-        int FindRelicIndex(const std::string& id) const   // 없으면 -1
-        {
-            for (int i = 0; i < static_cast<int>(relics.size()); ++i)
-            {
-                if (relics[i].id == id) return i;
-            }
-            return -1;
-        }
-
-        int FindPerkIndex(const std::string& id) const   // 없으면 -1
-        {
-            for (int i = 0; i < static_cast<int>(perks.size()); ++i)
-            {
-                if (perks[i].id == id) return i;
-            }
-            return -1;
-        }
 
         // 없으면 nullptr
         const JobDef* FindJob(Job job) const
@@ -174,43 +182,14 @@ namespace vc::sim
             return nullptr;
         }
 
-        // 없으면 -1
-        int FindRegionIndex(const std::string& id) const
-        {
-            for (int i = 0; i < static_cast<int>(regions.size()); ++i)
-            {
-                if (regions[i].id == id) return i;
-            }
-            return -1;
-        }
-
-        std::vector<FacilityDef> facilities; 
-
-        int FindFacilityIndex(const std::string& id) const //없으면 -1
-        {
-            for (int i = 0; i < static_cast<int>(facilities.size()); ++i)
-            {
-                if (facilities[i].id == id) return i;
-            }
-            return -1;
-        }
-
-        int FindEquipmentIndex(const std::string& id) const   // 없으면 -1
-        {
-            for (int i = 0; i < static_cast<int>(equipment.size()); ++i)
-            {
-                if (equipment[i].id == id) return i;
-            }
-            return -1;
-        }
-
-        int FindCampStageIndex(const std::string& id) const   // 없으면 -1
-        {
-            for (int i = 0; i < static_cast<int>(campStages.size()); ++i)
-            {
-                if (campStages[i].id == id) return i;
-            }
-            return -1;
-        }
+        // id → 번호. 없으면 -1
+        int FindRegionIndex(const std::string& id) const { return FindIndexById(regions, id); }
+        int FindEventIndex(const std::string& id) const { return FindIndexById(events, id); }
+        int FindRelicIndex(const std::string& id) const { return FindIndexById(relics, id); }
+        int FindCampStageIndex(const std::string& id) const { return FindIndexById(campStages, id); }
+        int FindFacilityIndex(const std::string& id) const { return FindIndexById(facilities, id); }
+        int FindEquipmentIndex(const std::string& id) const { return FindIndexById(equipment, id); }
+        int FindDialogueIndex(const std::string& id) const { return FindIndexById(dialogues, id); }
+        int FindPerkIndex(const std::string& id) const { return FindIndexById(perks, id); }
     };
 }

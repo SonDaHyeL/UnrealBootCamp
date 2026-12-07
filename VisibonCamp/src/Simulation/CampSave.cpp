@@ -1,16 +1,14 @@
 ﻿
-// Camp의 세이브/로드 기능을 정의함. 
+// Camp의 세이브/로드 기능을 정의함.
 // 멤버 함수지만 파일을 분리해 Camp.cpp를 게임 규칙에만 집중하기 위해 분리됨.
-
-// v1 : 세이브 형식이 바뀌면 올리고, 로드에서 변환(마이그레이션)
-// v2: 원정지를 번호 대신 id로 저장
-// v3: 원정 여러 개 + 모험가별 전리품 주머니
+//
+// 세이브 형식이 바뀌면 kSaveVersion을 올리고, 로드에서 옛 형식을 변환(마이그레이션)한다.
+// v4 이전(1인 원정 시절)의 세이브는 더 이상 읽지 않는다 → 불러오기 실패 = .broken 보관 후 새 게임
 
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <algorithm>
 #include <array>
-#include <limits>
 
 #include "Camp.h"
 
@@ -20,8 +18,9 @@ namespace vc::sim
     namespace
     {
         using json = nlohmann::json;
-  
+
         constexpr int kSaveVersion = 4;   // v4: 파티 원정 (members, memberStats)
+        constexpr int kMinSaveVersion = 4;           // 이보다 옛 세이브는 읽지 않는다
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
         // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마나 조각] 배열
@@ -39,12 +38,47 @@ namespace vc::sim
             }
             return bag;
         }
+
+        // Stats ↔ [힘, 요령, 지능, 활력] 배열
+        json StatsToJson(const Stats& s)
+        {
+            return json::array({ s.might, s.cunning, s.intellect, s.vitality });
+        }
+
+        Stats StatsFromJson(const json& j)
+        {
+            return Stats{ j.at(0).get<int>(), j.at(1).get<int>(), j.at(2).get<int>(), j.at(3).get<int>() };
+        }
+
+        // { "id": 개수, ... } → 데이터 순서의 vector. 데이터에 없는 id는 버린다
+        template <typename T>
+        std::vector<int> CountsFromJson(const json& j, const std::vector<T>& defs)
+        {
+            std::vector<int> counts(defs.size(), 0);
+            for (const auto& item : j.items())
+            {
+                const int index = FindIndexById(defs, item.key());
+                if (index >= 0) counts[index] = std::max(0, item.value().get<int>());
+            }
+            return counts;
+        }
+
+        // 데이터 순서의 vector → { "id": 개수, ... } (0은 안 적는다)
+        template <typename T>
+        json CountsToJson(const std::vector<int>& counts, const std::vector<T>& defs)
+        {
+            json j = json::object();
+            for (int i = 0; i < static_cast<int>(counts.size()); ++i)
+            {
+                if (counts[i] > 0) j[defs[i].id] = counts[i];
+            }
+            return j;
+        }
     }
 
     json Camp::ToJson() const
     {
         json j;
-        json clears = json::object();
         j["version"] = kSaveVersion;
         j["savedAt"] = m_lastSeenTime;
         j["bossDefeated"] = m_bossDefeated;
@@ -52,31 +86,16 @@ namespace vc::sim
         j["expeditionCount"] = m_expeditionCount;
         j["bossSlayers"] = m_bossSlayers;
 
-        json relics = json::object();   // { "fog_vial": 2, ... } — 못 찾은 것은 안 적음
-        for (int i = 0; i < static_cast<int>(m_legacy.relicCounts.size()); ++i)
-        {
-            if (m_legacy.relicCounts[i] > 0) relics[m_data.relics[i].id] = m_legacy.relicCounts[i];
-        }
-
         // 전설 (회차가 바뀌어도 남는 것)
-        json perks = json::object();   // { "swift_roads": 2, ... } — 0단계는 안 적음
-        for (int i = 0; i < static_cast<int>(m_legacy.perkLevels.size()); ++i)
-        {
-            if (m_legacy.perkLevels[i] > 0) perks[m_data.perks[i].id] = m_legacy.perkLevels[i];
-        }
         j["legacy"] = {
             { "embers",  m_legacy.embers },
             { "legends", m_legacy.legends },
-            { "perks",   perks },
+            { "perks",   CountsToJson(m_legacy.perkLevels, m_data.perks) },     // 0단계는 안 적음
             { "tales",   m_legacy.tales },
-            { "relics",  relics },
+            { "relics",  CountsToJson(m_legacy.relicCounts, m_data.relics) },   // 못 찾은 것은 안 적음
         };
 
-        for (int i = 0; i < static_cast<int>(m_regionClears.size()); ++i)
-        {
-            if (m_regionClears[i] > 0) clears[m_data.regions[i].id] = m_regionClears[i];
-        }
-        j["regionClears"] = clears;
+        j["regionClears"] = CountsToJson(m_regionClears, m_data.regions);
 
         // 모험가 (enum은 정수로 저장 → ※ enum 순서를 바꾸면 옛 세이브가 엉뚱하게 읽힌다. 뒤에만 추가할 것)
         json adventurers = json::array();
@@ -86,19 +105,21 @@ namespace vc::sim
             aj["name"] = a.name;
             aj["job"] = static_cast<int>(a.job);
             aj["state"] = static_cast<int>(a.state);
-            aj["stats"] = { a.stats.might, a.stats.cunning, a.stats.intellect, a.stats.vitality };
+            aj["stats"] = StatsToJson(a.stats);
             aj["pendingLoot"] = BagToJson(a.pendingLoot);   // 모험가별 주머니
             aj["fatigue"] = a.fatigue;
             aj["injuredUntil"] = a.injuredUntil;
-            json equipment = json::array();   //부위 순서대로 id ("" = 비어 있음)
+            json equipment = json::array();   // 부위 순서대로 id ("" = 비어 있음)
             for (int index : a.equipment)
-            { equipment.push_back(index >= 0 ? m_data.equipment[index].id : std::string{}); }
+            {
+                equipment.push_back(index >= 0 ? m_data.equipment[index].id : std::string{});
+            }
             aj["equipment"] = equipment;
             adventurers.push_back(aj);
         }
         j["adventurers"] = adventurers;
 
-        // 진행 중인 원정들 (배열)
+        // 진행 중인 원정들
         json expeditions = json::array();
         for (const Expedition& e : m_expeditions)
         {
@@ -111,10 +132,7 @@ namespace vc::sim
             ej["rollBonus"] = e.rollBonus;
             ej["goldBonusPercent"] = e.goldBonusPercent;
             json stats = json::array();
-            for (const Stats& s : e.memberStats)
-            {
-                stats.push_back(json::array({ s.might, s.cunning, s.intellect, s.vitality }));
-            }
+            for (const Stats& s : e.memberStats) stats.push_back(StatsToJson(s));
             ej["memberStats"] = stats;
             expeditions.push_back(ej);
         }
@@ -135,13 +153,7 @@ namespace vc::sim
         j["facilities"] = built;
 
         j["campStage"] = m_data.campStages[m_stage].id;
-
-        json stock = json::object();   // { "iron_sword": 1, ... } — 0개는 안 적음
-        for (int i = 0; i < static_cast<int>(m_equipmentStock.size()); ++i)
-        {
-            if (m_equipmentStock[i] > 0) stock[m_data.equipment[i].id] = m_equipmentStock[i];
-        }
-        j["equipmentStock"] = stock;
+        j["equipmentStock"] = CountsToJson(m_equipmentStock, m_data.equipment);   // { "iron_sword": 1, ... }
 
         // 친밀도: 0보다 큰 쌍만 [a, b, 값]으로
         json affinity = json::array();
@@ -155,13 +167,7 @@ namespace vc::sim
         }
         j["affinity"] = affinity;
 
-        //대화 저장 관리
-        json seen = json::object();   // { "stranger_wind": 2, ... } — 본 것만
-        for (int i = 0; i < static_cast<int>(m_dialogueSeen.size()); ++i)
-        {
-            if (m_dialogueSeen[i] > 0) seen[m_data.dialogues[i].id] = m_dialogueSeen[i];
-        }
-        j["dialoguesSeen"] = seen;
+        j["dialoguesSeen"] = CountsToJson(m_dialogueSeen, m_data.dialogues);   // 본 것만
 
         return j;
     }
@@ -171,7 +177,7 @@ namespace vc::sim
         try
         {
             const int version = j.value("version", 0);
-            if (version < 1 || version > kSaveVersion) return false;
+            if (version < kMinSaveVersion || version > kSaveVersion) return false;
 
             // ── 1) 전부 지역 변수로 읽는다 ──
             std::vector<Adventurer> adventurers;
@@ -188,9 +194,8 @@ namespace vc::sim
 
                 a.fatigue = std::clamp(aj.value("fatigue", 0.0), 0.0, 100.0);
                 a.injuredUntil = aj.value("injuredUntil", TimeSec{ 0 });
-                const json& s = aj.at("stats");
-                a.stats = Stats{ s.at(0).get<int>(), s.at(1).get<int>(), s.at(2).get<int>(), s.at(3).get<int>() };
-                if (aj.contains("pendingLoot")) a.pendingLoot = BagFromJson(aj.at("pendingLoot"));   // v3~
+                a.stats = StatsFromJson(aj.at("stats"));
+                if (aj.contains("pendingLoot")) a.pendingLoot = BagFromJson(aj.at("pendingLoot"));
                 if (aj.contains("equipment"))
                 {
                     const json& eq = aj.at("equipment");
@@ -208,46 +213,21 @@ namespace vc::sim
             }
             if (adventurers.empty()) return false;
 
-            std::vector<int> regionClears(m_data.regions.size(), 0);
-            if (j.contains("regionClears"))
-            {
-                for (const auto& item : j.at("regionClears").items())
-                {
-                    const int index = m_data.FindRegionIndex(item.key());
-                    if (index >= 0) regionClears[index] = item.value().get<int>();
-                }
-            }
+            std::vector<int> regionClears = CountsFromJson(j.value("regionClears", json::object()), m_data.regions);
 
-            // 원정 하나를 읽는 람다 (v1·v2의 단일 원정, v3의 배열 원소 모두에 사용)
+            // 원정 하나 읽기. 지역 · 파티원 번호 · 같은 사람 중복이 이상하면 버린다
             auto parseExpedition = [&](const json& ej) -> std::optional<Expedition>
                 {
                     Expedition e;
-                    if (version >= 4)
-                    {
-                        e.members = ej.at("members").get<std::vector<int>>();
-                    }
-                    else
-                    {
-                        e.members = { ej.at("adventurer").get<int>() };   // v1~3: 혼자 가는 원정 → 1명 파티
-                    }
-
-                    if (version >= 2)
-                    {
-                        e.regionIndex = m_data.FindRegionIndex(ej.at("regionId").get<std::string>());
-                    }
-                    else
-                    {
-                        e.regionIndex = ej.at("region").get<int>();
-                    }
+                    e.members = ej.at("members").get<std::vector<int>>();
+                    e.regionIndex = m_data.FindRegionIndex(ej.at("regionId").get<std::string>());
                     e.departAt = ej.at("departAt").get<TimeSec>();
                     e.returnAt = ej.at("returnAt").get<TimeSec>();
                     e.seed = ej.at("seed").get<std::uint64_t>();
                     e.rollBonus = ej.value("rollBonus", 0);
                     e.goldBonusPercent = ej.value("goldBonusPercent", 0);
 
-                    // 검사: 지역, 파티원 번호, 같은 사람 중복
-                    if (e.regionIndex < 0 || e.regionIndex >= static_cast<int>(m_data.regions.size())) return std::nullopt;
-                    if (e.members.empty()) return std::nullopt;
+                    if (e.regionIndex < 0 || e.members.empty()) return std::nullopt;
                     for (size_t a = 0; a < e.members.size(); ++a)
                     {
                         if (e.members[a] < 0 || e.members[a] >= static_cast<int>(adventurers.size())) return std::nullopt;
@@ -257,22 +237,8 @@ namespace vc::sim
                         }
                     }
 
-                    // 능력치 스냅샷
-                    if (version >= 4 && ej.contains("memberStats"))
-                    {
-                        for (const json& s : ej.at("memberStats"))
-                        {
-                            e.memberStats.push_back(Stats{ s.at(0).get<int>(), s.at(1).get<int>(),
-                                                           s.at(2).get<int>(), s.at(3).get<int>() });
-                        }
-                    }
-                    else if (ej.contains("stats"))   // v3: 한 명분
-                    {
-                        const json& s = ej.at("stats");
-                        e.memberStats.push_back(Stats{ s.at(0).get<int>(), s.at(1).get<int>(),
-                                                       s.at(2).get<int>(), s.at(3).get<int>() });
-                    }
-                    // 없거나 인원과 안 맞으면 모험가의 기본 능력치로
+                    // 능력치 스냅샷. 없거나 인원과 안 맞으면 모험가의 기본 능력치로
+                    for (const json& s : ej.value("memberStats", json::array())) e.memberStats.push_back(StatsFromJson(s));
                     if (e.memberStats.size() != e.members.size())
                     {
                         e.memberStats.clear();
@@ -281,40 +247,18 @@ namespace vc::sim
                     return e;
                 };
 
-
             std::vector<Expedition> expeditions;
-            auto addExpedition = [&](const json& ej)
-                {
-                    const std::optional<Expedition> e = parseExpedition(ej);
-                    if (!e) return;
-                    // 같은 모험가가 두 원정에 있으면 뒤의 것은 버린다 (손상 대비)
-                    for (const Expedition& existing : expeditions)
+            for (const json& ej : j.value("expeditions", json::array()))
+            {
+                const std::optional<Expedition> e = parseExpedition(ej);
+                if (!e) continue;
+                // 같은 모험가가 두 원정에 있으면 뒤의 것은 버린다 (손상 대비)
+                const bool overlaps = std::any_of(expeditions.begin(), expeditions.end(), [&](const Expedition& existing)
                     {
-                        for (int m : e->members)
-                        {
-                            if (std::find(existing.members.begin(), existing.members.end(), m) != existing.members.end()) return;
-                        }
-                    }
-                    expeditions.push_back(*e);
-                };
-
-            if (version >= 3)
-            {
-                for (const json& ej : j.value("expeditions", json::array())) addExpedition(ej);
-            }
-            else if (j.contains("expedition") && !j.at("expedition").is_null())   // v1·v2: 원정 하나
-            {
-                addExpedition(j.at("expedition"));
-            }
-
-            //캠프에 하나 있던 주머니 → 돌아와 있던 모험가에게
-            if (version < 3 && j.contains("pendingLoot"))
-            {
-                const ResourceBag oldLoot = BagFromJson(j.at("pendingLoot"));
-                for (Adventurer& a : adventurers)
-                {
-                    if (a.state == AdventurerState::Returned) { a.pendingLoot = oldLoot; break; }
-                }
+                        return std::any_of(e->members.begin(), e->members.end(), [&](int m)
+                            { return std::find(existing.members.begin(), existing.members.end(), m) != existing.members.end(); });
+                    });
+                if (!overlaps) expeditions.push_back(*e);
             }
 
             const ResourceBag inventory = BagFromJson(j.at("inventory"));
@@ -328,49 +272,21 @@ namespace vc::sim
                 if (index >= 0) built[index] = true;
             }
 
-            int stage = 0;
-            if (j.contains("campStage"))
-            {
-                const int index = m_data.FindCampStageIndex(j.at("campStage").get<std::string>());
-                if (index >= 0) stage = index;
-            }
-            // 보정: 이미 지은 시설이 요구하는 단계보다 낮을 수 없다 (옛 세이브 · 데이터 변경 대비)
+            int stage = std::max(0, m_data.FindCampStageIndex(j.value("campStage", std::string{})));
+            // 보정: 이미 지은 시설이 요구하는 단계보다 낮을 수 없다 (데이터 변경 대비)
             for (int i = 0; i < static_cast<int>(built.size()); ++i)
             {
                 if (built[i]) stage = std::max(stage, m_data.facilities[i].requiredStage);
             }
 
-            std::vector<int> stock(m_data.equipment.size(), 0);   // 장비별 창고 보유 수
-            if (j.contains("equipmentStock"))
-            {
-                for (const auto& item : j.at("equipmentStock").items())
-                {
-                    const int index = m_data.FindEquipmentIndex(item.key());
-                    if (index >= 0) stock[index] = item.value().get<int>();
-                }
-            }
+            std::vector<int> stock = CountsFromJson(j.value("equipmentStock", json::object()), m_data.equipment);
 
-            // 관계성&대화
             std::vector<std::array<int, 3>> affinity;   // [a, b, 값]
-            if (j.contains("affinity"))
+            for (const json& t : j.value("affinity", json::array()))
             {
-                for (const json& t : j.at("affinity"))
-                {
-                    affinity.push_back({ t.at(0).get<int>(), t.at(1).get<int>(), t.at(2).get<int>() });
-                }
+                affinity.push_back({ t.at(0).get<int>(), t.at(1).get<int>(), t.at(2).get<int>() });
             }
-            // 본 빈도수가 적은 것 부터
-            std::vector<int> dialogueSeen(m_data.dialogues.size(), 0);
-            if (j.contains("dialoguesSeen"))
-            {
-                for (const auto& item : j.at("dialoguesSeen").items())
-                {
-                    for (int i = 0; i < static_cast<int>(m_data.dialogues.size()); ++i)
-                    {
-                        if (m_data.dialogues[i].id == item.key()) dialogueSeen[i] = item.value().get<int>();
-                    }
-                }
-            }
+            std::vector<int> dialogueSeen = CountsFromJson(j.value("dialoguesSeen", json::object()), m_data.dialogues);
 
             const bool bossDefeated = j.value("bossDefeated", false);
             const bool endingPending = bossDefeated && j.value("endingPending", false);
@@ -378,33 +294,16 @@ namespace vc::sim
             std::string bossSlayers = j.value("bossSlayers", std::string{});
 
             LegacyState legacy;
-            legacy.perkLevels.assign(m_data.perks.size(), 0);
-            legacy.relicCounts.assign(m_data.relics.size(), 0);
-            if (j.contains("legacy"))
+            const json lj = j.value("legacy", json::object());
+            legacy.embers = std::max(0, lj.value("embers", 0));
+            legacy.legends = std::max(0, lj.value("legends", 0));
+            legacy.tales = lj.value("tales", std::vector<std::string>{});
+            legacy.perkLevels = CountsFromJson(lj.value("perks", json::object()), m_data.perks);
+            for (int i = 0; i < static_cast<int>(legacy.perkLevels.size()); ++i)
             {
-                const json& lj = j.at("legacy");
-                legacy.embers = std::max(0, lj.value("embers", 0));
-                legacy.legends = std::max(0, lj.value("legends", 0));
-                legacy.tales = lj.value("tales", std::vector<std::string>{});
-
-                // ※ 지역 변수로 받아 둘 것: value()의 임시 객체에 바로 .items()를 쓰면 반복 중에 사라진다
-                const json perks = lj.value("perks", json::object());
-                for (const auto& item : perks.items())
-                {
-                    const int index = m_data.FindPerkIndex(item.key());
-                    if (index >= 0)
-                    {
-                        legacy.perkLevels[index] = std::clamp(item.value().get<int>(), 0, m_data.perks[index].maxLevel);
-                    }
-                }
-
-                const json relics = lj.value("relics", json::object());   // 지역 변수로 (임시 객체 주의)
-                for (const auto& item : relics.items())
-                {
-                    const int index = m_data.FindRelicIndex(item.key());
-                    if (index >= 0) legacy.relicCounts[index] = std::max(0, item.value().get<int>());
-                }
+                legacy.perkLevels[i] = std::min(legacy.perkLevels[i], m_data.perks[i].maxLevel);
             }
+            legacy.relicCounts = CountsFromJson(lj.value("relics", json::object()), m_data.relics);
 
 
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──

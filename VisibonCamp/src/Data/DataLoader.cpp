@@ -51,6 +51,12 @@ namespace vc::data
             { "weapon", EquipSlot::Weapon },{ "armor", EquipSlot::Armor },{ "accessory", EquipSlot::Accessory },
         };
 
+        const std::pair<const char*, NotePage> kPageTable[] = {
+            { "expedition", NotePage::Expedition },{ "equipment", NotePage::Equipment },
+            { "relations",  NotePage::Relations },{ "inventory", NotePage::Inventory },
+            { "journal",    NotePage::Journal },{ "codex",     NotePage::Codex },
+        };
+
         // { "gold": 60, "wood": 10 } → ResourceBag (시설 비용, 장비 비용, 보너스 전리품에 공통 사용)
         ResourceBag ParseBag(const json& j)
         {
@@ -184,10 +190,7 @@ namespace vc::data
                 def.eventId = lj.at("event").get<std::string>();
                 def.chancePercent = lj.at("chance").get<int>();
 
-                for (int i = 0; i < static_cast<int>(data.events.size()); ++i)
-                {
-                    if (data.events[i].id == def.eventId) { def.eventIndex = i; break; }
-                }
+                def.eventIndex = data.FindEventIndex(def.eventId);
                 if (def.eventIndex < 0) throw std::runtime_error("유물 " + def.id + "의 event가 없음: " + def.eventId);
                 if (def.chancePercent < 1 || def.chancePercent > 100)
                 {
@@ -231,15 +234,10 @@ namespace vc::data
                 {
                     throw std::runtime_error("시설 " + def.id + "의 artWidth는 8~64");
                 }
-                // 쪽지 내용: Presentation(CampPanel)이 아는 이름만
-                def.page = fj.value("page", std::string{});
-                if (!def.page.empty())
+                // 쪽지 내용 (없는 이름이면 예외)
+                if (fj.contains("page"))
                 {
-                    static const char* kPages[] = { "expedition", "equipment", "relations", "inventory", "journal", "codex" };
-                    if (std::find(std::begin(kPages), std::end(kPages), def.page) == std::end(kPages))
-                    {
-                        throw std::runtime_error("시설 " + def.id + "의 page \"" + def.page + "\"는 없는 쪽지");
-                    }
+                    def.page = LookUp(kPageTable, fj.at("page").get<std::string>(), "쪽지(page)");
                     def.interactive = true;   // 쪽지가 있으면 누를 수 있는 건물
                 }
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
@@ -403,17 +401,13 @@ namespace vc::data
                 // 보스 원정의 정해진 사건: id → 사건 목록 번호
                 for (const std::string& eventId : r.fixedEvents)
                 {
-                    int found = -1;
-                    for (int i = 0; i < static_cast<int>(data.events.size()); ++i)
-                    {
-                        if (data.events[i].id == eventId) { found = i; break; }
-                    }
+                    const int found = data.FindEventIndex(eventId);
                     if (found < 0) throw std::runtime_error("지역 " + r.id + "의 fixedEvents에 없는 사건: " + eventId);
                     r.fixedEventIndices.push_back(found);
                 }
-                if (r.minPartySize < 1 || r.minPartySize > 4)
+                if (r.minPartySize < 1 || r.minPartySize > kMaxPartySize)
                 {
-                    throw std::runtime_error("지역 " + r.id + "의 minPartySize는 1~4");
+                    throw std::runtime_error("지역 " + r.id + "의 minPartySize는 1~" + std::to_string(kMaxPartySize));
                 }
             }
 

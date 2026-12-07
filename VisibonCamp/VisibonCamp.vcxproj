@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -167,7 +167,7 @@
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
-    <ClCompile Include="src\Simulation\Korean.cpp" />
+    <ClCompile Include="src\Simulation\KoreanText.cpp" />
     <ClInclude Include="src\App\Game.h" />
     <ClInclude Include="src\Platform\AppPaths.h" />
     <ClInclude Include="src\Core\Paths.h" />

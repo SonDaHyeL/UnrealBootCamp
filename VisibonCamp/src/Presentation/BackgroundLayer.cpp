@@ -4,6 +4,8 @@
 #include <cmath>
 #include <iterator>
 
+#include "Simulation/GameData.h"   // CampStage
+
 namespace vc::presentation
 {
     namespace
@@ -73,16 +75,6 @@ namespace vc::presentation
         float Byte01(Uint32 h, int byteIndex)   // 해시의 n번째 바이트 → 0~1
         {
             return static_cast<float>((h >> (byteIndex * 8)) & 0xFF) / 255.0f;
-        }
-
-        Uint8 LerpByte(Uint8 a, Uint8 b, float t)
-        {
-            return static_cast<Uint8>(static_cast<float>(a) + (static_cast<float>(b) - static_cast<float>(a)) * t);
-        }
-
-        SDL_Color LerpColor(SDL_Color a, SDL_Color b, float t)
-        {
-            return SDL_Color{ LerpByte(a.r, b.r, t), LerpByte(a.g, b.g, t), LerpByte(a.b, b.b, t), 255 };
         }
     }
 
@@ -189,8 +181,8 @@ namespace vc::presentation
 
     void BackgroundLayer::DrawFarCastle(SDL_Renderer* r, const StripLayout& layout, float cameraX, int campStage) const
     {
-        if (campStage < 3) return;   // 변두리 성부터 보인다
-        const bool complete = campStage >= 4;
+        if (campStage < sim::CampStage::OuterCastle) return;   // 변두리 성부터 보인다
+        const bool complete = campStage >= sim::CampStage::GreatCastle;
 
         // 패럴랙스: 카메라를 덜 따라간다 → 스크롤할 때 천천히 지나간다
         const float baseX = layout.fireCenterX + kFarOffsetX - cameraX * kFarParallax;

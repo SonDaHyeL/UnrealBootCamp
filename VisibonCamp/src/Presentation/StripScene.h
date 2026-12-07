@@ -10,29 +10,16 @@
 
 #include <SDL3/SDL.h>
 
+#include "Presentation/Lighting.h"
+#include "Presentation/RenderConstants.h"   // StripLayout
 #include "Presentation/SpriteSheet.h"
 #include "Presentation/Walker.h"
 #include "Simulation/Camp.h"
-#include "Presentation/Lighting.h"  
 
 struct ImDrawList;
 
 namespace vc::presentation
 {
-    // 이번 프레임 띠의 배치 (창 크기에서 한 번 계산해 히트 판정과 그리기가 같이 쓴다)
-    struct StripLayout
-    {
-        float width = 0.0f;
-        float skyTop = 0.0f;        // 머리 공간의 윗변 (해 · 새를 그릴 수 있는 맨 위)
-        float stripTop = 0.0f;      // 띠의 윗변 (= 머리 공간의 아랫변. 패널이 열리면 그만큼 아래)
-        float fireCenterX = 0.0f;
-        float fireBottomY = 0.0f;
-        float bubbleY = 0.0f;       // 말풍선 윗변 (머리 공간이 있으면 그 안으로 올린다)
-        SDL_FRect campfireRect{};
-
-        static StripLayout Make(int windowWidth, int panelHeight, int headroom, int stripHeight);
-    };
-
     // 마우스에 어떻게 반응하나 (배경 / 장식 / 활성)
     enum class Interaction
     {

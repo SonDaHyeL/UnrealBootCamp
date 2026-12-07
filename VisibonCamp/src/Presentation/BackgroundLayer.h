@@ -1,12 +1,11 @@
 ﻿#pragma once
-// 배경 레이어: 시간대 조명 계산 + 땅 + 하늘. 띠 장면(StripScene)과 분리되어 있다.
-// (나중에 변두리 성&거대한 성의 원경, 패럴랙스도 여기에)
+// 배경 레이어: 시간대 조명 계산 + 하늘 그러데이션 + 별 + 원경 성 + 땅. 띠 장면(StripScene)과 분리되어 있다.
 
 #include <SDL3/SDL.h>
 
 #include "Presentation/DisplaySettings.h"
 #include "Presentation/Lighting.h"
-#include "Presentation/StripScene.h"   // StripLayout
+#include "Presentation/RenderConstants.h"   // StripLayout
 
 namespace vc::presentation
 {

@@ -105,26 +105,6 @@ namespace vc::presentation
         }
     }
 
-    // ───────── StripLayout ─────────
-
-    StripLayout StripLayout::Make(int windowWidth, int panelHeight, int headroom, int stripHeight)
-    {
-        StripLayout layout;
-        layout.width = static_cast<float>(windowWidth);
-        layout.skyTop = static_cast<float>(panelHeight);
-        layout.stripTop = static_cast<float>(panelHeight + headroom);
-        layout.fireCenterX = layout.width * 0.5f;
-        layout.fireBottomY = layout.stripTop + static_cast<float>(stripHeight);
-        // 말풍선(약 22px)이 머리 공간에 들어가면 위로 올려서 모험가 머리를 가리지 않게
-        layout.bubbleY = (headroom >= 28) ? layout.stripTop - 26.0f : layout.stripTop + 2.0f;
-        layout.campfireRect = SDL_FRect{
-            layout.fireCenterX - 16.0f * kPixelScale,
-            layout.fireBottomY - 32.0f * kPixelScale,
-            32.0f * kPixelScale,
-            32.0f * kPixelScale };
-        return layout;
-    }
-
     // ───────── 준비 & 정리 ─────────
 
     StripScene::~StripScene()
@@ -622,8 +602,9 @@ namespace vc::presentation
         }
 
         // 캠프 단계 장식: 모닥불 오른쪽 (모두 장식)
+        namespace Stage = vc::sim::CampStage;
         const int stage = camp.GetCampStage();
-        if (stage >= 1)   // 캠프: 천막
+        if (stage >= Stage::Camp)   // 캠프: 천막
         {
             for (float offset : kTentOffsets)
             {
@@ -631,7 +612,7 @@ namespace vc::presentation
                                       ArtRect(fire + offset, bottom, 5, 12, 27) });
             }
         }
-        if (stage >= 2)   // 작은 마을: 목책
+        if (stage >= Stage::Village)   // 작은 마을: 목책
         {
             for (int k = 0; k < kFenceCount; ++k)
             {
@@ -639,9 +620,9 @@ namespace vc::presentation
                 m_objects.push_back({ Kind::Fence, Interaction::Scroll, x, ArtRect(x, bottom, 4, 20, 28) });
             }
         }
-        if (stage >= 3)   // 변두리 성: 성벽 + 망루, 거대한 성: 가운데 성벽이 성문 + 깃발
+        if (stage >= Stage::OuterCastle)   // 변두리 성: 성벽 + 망루, 거대한 성: 가운데 성벽이 성문 + 깃발
         {
-            const bool great = stage >= 4;
+            const bool great = stage >= Stage::GreatCastle;
             for (int k = 0; k < kWallCount; ++k)
             {
                 const float x = fire + kWallStart + kWallSpacing * k;
