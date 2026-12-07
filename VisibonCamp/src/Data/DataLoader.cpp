@@ -312,7 +312,35 @@ namespace vc::data
             data.rules.staminaPartialCost = stamina.value("partialCost", 1);
             if (data.rules.fatigueRecoverSecPerPoint <= 0.0) throw std::runtime_error("recoverSecPerPoint는 0보다 커야 함");
 
-            // ── 모닥불 대화 (관계 다음: minLevel 검사) ──
+            // ── 모험가 특성 (대화보다 먼저: 대화의 traits 검사) ──
+            const json traits = ReadOrThrow(dataDir / "traits.json");
+            data.maxTraits = traits.value("maxPerAdventurer", 3);
+            if (data.maxTraits < 1) throw std::runtime_error("maxPerAdventurer는 1 이상");
+            for (const json& tj : traits.at("traits"))
+            {
+                TraitDef def;
+                def.id = tj.at("id").get<std::string>();
+                def.name = tj.at("name").get<std::string>();
+                def.description = tj.value("description", std::string{});
+                const json b = tj.value("bonus", json::object());
+                def.bonus = Stats{ b.value("might", 0), b.value("cunning", 0),
+                                   b.value("intellect", 0), b.value("vitality", 0) };
+                def.fatiguePercent = tj.value("fatiguePercent", 0);
+                def.affinityBonus = tj.value("affinityBonus", 0);
+                def.conflicts = tj.value("conflicts", std::vector<std::string>{});
+                if (def.fatiguePercent <= -100) throw std::runtime_error("특성 " + def.id + "의 fatiguePercent는 -100보다 커야 함");
+                if (data.FindTraitIndex(def.id) >= 0) throw std::runtime_error("특성 id가 겹침: " + def.id);
+                data.traits.push_back(def);   // 다 채운 뒤에
+            }
+            for (const TraitDef& t : data.traits)   // 다 읽은 뒤에 검사 (뒤에 나오는 특성도 가리킬 수 있게)
+            {
+                for (const std::string& other : t.conflicts)
+                {
+                    if (data.FindTraitIndex(other) < 0) throw std::runtime_error("특성 " + t.id + "의 conflicts에 없는 특성: " + other);
+                }
+            }
+
+            // ── 모닥불 대화 (관계 · 특성 다음: minLevel · traits 검사) ──
             const json dialogues = ReadOrThrow(dataDir / "dialogues.json");
             if (dialogues.contains("intervalSec"))
             {
@@ -344,6 +372,12 @@ namespace vc::data
                 for (const std::string& jobId : def.jobs)
                 {
                     LookUp(kJobTable, jobId, "직업");   // 오타 검사 (없는 직업이면 예외)
+                }
+                def.traits = dj.value("traits", std::vector<std::string>{});
+                if (def.traits.size() > 2) throw std::runtime_error("대화 " + def.id + "의 traits는 0~2개");
+                for (const std::string& traitId : def.traits)
+                {
+                    if (data.FindTraitIndex(traitId) < 0) throw std::runtime_error("대화 " + def.id + "의 traits에 없는 특성: " + traitId);
                 }
 
                 for (const json& lj : dj.at("lines"))

@@ -75,7 +75,12 @@ namespace vc::sim {
 		bool Equip(int adventurerIndex, int equipmentIndex);     // 창고 → 장착 (끼던 것은 창고로). 내부에서 MoveItem
 		bool Unequip(int adventurerIndex, int slotIndex);        // 장착 → 창고. 내부에서 MoveItem
 		int GetEquipmentStock(int equipmentIndex) const;         // 창고에 몇 개 (모든 칸 합계)
-		Stats GetEffectiveStats(int adventurerIndex) const;      // 기본 + 장비
+		Stats GetEffectiveStats(int adventurerIndex) const;      // 기본 + 장비 + 특성 (0 아래로는 안 내려감)
+
+		// ── 특성 ──
+		bool HasTrait(int adventurerIndex, int traitIndex) const;
+		// 무작위 특성 1~maxTraits개 (서로 충돌하는 특성은 같이 안 나온다). 새 모험가 · 모집용
+		std::vector<int> RollTraits(std::uint64_t seed) const;
 
 		// ── 아이템 칸 (창고 · 가방 · 장착) ──
 		// from 칸의 아이템을 to 칸으로. count <= 0이면 전부 (장착 칸으로는 항상 1개).
@@ -165,7 +170,12 @@ namespace vc::sim {
 		void SetAffinity(int a, int b, int value);     // 양쪽 칸을 같이 쓴다 (대칭)
 		void AddAffinity(int a, int b, int amount);    // + 단계가 오르면 일지
 
+		int GetTraitFatiguePercent(int adventurerIndex) const;   // 특성들의 피로 +/-% 합
+		int GetTraitAffinityBonus(int adventurerIndex) const;    // 특성들의 친밀도 추가 + 합
+
 		bool IsDialogueEligible(int dialogueIndex, int a, int b) const;
+		// 대화의 특성 조건에 맞게 A · B 순서를 맞춘다 (필요하면 바꿈). 어느 순서로도 안 맞으면 false
+		bool OrderForDialogue(const DialogueDef& def, int& a, int& b) const;
 		std::string JobIdOf(int adventurerIndex) const;                       // "warrior" 등
 		int ResolveSpeaker(const std::string& who, int a, int b) const;       // "A" / "B" / 직업 id → 모험가 번호
 		std::string FillDialogueTokens(const DialogueDef& def, const std::string& text, int a, int b) const;

@@ -230,11 +230,12 @@ namespace vc::sim
             AddJournal("  용은 아직 쓰러지지 않았다. 더 강해져서 다시 도전하자.");
         }
 
-        // 피로: 모두에게 (지역 피로 + 실패 수 × perFail)
+        // 피로: 모두에게 (지역 피로 + 실패 수 × perFail), 특성에 따라 +/-%
         const int fatigueGain = region.fatigue + counts[2] * rules.fatiguePerFail;
         for (int m : expedition.members)
         {
-            m_adventurers[m].fatigue = std::min(100.0, m_adventurers[m].fatigue + fatigueGain);
+            const int percent = std::max(0, 100 + GetTraitFatiguePercent(m));
+            m_adventurers[m].fatigue = std::min(100.0, m_adventurers[m].fatigue + fatigueGain * percent / 100.0);
         }
 
         // 부상: 후퇴했다면 쓰러진 사람
@@ -298,12 +299,15 @@ namespace vc::sim
         }
         AddJournal("  피로 +" + std::to_string(fatigueGain));
 
-        // 함께 다녀온 두 사람마다 친밀도 + (3-7 그대로)
+        // 함께 다녀온 두 사람마다 친밀도 + (다정한 · 수다쟁이 특성이면 더)
         for (size_t a = 0; a < expedition.members.size(); ++a)
         {
             for (size_t b = a + 1; b < expedition.members.size(); ++b)
             {
-                AddAffinity(expedition.members[a], expedition.members[b], m_data.affinityPerExpedition);
+                const int x = expedition.members[a];
+                const int y = expedition.members[b];
+                const int gain = m_data.affinityPerExpedition + GetTraitAffinityBonus(x) + GetTraitAffinityBonus(y);
+                if (gain > 0) AddAffinity(x, y, gain);
             }
         }
     }
@@ -337,8 +341,64 @@ namespace vc::sim
             if (hasJob) continue;
 
             const JobDef* def = m_data.FindJob(starter.job);
-            m_adventurers.push_back(Adventurer{ starter.name, starter.job, def ? def->baseStats : Stats{} });
+            Adventurer adventurer{ starter.name, starter.job, def ? def->baseStats : Stats{} };
+            adventurer.traits = RollTraits(MakeSeed());   // 회차마다 성격이 새로 정해진다
+            m_adventurers.push_back(adventurer);
         }
+    }
+
+    // ========= 특성 =========
+    bool Camp::HasTrait(int adventurerIndex, int traitIndex) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return false;
+        const std::vector<int>& traits = m_adventurers[adventurerIndex].traits;
+        return std::find(traits.begin(), traits.end(), traitIndex) != traits.end();
+    }
+
+    std::vector<int> Camp::RollTraits(std::uint64_t seed) const
+    {
+        std::vector<int> result;
+        const int traitCount = static_cast<int>(m_data.traits.size());
+        if (traitCount == 0) return result;
+
+        std::mt19937_64 rng(seed);
+        // 개수: 1 ~ maxTraits (고르게)
+        const int want = std::uniform_int_distribution<int>(1, std::max(1, m_data.maxTraits))(rng);
+
+        // 후보를 섞어서 앞에서부터 고르되, 이미 고른 것과 충돌하면 건너뛴다
+        std::vector<int> pool(traitCount);
+        for (int i = 0; i < traitCount; ++i) pool[i] = i;
+        std::shuffle(pool.begin(), pool.end(), rng);
+
+        auto conflicts = [&](int x, int y)   // 한쪽만 적어 둬도 충돌로 본다
+            {
+                const auto& cx = m_data.traits[x].conflicts;
+                const auto& cy = m_data.traits[y].conflicts;
+                return std::find(cx.begin(), cx.end(), m_data.traits[y].id) != cx.end() ||
+                    std::find(cy.begin(), cy.end(), m_data.traits[x].id) != cy.end();
+            };
+        for (int candidate : pool)
+        {
+            if (static_cast<int>(result.size()) >= want) break;
+            const bool clash = std::any_of(result.begin(), result.end(), [&](int chosen) { return conflicts(candidate, chosen); });
+            if (!clash) result.push_back(candidate);
+        }
+        std::sort(result.begin(), result.end());   // 데이터 순서로 (보기 좋게)
+        return result;
+    }
+
+    int Camp::GetTraitFatiguePercent(int adventurerIndex) const
+    {
+        int sum = 0;
+        for (int t : m_adventurers[adventurerIndex].traits) sum += m_data.traits[t].fatiguePercent;
+        return sum;
+    }
+
+    int Camp::GetTraitAffinityBonus(int adventurerIndex) const
+    {
+        int sum = 0;
+        for (int t : m_adventurers[adventurerIndex].traits) sum += m_data.traits[t].affinityBonus;
+        return sum;
     }
 
     // ========= 건물 관리 =========
@@ -470,7 +530,11 @@ namespace vc::sim
                 total += m_data.equipment[index].bonus;   // operator+= 덕분에 한 줄
             }
         }
-        return total;
+        for (int t : adventurer.traits)
+        {
+            total += m_data.traits[t].bonus;   // 특성 (음수일 수도 있다)
+        }
+        return WithPenalty(total, 0);   // 0 아래로는 안 내려가게만
     }
     int Camp::GetEquipmentStock(int equipmentIndex) const
     {
@@ -757,6 +821,7 @@ namespace vc::sim
     {
         const DialogueDef& def = m_data.dialogues[dialogueIndex];
         if (GetRelationLevel(a, b) < def.minLevel) return false;
+        if (!OrderForDialogue(def, a, b)) return false;   // 특성 조건 (a, b는 복사본이라 바꿔도 괜찮다)
         if (!def.jobs.empty())
         {
             const std::string jobA = JobIdOf(a);
@@ -766,6 +831,20 @@ namespace vc::sim
             if (!match) return false;
         }
         return true;
+    }
+
+    bool Camp::OrderForDialogue(const DialogueDef& def, int& a, int& b) const
+    {
+        if (def.traits.empty()) return true;
+        // A는 traits[0]을, B는 traits[1]을 (있으면) 가져야 한다
+        auto fits = [&](int x, int y)
+            {
+                if (!HasTrait(x, m_data.FindTraitIndex(def.traits[0]))) return false;
+                return def.traits.size() < 2 || HasTrait(y, m_data.FindTraitIndex(def.traits[1]));
+            };
+        if (fits(a, b)) return true;
+        if (fits(b, a)) { std::swap(a, b); return true; }
+        return false;
     }
 
     int Camp::PickDialogue(int a, int b, std::uint32_t random) const
@@ -810,6 +889,7 @@ namespace vc::sim
     {
         std::vector<TalkLine> lines;
         const DialogueDef& def = m_data.dialogues[dialogueIndex];
+        OrderForDialogue(def, a, b);   // 특성 대화: {A}가 그 특성을 가진 사람이 되게
         for (const DialogueLine& line : def.lines)
         {
             lines.push_back(TalkLine{ ResolveSpeaker(line.who, a, b), FillDialogueTokens(def, line.text, a, b) });

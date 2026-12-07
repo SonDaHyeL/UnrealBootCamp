@@ -9,6 +9,7 @@
 #include <optional>
 #include <algorithm>
 #include <array>
+#include <functional>   // std::hash (옛 세이브 특성 정하기)
 
 #include "Camp.h"
 
@@ -19,7 +20,7 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 5;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag)
+        constexpr int kSaveVersion = 6;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag) / v6: 특성 (traits)
         constexpr int kMinSaveVersion = 4;           // 이보다 옛 세이브는 읽지 않는다
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
@@ -160,6 +161,9 @@ namespace vc::sim
             }
             aj["equipment"] = equipment;
             aj["bag"] = SlotsToJson(a.bag.data(), a.bag.size(), m_data.equipment);
+            json traits = json::array();   // id로 저장 (데이터 순서가 바뀌어도 안전)
+            for (int t : a.traits) traits.push_back(m_data.traits[t].id);
+            aj["traits"] = traits;
             adventurers.push_back(aj);
         }
         j["adventurers"] = adventurers;
@@ -255,6 +259,19 @@ namespace vc::sim
                     }
                 }
                 if (aj.contains("bag")) SlotsFromJson(aj.at("bag"), a.bag.data(), a.bag.size(), m_data.equipment);   // v4엔 없음 → 빈 가방
+                if (aj.contains("traits"))
+                {
+                    for (const std::string& id : aj.at("traits").get<std::vector<std::string>>())
+                    {
+                        const int t = m_data.FindTraitIndex(id);   // 데이터에서 사라진 특성은 버린다
+                        const bool duplicate = std::find(a.traits.begin(), a.traits.end(), t) != a.traits.end();
+                        if (t >= 0 && !duplicate && static_cast<int>(a.traits.size()) < m_data.maxTraits) a.traits.push_back(t);
+                    }
+                }
+                else   // v5 이하: 특성이 없던 시절의 모험가 → 지금 성격을 정해 준다
+                {
+                    a.traits = RollTraits(std::hash<std::string>{}(a.name) ^ static_cast<std::uint64_t>(j.value("savedAt", TimeSec{ 0 })));
+                }
                 adventurers.push_back(a);
             }
             if (adventurers.empty()) return false;

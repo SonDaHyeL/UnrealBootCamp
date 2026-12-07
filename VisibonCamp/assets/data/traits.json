@@ -1,0 +1,89 @@
+{
+  "maxPerAdventurer": 3,
+  "traits": [
+    {
+      "id": "brave",
+      "name": "용감한",
+      "description": "위험 앞에서 먼저 나선다.",
+      "bonus": { "might": 1 },
+      "conflicts": [ "timid" ]
+    },
+    {
+      "id": "timid",
+      "name": "겁 많은",
+      "description": "싸움은 무섭지만, 그래서 함정을 잘 알아챈다.",
+      "bonus": { "might": -1, "cunning": 2 },
+      "conflicts": [ "brave" ]
+    },
+    {
+      "id": "kind",
+      "name": "다정한",
+      "description": "누구와도 금방 가까워진다.",
+      "affinityBonus": 1,
+      "conflicts": [ "grumpy" ]
+    },
+    {
+      "id": "grumpy",
+      "name": "까칠한",
+      "description": "말수는 적지만 눈치가 빠르다.",
+      "bonus": { "cunning": 1 },
+      "conflicts": [ "kind", "chatty" ]
+    },
+    {
+      "id": "chatty",
+      "name": "수다쟁이",
+      "description": "모닥불 가에서 이야기가 끊이지 않는다.",
+      "affinityBonus": 1,
+      "conflicts": [ "grumpy" ]
+    },
+    {
+      "id": "tough",
+      "name": "튼튼한",
+      "description": "긴 원정에도 잘 지치지 않는다.",
+      "bonus": { "vitality": 1 },
+      "fatiguePercent": -30,
+      "conflicts": [ "frail" ]
+    },
+    {
+      "id": "frail",
+      "name": "허약한",
+      "description": "몸은 약하지만 머리는 잘 돌아간다.",
+      "bonus": { "vitality": -1, "intellect": 1 },
+      "fatiguePercent": 20,
+      "conflicts": [ "tough" ]
+    },
+    {
+      "id": "bookworm",
+      "name": "책벌레",
+      "description": "밤마다 모닥불 빛에 책을 읽는다.",
+      "bonus": { "intellect": 1 }
+    },
+    {
+      "id": "nimble",
+      "name": "날렵한",
+      "description": "발이 빠르고 손재주가 좋다.",
+      "bonus": { "cunning": 1 }
+    },
+    {
+      "id": "glutton",
+      "name": "대식가",
+      "description": "많이 먹고, 많이 버틴다. 대신 금방 배고파진다.",
+      "bonus": { "vitality": 1 },
+      "fatiguePercent": 15
+    },
+    {
+      "id": "diligent",
+      "name": "성실한",
+      "description": "꾸준히 움직여서 덜 지친다.",
+      "fatiguePercent": -15,
+      "conflicts": [ "lazy" ]
+    },
+    {
+      "id": "lazy",
+      "name": "게으른",
+      "description": "쉬는 게 제일 좋다.",
+      "fatiguePercent": 25,
+      "conflicts": [ "diligent" ]
+    }
+  ]
+}

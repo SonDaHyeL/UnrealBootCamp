@@ -104,6 +104,18 @@ namespace vc::sim
         int partyBonus = 0;    // 파티에 이 관계가 있으면 판정 +
     };
 
+    // 모험가 특성 (traits.json). 효과는 전부 데이터: 능력치 · 피로 · 친밀도
+    struct TraitDef
+    {
+        std::string id;                    // "brave"
+        std::string name;                  // "용감한"
+        std::string description;           // 쪽지에서 마우스를 올리면 보이는 한 줄
+        Stats bonus{ 0, 0, 0, 0 };         // 능력치 +/- (음수 가능)
+        int fatiguePercent = 0;            // 원정 피로 +/-% (튼튼한 -30 → 피로를 30% 덜 받는다)
+        int affinityBonus = 0;             // 함께 원정을 다녀올 때 친밀도 추가 +
+        std::vector<std::string> conflicts;   // 같이 가질 수 없는 특성 id (용감한 ↔ 겁 많은)
+    };
+
     // 모닥불 대화
     struct DialogueLine
     {
@@ -116,6 +128,8 @@ namespace vc::sim
         std::string id;
         int minLevel = 0;                // 필요한 관계 단계 (relationLevels 번호)
         std::vector<std::string> jobs;   // 비어 있으면 아무 두 사람, 아니면 이 두 직업의 조합만
+        // 특성 조건 (0~2개): A가 traits[0]을, B가 traits[1]을 가져야 한다. 순서가 반대면 A · B를 바꿔 맞춘다
+        std::vector<std::string> traits;
         std::vector<DialogueLine> lines;
     };
 
@@ -166,6 +180,9 @@ namespace vc::sim
         std::vector<RelationLevelDef> relationLevels;
         int affinityPerExpedition = 1;
 
+        std::vector<TraitDef> traits;
+        int maxTraits = 3;                   // 모험가 한 명이 가질 수 있는 특성 수
+
         std::vector<DialogueDef> dialogues;
         int dialogueIntervalMinSec = 60;     // 대화를 시도하는 간격 (무작위 범위)
         int dialogueIntervalMaxSec = 150;
@@ -193,5 +210,6 @@ namespace vc::sim
         int FindEquipmentIndex(const std::string& id) const { return FindIndexById(equipment, id); }
         int FindDialogueIndex(const std::string& id) const { return FindIndexById(dialogues, id); }
         int FindPerkIndex(const std::string& id) const { return FindIndexById(perks, id); }
+        int FindTraitIndex(const std::string& id) const { return FindIndexById(traits, id); }
     };
 }

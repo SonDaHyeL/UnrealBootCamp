@@ -216,6 +216,7 @@
     <None Include="assets\data\relations.json" />
     <None Include="assets\data\relics.json" />
     <None Include="assets\data\rules.json" />
+    <None Include="assets\data\traits.json" />
     <None Include="assets\data\legacy.json" />
     <None Include="vcpkg.json" />
     <None Include="vcpkg-configuration.json" />

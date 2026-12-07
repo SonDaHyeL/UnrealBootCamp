@@ -54,6 +54,7 @@ namespace vc::presentation
         bool placePinned = false;     // 다음 프레임에 pinnedPos로 창을 옮겨야 하나 (고정한 순간)
         bool folded = false;          // 직접 [접기]를 눌렀다 → 작은 탭
         bool peek = false;            // 대상이 화면 밖인데 탭을 눌러 잠깐 펼쳤다 (대상이 돌아오면 풀린다)
+        int page = 0;                 // 쪽지 안의 쪽 (모험가 쪽지: 0 소지품 · 1 관계)
     };
 
     // 프레임을 넘어 기억하는 패널 상태 (큰 책과 쪽지가 함께 쓴다)
@@ -68,7 +69,6 @@ namespace vc::presentation
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
 
         PanelTab tab = PanelTab::Expedition;
-        int companionsPage = 0;   // 동료: 0 장비 · 1 관계
         int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 · 2 모험 일지
 
         std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)

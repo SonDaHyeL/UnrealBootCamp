@@ -447,44 +447,70 @@ namespace vc::presentation
             }
         }
 
-        // 한 쌍 = "두 사람  관계" 줄 + 친밀도 바
-        void DrawRelationsPage(const Camp& camp)
+        // 관계 한 줄: "이름  관계 단계" + 다음 단계까지 친밀도 바
+        void DrawRelationRow(const Camp& camp, int a, int b, const std::string& label)
         {
             const std::vector<RelationLevelDef>& levels = camp.GetData().relationLevels;
+            const int value = camp.GetAffinity(a, b);
+            const int level = camp.GetRelationLevel(a, b);
+            ImGui::PushID(a * 1000 + b);
+
+            ImGui::TextUnformatted(label.c_str());
+            ImGui::SameLine();
+            if (levels[level].partyBonus > 0)
+                ImGui::TextDisabled("%s (판정 +%d)", levels[level].name.c_str(), levels[level].partyBonus);
+            else
+                ImGui::TextDisabled("%s", levels[level].name.c_str());
+
+            if (level + 1 < static_cast<int>(levels.size()))   // 다음 단계까지 진행 바
+            {
+                const int from = levels[level].minAffinity;
+                const int to = levels[level + 1].minAffinity;
+                const std::string overlay = std::to_string(value) + " / " + std::to_string(to);
+                ImGui::ProgressBar(static_cast<float>(value - from) / static_cast<float>(to - from),
+                    ImVec2(-FLT_MIN, 0.0f), overlay.c_str());
+            }
+            else
+            {
+                ImGui::TextDisabled("친밀도 %d (최고)", value);
+            }
+            ImGui::Spacing();
+            ImGui::PopID();
+        }
+
+        void DrawRelationsHint(const Camp& camp)
+        {
+            TextDisabledWrapped("함께 원정을 다녀오면 친밀도 +%d. 파티에서 가장 높은 관계의 보너스가 판정에 더해져요.",
+                camp.GetData().affinityPerExpedition);
+        }
+
+        // 모든 쌍 (영웅의 전당 쪽지: 캠프 전체를 한눈에)
+        void DrawRelationsPage(const Camp& camp)
+        {
             const int n = camp.GetAdventurerCount();
             for (int a = 0; a < n; ++a)
             {
                 for (int b = a + 1; b < n; ++b)
                 {
-                    const int value = camp.GetAffinity(a, b);
-                    const int level = camp.GetRelationLevel(a, b);
-                    ImGui::PushID(a * n + b);
-
-                    ImGui::Text("%s · %s", camp.GetAdventurer(a).name.c_str(), camp.GetAdventurer(b).name.c_str());
-                    ImGui::SameLine();
-                    if (levels[level].partyBonus > 0)
-                        ImGui::TextDisabled("%s (판정 +%d)", levels[level].name.c_str(), levels[level].partyBonus);
-                    else
-                        ImGui::TextDisabled("%s", levels[level].name.c_str());
-
-                    if (level + 1 < static_cast<int>(levels.size()))   // 다음 단계까지 진행 바
-                    {
-                        const int from = levels[level].minAffinity;
-                        const int to = levels[level + 1].minAffinity;
-                        const std::string overlay = std::to_string(value) + " / " + std::to_string(to);
-                        ImGui::ProgressBar(static_cast<float>(value - from) / static_cast<float>(to - from),
-                            ImVec2(-FLT_MIN, 0.0f), overlay.c_str());
-                    }
-                    else
-                    {
-                        ImGui::TextDisabled("친밀도 %d (최고)", value);
-                    }
-                    ImGui::Spacing();
-                    ImGui::PopID();
+                    DrawRelationRow(camp, a, b, camp.GetAdventurer(a).name + " · " + camp.GetAdventurer(b).name);
                 }
             }
-            TextDisabledWrapped("함께 원정을 다녀오면 친밀도 +%d. 파티에서 가장 높은 관계의 보너스가 판정에 더해져요.",
-                camp.GetData().affinityPerExpedition);
+            DrawRelationsHint(camp);
+        }
+
+        // 한 사람의 관계 (모험가 쪽지): 다른 사람들을 친밀도 높은 순으로
+        void DrawAdventurerRelations(const Camp& camp, int adventurerIndex)
+        {
+            std::vector<int> others;
+            for (int b = 0; b < camp.GetAdventurerCount(); ++b)
+            {
+                if (b != adventurerIndex) others.push_back(b);
+            }
+            std::stable_sort(others.begin(), others.end(), [&](int x, int y)
+                { return camp.GetAffinity(adventurerIndex, x) > camp.GetAffinity(adventurerIndex, y); });
+
+            for (int b : others) DrawRelationRow(camp, adventurerIndex, b, camp.GetAdventurer(b).name);
+            DrawRelationsHint(camp);
         }
 
         // ─────────────────────────── 페이지: 건설 ───────────────────────────
@@ -708,6 +734,57 @@ namespace vc::presentation
         }
 
         // 한 모험가의 장착 칸 3 + 가방 6 (모험가 쪽지 · 큰 책이 같이 쓴다)
+        // 특성 효과 한 줄: "힘 +1 · 피로 -30% · 친밀도 +1" (효과가 없으면 빈 문자열)
+        std::string TraitEffectText(const TraitDef& def)
+        {
+            std::string text;
+            auto add = [&](const std::string& part) { if (!text.empty()) text += " · "; text += part; };
+            auto signedNumber = [](int v) { return (v > 0 ? "+" : "") + std::to_string(v); };
+            for (int s = 0; s < kStatCount; ++s)
+            {
+                const int v = def.bonus.Get(static_cast<StatType>(s));
+                if (v != 0) add(std::string(GetStatName(static_cast<StatType>(s))) + " " + signedNumber(v));
+            }
+            if (def.fatiguePercent != 0) add("원정 피로 " + signedNumber(def.fatiguePercent) + "%");
+            if (def.affinityBonus != 0) add("친밀도 " + signedNumber(def.affinityBonus));
+            return text;
+        }
+
+        // 특성 꼬리표: [용감한] [책벌레]. 마우스를 올리면 설명 + 효과
+        void DrawTraitTags(const Camp& camp, int adventurerIndex)
+        {
+            const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
+            const GameData& data = camp.GetData();
+            const ImVec2 pad(5.0f, 1.0f);
+            for (size_t i = 0; i < adventurer.traits.size(); ++i)
+            {
+                const TraitDef& def = data.traits[adventurer.traits[i]];
+                if (i > 0) ImGui::SameLine(0.0f, 4.0f);
+
+                const ImVec2 textSize = ImGui::CalcTextSize(def.name.c_str());
+                const ImVec2 min = ImGui::GetCursorScreenPos();
+                const ImVec2 max(min.x + textSize.x + pad.x * 2.0f, min.y + textSize.y + pad.y * 2.0f);
+                ImGui::PushID(static_cast<int>(i));
+                ImGui::Dummy(ImVec2(max.x - min.x, max.y - min.y));   // 자리 + 마우스 판정
+                ImGui::PopID();
+
+                ImDrawList* drawList = ImGui::GetWindowDrawList();
+                drawList->AddRectFilled(min, max, IM_COL32(150, 110, 60, 45), 3.0f);
+                drawList->AddRect(min, max, IM_COL32(120, 85, 45, 170), 3.0f);
+                drawList->AddText(ImVec2(min.x + pad.x, min.y + pad.y), ImGui::GetColorU32(ImGuiCol_Text), def.name.c_str());
+
+                if (ImGui::IsItemHovered())
+                {
+                    ImGui::BeginTooltip();
+                    ImGui::TextUnformatted(def.name.c_str());
+                    if (!def.description.empty()) ImGui::TextDisabled("%s", def.description.c_str());
+                    const std::string effect = TraitEffectText(def);
+                    if (!effect.empty()) ImGui::TextUnformatted(effect.c_str());
+                    ImGui::EndTooltip();
+                }
+            }
+        }
+
         void DrawAdventurerItems(const Camp& camp, int adventurerIndex, PanelAction& action)
         {
             const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
@@ -1153,7 +1230,7 @@ namespace vc::presentation
             return close;
         }
 
-        // 묶인 책갈피 안의 쪽 고르기:  장비 · 관계   (고른 쪽 = 진한 잉크 + 밑줄)
+        // 쪽 고르기:  소지품 · 관계   (고른 쪽 = 진한 잉크 + 밑줄). 책의 묶인 책갈피와 쪽지가 함께 쓴다
         void PageSelector(int& page, std::initializer_list<const char*> names)
         {
             int i = 0;
@@ -1206,7 +1283,7 @@ namespace vc::presentation
             }
         }
 
-        constexpr float kAdventurerNoteHeight = 236.0f;   // 장착 3 + 가방 6칸이면 충분 (건물 쪽지보다 낮게)
+        constexpr float kAdventurerNoteHeight = 286.0f;   // 특성 꼬리표 + 쪽 고르기 + 장착 3 + 가방 6칸 (건물 쪽지보다 낮게)
         constexpr float kNoteTabWidth = 150.0f;           // 접힌 쪽지 = 작은 탭
         constexpr float kNoteTabHeight = 26.0f;
         constexpr float kNoteTabGap = 4.0f;               // 같은 가장자리에 쌓인 탭 사이
@@ -1309,10 +1386,15 @@ namespace vc::presentation
                 job ? job->name.c_str() : "?", action);
 
             ImGui::TextDisabled("%s", ShortStatus(camp, adventurerIndex, now).c_str());
-            ImGui::Separator();
+            DrawTraitTags(camp, adventurerIndex);   // 성격 (마우스를 올리면 효과)
+
+            // 쪽 고르기: 소지품 · 관계 (쪽지마다 따로 기억)
+            int& page = state.noteOptions[AdventurerNoteId(adventurerIndex)].page;
+            PageSelector(page, { "소지품", "관계" });
 
             ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
-            DrawAdventurerItems(camp, adventurerIndex, action);
+            if (page == 0) DrawAdventurerItems(camp, adventurerIndex, action);
+            else           DrawAdventurerRelations(camp, adventurerIndex);
             ImGui::EndChild();
             return action;
         }
@@ -1351,8 +1433,7 @@ namespace vc::presentation
         action.closePanel = DrawBookmarkBar(camp, state);
 
         // 묶인 책갈피는 쪽 고르기를 위에 (스크롤 밖이라 항상 보인다)
-        if (state.tab == PanelTab::Companions) PageSelector(state.companionsPage, { "장비", "관계" });
-        if (state.tab == PanelTab::Records)    PageSelector(state.recordsPage, { "인벤토리", "유물 도감", "모험 일지" });
+        if (state.tab == PanelTab::Records)   PageSelector(state.recordsPage, { "인벤토리", "유물 도감", "모험 일지" });
 
         // 본문은 남은 공간의 스크롤 영역에 (창째로 스크롤하면 책갈피 아래로 글이 겹친다)
         ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
@@ -1360,8 +1441,9 @@ namespace vc::presentation
         {
         case PanelTab::Expedition: DrawExpeditionPage(camp, state, now, action, true); break;
         case PanelTab::Companions:
-            if (state.companionsPage == 0) DrawEquipmentPage(camp, state, action);
-            else                           DrawRelationsPage(camp);
+            DrawEquipmentPage(camp, state, action);
+            ImGui::Spacing();
+            ImGui::TextDisabled("관계는 모험가를 눌러 쪽지의 [관계] 쪽에서 볼 수 있어요");
             break;
         case PanelTab::Build:      DrawBuildPage(camp, action); break;
         case PanelTab::Records:

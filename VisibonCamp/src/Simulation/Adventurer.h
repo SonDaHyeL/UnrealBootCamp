@@ -3,6 +3,7 @@
 
 #include <string>
 #include <array>
+#include <vector>
 #include "Inventory.h"
 #include "Item.h"
 #include "GameTime.h"
@@ -77,6 +78,8 @@ namespace vc::sim {
 		std::array<int, kEquipSlotCount> equipment = {-1, -1, -1};
 		// 개인 가방 (원정 중에는 잠긴다). 칸 이동은 Camp::MoveItem
 		std::array<ItemStack, kBagSlotCount> bag{};
+		// 특성 (GameData::traits의 번호, 최대 GameData::maxTraits개). 태어날 때 정해지고 바뀌지 않는다
+		std::vector<int> traits;
 	};
 
 }

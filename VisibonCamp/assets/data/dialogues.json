@@ -115,6 +115,76 @@
           "text": "지난번 함정에서 멀쩡했던 게 누구 덕일까요."
         }
       ]
+    },
+
+    {
+      "id": "trait_brave_timid",
+      "minLevel": 0,
+      "traits": [ "brave", "timid" ],
+      "lines": [
+        { "who": "A", "text": "{B}, 무서우면 내 뒤에 서 있어." },
+        { "who": "B", "text": "무, 무서운 거 아니거든요!" }
+      ]
+    },
+
+    {
+      "id": "trait_kind",
+      "minLevel": 0,
+      "traits": [ "kind" ],
+      "lines": [
+        { "who": "A", "text": "{B}, 많이 지쳐 보여요. 따뜻한 차 한잔 할래요?" },
+        { "who": "B", "text": "...고마워요." }
+      ]
+    },
+
+    {
+      "id": "trait_grumpy",
+      "minLevel": 0,
+      "traits": [ "grumpy" ],
+      "lines": [
+        { "who": "B", "text": "{A}, 같이 별 보러 갈래요?" },
+        { "who": "A", "text": "...혼자 볼 거야." }
+      ]
+    },
+
+    {
+      "id": "trait_chatty",
+      "minLevel": 0,
+      "traits": [ "chatty" ],
+      "lines": [
+        { "who": "A", "text": "그래서 그 고블린이 뭐라고 했냐면요, 글쎄—" },
+        { "who": "B", "text": "{A}, 그 얘기 벌써 세 번째예요." }
+      ]
+    },
+
+    {
+      "id": "trait_bookworm",
+      "minLevel": 0,
+      "traits": [ "bookworm" ],
+      "lines": [
+        { "who": "A", "text": "이 책 봤어요? 옛 왕국의 지도가 나와요!" },
+        { "who": "B", "text": "{A}, 지금 한밤중이에요." }
+      ]
+    },
+
+    {
+      "id": "trait_glutton",
+      "minLevel": 0,
+      "traits": [ "glutton" ],
+      "lines": [
+        { "who": "A", "text": "냄비에 남은 거, 내가 먹어도 돼?" },
+        { "who": "B", "text": "{A}, 방금 세 그릇 먹었잖아." }
+      ]
+    },
+
+    {
+      "id": "trait_diligent_lazy",
+      "minLevel": 1,
+      "traits": [ "diligent", "lazy" ],
+      "lines": [
+        { "who": "A", "text": "{B}, 장작 패는 것 좀 도와줘요." },
+        { "who": "B", "text": "음... 내일부터 열심히 할게." }
+      ]
     }
   ]
 }
