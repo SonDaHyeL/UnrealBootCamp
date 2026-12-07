@@ -28,9 +28,9 @@ namespace vc::presentation
         float texH = 0.0f;
         SDL_GetTextureSize(m_texture, &texW, &texH);
 
-        m_frameW = frameW;
+        m_frameW = (frameW > 0) ? frameW : static_cast<int>(texW);   // 0이면 한 장짜리 그림 (이미지 폭 그대로)
         m_frameH = (frameH > 0) ? frameH : static_cast<int>(texH);   // 0이면 이미지 높이 그대로 (32 또는 48 그림)
-        m_frameCount = static_cast<int>(texW) / frameW;
+        m_frameCount = static_cast<int>(texW) / m_frameW;
         if (m_frameCount <= 0 || static_cast<int>(texH) < m_frameH)
         {
             SDL_Log("Sprite sheet too small (%s): %dx%d", path, static_cast<int>(texW), static_cast<int>(texH));
@@ -82,6 +82,14 @@ namespace vc::presentation
         if (m_texture)
         {
             SDL_SetTextureColorMod(m_texture, r, g, b);
+        }
+    }
+
+    void SpriteSheet::SetAlpha(Uint8 a) const
+    {
+        if (m_texture)
+        {
+            SDL_SetTextureAlphaMod(m_texture, a);
         }
     }
 }

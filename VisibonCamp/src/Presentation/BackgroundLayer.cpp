@@ -2,8 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <iterator>
+#include <string>
 
+#include "Core/Paths.h"
 #include "Simulation/GameData.h"   // CampStage
 
 namespace vc::presentation
@@ -27,12 +30,43 @@ namespace vc::presentation
             { 17.0f, kDay },{ 18.5f, kDusk },{ 20.0f, kNight },{ 24.0f, kNight },
         };
 
-        // ── 원경 성 ──
-        constexpr float kFarParallax = 0.4f;       // 카메라의 40%만 따라 움직인다 (멀리 있는 느낌)
-        constexpr float kFarOffsetX = 700.0f;      // 모닥불에서 오른쪽으로 (세계 좌표)
-        constexpr float kFarUnit = 2.0f;           // 원경은 2배율 (띠의 3배율보다 작게 = 멀리)
-        constexpr Uint8 kFarAlpha = 150;           // 흐릿하게
+        // ── 원경 ──
         constexpr float kFarFromFire = 1.0e6f;     // LitColor에 넘길 "모닥불에서 아주 먼 x" → 시간대 색만 받는다
+        constexpr double kFarFps = 4.0;            // 여러 프레임인 원경 그림의 애니메이션 빠르기 (깃발 펄럭임 등)
+        constexpr int kAnyStage = 99;              // maxStage에 쓰면 "그 뒤로 계속"
+
+        // 그림 파일이 없을 때 대신 그릴 것
+        enum class FarFallback { None, OuterCastle, GreatCastle };
+
+        // 원경 하나 = 그림 한 장. 지금 캠프 단계가 [minStage, maxStage]이면 보인다.
+        // 그림은 assets/sprites/far/에. 바닥(땅선)에 맞춰 세우고, 가운데가 offsetX에 온다
+        struct FarArt
+        {
+            const char* file;
+            int minStage;
+            int maxStage;
+            float offsetX;     // 모닥불 → 그림 가운데 (세계 좌표, 음수 = 왼쪽)
+            float parallax;    // 카메라를 이만큼만 따라간다 (작을수록 멀리)
+            float scale;       // 도트 배율 (띠는 3배. 작을수록 멀리)
+            Uint8 alpha;       // 흐린 정도 (작을수록 멀리)
+            int frameW;        // 프레임 폭 (도트). 0 = 한 장짜리 그림
+            FarFallback fallback;
+        };
+
+        // 새 원경을 넣으려면 여기에 한 줄 + 그림 파일. 목록 순서대로 그린다 (뒤에 적을수록 앞에 보인다)
+        // 예) 작은 마을 단계부터 왼쪽 멀리 마을:
+        //     { "village.png", vc::sim::CampStage::Village, kAnyStage, -650.0f, 0.3f, 2.0f, 130, 0, FarFallback::None },
+        constexpr FarArt kFarArts[] = {
+            { "outer_castle.png", vc::sim::CampStage::OuterCastle, vc::sim::CampStage::OuterCastle,
+              756.0f, 0.4f, 2.0f, 150, 0, FarFallback::OuterCastle },   // 변두리 성: 성의 일부
+            { "great_castle.png", vc::sim::CampStage::GreatCastle, kAnyStage,
+              790.0f, 0.4f, 2.0f, 150, 0, FarFallback::GreatCastle },   // 거대한 성: 완성
+        };
+
+        // ── 대체 실루엣 성 (그림이 없을 때) ──
+        constexpr float kFarOffsetX = 700.0f;      // 모닥불에서 오른쪽으로, 실루엣의 기준점 (세계 좌표)
+        constexpr float kFarUnit = 2.0f;           // 실루엣도 2배율
+        constexpr Uint8 kFarAlpha = 150;           // 흐릿하게
 
         struct FarBlock { float x, y, w, h; };     // 단위: kFarUnit, y는 바닥에서 위로
 
@@ -179,13 +213,69 @@ namespace vc::presentation
         }
     }
 
-    void BackgroundLayer::DrawFarCastle(SDL_Renderer* r, const StripLayout& layout, float cameraX, int campStage) const
-    {
-        if (campStage < sim::CampStage::OuterCastle) return;   // 변두리 성부터 보인다
-        const bool complete = campStage >= sim::CampStage::GreatCastle;
+    // ───────── 원경 그림 ─────────
 
+    BackgroundLayer::~BackgroundLayer()
+    {
+        Destroy();
+    }
+
+    void BackgroundLayer::LoadArt(SDL_Renderer* renderer)
+    {
+        m_farSheets.clear();
+        for (const FarArt& art : kFarArts)
+        {
+            m_farSheets.push_back(std::make_unique<SpriteSheet>());
+            const std::string path = vc::core::AssetPath(std::string("sprites/far/") + art.file);
+            if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) continue;   // 없으면 대체 그림
+            m_farSheets.back()->Load(renderer, path.c_str(), art.frameW, 0);
+        }
+    }
+
+    void BackgroundLayer::Destroy()
+    {
+        m_farSheets.clear();   // unique_ptr → SpriteSheet 소멸자가 텍스처를 지운다
+    }
+
+    void BackgroundLayer::DrawFarView(SDL_Renderer* r, const StripLayout& layout, float cameraX, int campStage) const
+    {
+        const float bottom = layout.fireBottomY - 6.0f;   // 땅 위
+        // 모닥불 빛은 안 받는다 (멀어서) → 시간대 색만
+        const SDL_Color lit = LitColor({ 255, 255, 255, 255 }, m_lighting, kFarFromFire, 0.0f);
+        const int frame = static_cast<int>(static_cast<double>(SDL_GetTicks()) / 1000.0 * kFarFps);
+
+        for (size_t i = 0; i < std::size(kFarArts); ++i)
+        {
+            const FarArt& art = kFarArts[i];
+            if (campStage < art.minStage || campStage > art.maxStage) continue;
+
+            const SpriteSheet* sheet = (i < m_farSheets.size()) ? m_farSheets[i].get() : nullptr;
+            if (!sheet || !sheet->IsLoaded())
+            {
+                // 그림이 없으면 대체 실루엣 (없으면 안 그림)
+                if (art.fallback != FarFallback::None)
+                {
+                    DrawFallbackCastle(r, layout, cameraX, art.parallax, art.fallback == FarFallback::GreatCastle);
+                }
+                continue;
+            }
+
+            // 패럴랙스: 카메라를 덜 따라간다 → 스크롤할 때 천천히 지나간다
+            const float centerX = layout.fireCenterX + art.offsetX - cameraX * art.parallax;
+            const float w = static_cast<float>(sheet->GetFrameWidth()) * art.scale;
+            const float h = static_cast<float>(sheet->GetFrameHeight()) * art.scale;
+            sheet->SetTint(lit.r, lit.g, lit.b);
+            sheet->SetAlpha(art.alpha);
+            sheet->Draw(r, frame, std::floor(centerX - w * 0.5f), bottom - h, art.scale, false);
+            sheet->SetAlpha(255);
+        }
+    }
+
+    void BackgroundLayer::DrawFallbackCastle(SDL_Renderer* r, const StripLayout& layout, float cameraX,
+        float parallax, bool complete) const
+    {
         // 패럴랙스: 카메라를 덜 따라간다 → 스크롤할 때 천천히 지나간다
-        const float baseX = layout.fireCenterX + kFarOffsetX - cameraX * kFarParallax;
+        const float baseX = layout.fireCenterX + kFarOffsetX - cameraX * parallax;
         const float bottom = layout.fireBottomY - 6.0f;   // 땅 위
 
         auto drawBlocks = [&](const FarBlock* blocks, size_t count, SDL_Color color)
@@ -246,7 +336,7 @@ namespace vc::presentation
         // ── 원경: 하늘 앞, 땅 뒤 ──
         if (settings.farView)
         {
-            DrawFarCastle(r, layout, cameraX, campStage);
+            DrawFarView(r, layout, cameraX, campStage);
         }
 
         // ── 땅: 캠프 아래 한 줄 ──

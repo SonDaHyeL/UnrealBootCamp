@@ -41,10 +41,11 @@ namespace vc::presentation
         constexpr float kWallStart = 920.0f;
         constexpr float kWallSpacing = 90.0f;
         constexpr int kWallCount = 3;
-        constexpr float kTowerOffset = kWallStart + kWallSpacing * kWallCount;   // 성벽 끝에 망루
 
         constexpr float kFenceSpacing = 70.0f;
         constexpr int kFenceCount = 6;
+        // 오른쪽 건물: 마지막 목책(32도트 = 폭 96)의 오른쪽 끝부터
+        constexpr float kRightBuildingStart = kFenceStart + kFenceSpacing * (kFenceCount - 1) + 48.0f;
 
         // 쉬는 모험가: 돌아다니기 <-> 앉아 쉬기 (초, 무작위 범위)
         constexpr double kWalkActivityMin = 6.0;
@@ -562,7 +563,7 @@ namespace vc::presentation
         sheet.SetTint(lit.r, lit.g, lit.b);
 
         const int frame = static_cast<int>(appTime * kArtFps);   // 1프레임 그림이면 Draw가 항상 0번으로
-        sheet.Draw(r, frame, x, y, s, false);
+        sheet.Draw(r, frame, x, y, s, object.flip);   // 좌우반전 (성벽 창고 등)
     }
 
     // ───────── 장면 물체 ─────────
@@ -585,20 +586,29 @@ namespace vc::presentation
             m_objects.push_back({ Kind::RelicShelf, Interaction::Scroll, x, ArtRect(x, bottom, 5, 12, 28) });
         }
 
-        // 지은 시설: 모닥불 왼쪽으로, 각자의 폭(artWidth)만큼 밀어 가며 (interactive면 활성, 아니면 장식)
+        // 지은 시설: 왼쪽 것은 모닥불 왼쪽으로, 각자의 폭(artWidth)만큼 밀어 가며 (interactive면 활성, 아니면 장식)
         // 그림이 아직 없어도 데이터의 폭으로 자리를 잡는다 → 그림을 넣어도 배치가 바뀌지 않는다
+        const auto& facilities = camp.GetData().facilities;
         const float scale = static_cast<float>(kPixelScale);
+        auto addBuilding = [&](int i, float centerX)
+            {
+                const vc::sim::FacilityDef& def = facilities[i];
+                const Interaction interaction = def.interactive ? Interaction::Click : Interaction::Scroll;
+                SceneObject object{ Kind::Building, interaction, centerX, ArtRect(centerX, bottom, 4, 7, 28), i };
+                object.flip = def.flipArt;
+                m_objects.push_back(object);
+            };
+
         float edge = fire - kFirstBuildingOffset + 16.0f * scale;   // 다음 건물의 오른쪽 끝 (32도트 건물이면 중심이 -300)
-        for (int i = 0; i < static_cast<int>(camp.GetData().facilities.size()); ++i)
+        std::vector<int> rightBuildings;
+        for (int i = 0; i < static_cast<int>(facilities.size()); ++i)
         {
             if (!camp.IsBuilt(i)) continue;
-            const vc::sim::FacilityDef& def = camp.GetData().facilities[i];
-            const float width = static_cast<float>(def.artWidth) * scale;
-            const float x = edge - width * 0.5f;
-            edge -= width - kBuildingOverlap;   // 그림 양옆의 빈 여백만큼 살짝 겹쳐 세운다
+            if (facilities[i].rightSide) { rightBuildings.push_back(i); continue; }   // 오른쪽은 아래에서
 
-            const Interaction interaction = def.interactive ? Interaction::Click : Interaction::Scroll;
-            m_objects.push_back({ Kind::Building, interaction, x, ArtRect(x, bottom, 4, 7, 28), i });
+            const float width = static_cast<float>(facilities[i].artWidth) * scale;
+            addBuilding(i, edge - width * 0.5f);
+            edge -= width - kBuildingOverlap;   // 그림 양옆의 빈 여백만큼 살짝 겹쳐 세운다
         }
 
         // 캠프 단계 장식: 모닥불 오른쪽 (모두 장식)
@@ -620,16 +630,31 @@ namespace vc::presentation
                 m_objects.push_back({ Kind::Fence, Interaction::Scroll, x, ArtRect(x, bottom, 4, 20, 28) });
             }
         }
+        // 오른쪽 시설: 목책 끝 → 성벽 앞, 왼쪽에서 오른쪽으로.
+        // 데이터 순서를 "거꾸로" 놓는다 → 데이터에서 앞선 시설(성벽 창고)이 성벽에 가장 가깝다
+        float rightEdge = fire + kRightBuildingStart;   // 다음 건물의 왼쪽 끝
+        for (auto it = rightBuildings.rbegin(); it != rightBuildings.rend(); ++it)
+        {
+            const float width = static_cast<float>(facilities[*it].artWidth) * scale;
+            addBuilding(*it, rightEdge + width * 0.5f);
+            rightEdge += width - kBuildingOverlap;
+        }
+
         if (stage >= Stage::OuterCastle)   // 변두리 성: 성벽 + 망루, 거대한 성: 가운데 성벽이 성문 + 깃발
         {
+            // 오른쪽 시설이 있으면 그 뒤로 밀린다 (성벽 그림 폭 96의 절반만큼 띄워서)
+            const float wallStart = rightBuildings.empty()
+                ? fire + kWallStart
+                : std::max(fire + kWallStart, rightEdge + 48.0f);
+
             const bool great = stage >= Stage::GreatCastle;
             for (int k = 0; k < kWallCount; ++k)
             {
-                const float x = fire + kWallStart + kWallSpacing * k;
+                const float x = wallStart + kWallSpacing * k;
                 const bool gate = great && k == kWallCount / 2;
                 m_objects.push_back({ Kind::Wall, Interaction::Scroll, x, ArtRect(x, bottom, 1, 10, 31), -1, gate });
             }
-            const float towerX = fire + kTowerOffset;
+            const float towerX = wallStart + kWallSpacing * kWallCount;   // 성벽 끝에 망루
             m_objects.push_back({ Kind::Tower, Interaction::Scroll, towerX,
                                   ArtRect(towerX, bottom, 8, great ? 0 : 4, 24), -1, great });
         }

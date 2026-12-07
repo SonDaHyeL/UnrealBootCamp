@@ -121,6 +121,7 @@ namespace vc::presentation
             SDL_FRect hitRect{};        // 세계 좌표, 그림이 있는 부분만 (판정용)
             int facilityIndex = -1;     // Building일 때
             bool variant = false;       // Wall: 성문 / Tower: 깃발
+            bool flip = false;          // 그림 좌우반전 (Building일 때 FacilityDef::flipArt)
         };
         std::vector<SceneObject> m_objects;
 

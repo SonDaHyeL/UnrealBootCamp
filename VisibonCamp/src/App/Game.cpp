@@ -114,6 +114,7 @@ namespace vc::app
         m_tray.Create(m_strip);   // 실패해도 게임은 계속 (로그만)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
+        m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
 
         m_startNs = SDL_GetTicksNS();
         m_prevNs = m_startNs;
@@ -131,6 +132,7 @@ namespace vc::app
 
         // 정리 순서: 텍스처(장면 · ImGui) → 트레이 → 창(렌더러) → SDL
         m_scene.Destroy();
+        m_background.Destroy();
         m_imgui.Shutdown();
         m_tray.Destroy();
         m_strip.Destroy();

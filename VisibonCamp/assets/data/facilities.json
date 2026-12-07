@@ -117,6 +117,8 @@
       "artWidth": 48,
       "name": "성벽 창고",
       "page": "inventory",
+      "side": "right",
+      "flip": true,
       "description": "원정 금화 +25%",
       "requiredStage": 3,
       "cost": {
@@ -133,6 +135,7 @@
       "artWidth": 64,
       "name": "영웅의 전당",
       "page": "relations",
+      "side": "right",
       "description": "모든 사건 판정 +1",
       "requiredStage": 4,
       "cost": {

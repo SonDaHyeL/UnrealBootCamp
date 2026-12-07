@@ -240,6 +240,14 @@ namespace vc::data
                     def.page = LookUp(kPageTable, fj.at("page").get<std::string>(), "쪽지(page)");
                     def.interactive = true;   // 쪽지가 있으면 누를 수 있는 건물
                 }
+                // 세울 쪽 (없으면 왼쪽)
+                const std::string side = fj.value("side", std::string("left"));
+                if (side != "left" && side != "right")
+                {
+                    throw std::runtime_error("시설 " + def.id + "의 side는 left 또는 right");
+                }
+                def.rightSide = (side == "right");
+                def.flipArt = fj.value("flip", false);
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
                 {
                     throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");

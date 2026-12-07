@@ -72,6 +72,8 @@ namespace vc::sim
         bool interactive = false;   // 띠에서 클릭할 수 있는 건물인가 (false = 장식: 휠만)
         int artWidth = 32;          // 그림 한 프레임의 폭 (도트). 배치 간격도 이 폭을 따른다 (32 / 48 / 64)
         NotePage page = NotePage::None;   // 띠에서 누르면 뜨는 쪽지 내용. 있으면 자동으로 interactive
+        bool rightSide = false;     // 띠에서 모닥불 오른쪽(목책과 성벽 사이)에 세우나 (facilities.json "side": "right")
+        bool flipArt = false;       // 그림을 좌우반전해서 그리나 (facilities.json "flip")
     };
 
     // 장비 정의
