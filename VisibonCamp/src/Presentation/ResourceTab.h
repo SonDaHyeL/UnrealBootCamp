@@ -1,0 +1,21 @@
+#pragma once
+// 재화 탭: 메뉴 버튼 왼쪽의 작은 양피지 탭. 닫혀 있으면 금화만, 누르면 위로 펼쳐져 자원 다섯 가지를 다 보여 준다.
+// ImGui 밖에서 SDL로 도트를 찍어 그린다 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게).
+// 아이콘 · 숫자는 임시로 코드에 박은 도트 그림이다 → 나중에 이미지로 바꿀 땐 DrawResourceIcon · DrawDigit만 고치면 된다.
+
+#include <SDL3/SDL.h>
+
+#include "Simulation/Inventory.h"
+
+namespace vc::presentation
+{
+    // 펼쳤을 때 위로 늘어나는 높이 (px). 이만큼 창을 위로 키워야 잘리지 않는다
+    float ResourceTabExtraHeight();
+
+    // 탭의 자리. right = 탭 오른쪽 끝, centerY = 금화 줄(닫힌 탭)의 세로 가운데.
+    // 펼치면 아래쪽(금화 줄)은 그대로 두고 위로 늘어난다. 너비는 가장 긴 숫자에 맞춘다 (열고 닫아도 같은 너비)
+    SDL_FRect ResourceTabRect(float right, float centerY, const vc::sim::ResourceBag& inventory, bool open);
+
+    void DrawResourceTab(SDL_Renderer* r, const SDL_FRect& rect, const vc::sim::ResourceBag& inventory,
+        bool open, bool hover);
+}

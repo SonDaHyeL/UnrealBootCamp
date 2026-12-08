@@ -10,6 +10,7 @@
 #include "Core/SaveFile.h"
 #include "Data/DataLoader.h"
 #include "Platform/AppPaths.h"
+#include "Presentation/ResourceTab.h"
 #include "App/SettingsFile.h"
 
 namespace vc::app
@@ -30,12 +31,12 @@ namespace vc::app
         constexpr Uint64 kFullscreenCheckNs = 2 * SDL_NS_PER_SECOND;   // 전체화면 앱 검사 간격 (저전력)
 
         // ── 메뉴 버튼: 오른쪽 위의 둥근 버튼으로 큰 책(패널)을 연다 · 닫는다 ──
-        // 도트 원 (지름 13도트 × kPixelScale). 닫혀 있으면 띠 오른쪽 위, 열리면 패널 왼쪽 위 모서리에 붙는다
+        // 도트 원 (지름 13도트 × kPixelScale). 머리 공간(없으면 띠) 오른쪽 끝에 늘 같은 자리. 아이콘: 닫힘 ≡ / 열림 v
         constexpr int kMenuButtonDots = 13;
         constexpr float kMenuButtonSize = static_cast<float>(kMenuButtonDots * presentation::kPixelScale);
         constexpr float kMenuButtonMargin = 8.0f;   // 창 오른쪽 끝 · 띠 윗변에서 띄우는 거리
         constexpr float kPanelRightMargin = 8.0f;   // 패널과 창 오른쪽 끝 사이
-        constexpr float kMenuButtonGap = 4.0f;      // 열렸을 때 버튼과 패널 사이
+        constexpr float kMenuButtonGap = 4.0f;      // 버튼과 재화 탭 사이
 
         // 도트 하나 (버튼 중심 기준 dx, dy 도트)
         void FillDot(SDL_Renderer* r, const SDL_FRect& button, int dx, int dy)
@@ -78,12 +79,12 @@ namespace vc::app
             }
             else
             {
-                // > : 오른쪽으로 접기 (두 도트 굵기)
+                // v : 아래로 접기 (두 도트 굵기)
                 for (int i = -3; i <= 3; ++i)
                 {
-                    const int x = 1 - std::abs(i);   // i=0에서 가장 오른쪽
-                    FillDot(r, button, x, i);
-                    FillDot(r, button, x - 1, i);
+                    const int y = 2 - std::abs(i);   // i=0에서 가장 아래 (뾰족한 끝)
+                    FillDot(r, button, i, y);
+                    FillDot(r, button, i, y - 1);
                 }
             }
         }
@@ -290,6 +291,9 @@ namespace vc::app
     bool Game::Init()
     {
         SDL_SetAppMetadata("Visibon Camp", "0.1.0", "com.visibon.camp");
+        // 다른 창을 쓰다가 띠를 누르면, 그 첫 클릭은 "창 활성화"에만 쓰이고 버려진다 (SDL 기본값)
+        // → 바탕화면 위젯처럼 첫 클릭부터 바로 먹히게
+        SDL_SetHint(SDL_HINT_MOUSE_FOCUS_CLICKTHROUGH, "1");
         if (!SDL_Init(SDL_INIT_VIDEO))
         {
             SDL_Log("SDL_Init failed: %s", SDL_GetError());
@@ -429,10 +433,13 @@ namespace vc::app
             const SDL_FPoint mouse = GetMouseInWindow();
             const SDL_FRect menuButton = MenuButtonRect(layout);
             m_menuHover = SDL_PointInRectFloat(&mouse, &menuButton);
+            const SDL_FRect resourceTab = ResourceTabRect(layout);
+            m_resourceHover = SDL_PointInRectFloat(&mouse, &resourceTab);
+            const bool overHud = m_menuHover || m_resourceHover;   // 메뉴 버튼 · 재화 탭
             const bool overPanel = IsOverUi(layout, mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
-            m_scene.UpdateHover(m_camp, mouse, !overPanel && !m_menuHover, appTime);
-            UpdateClickThrough(overPanel || m_menuHover, mouse);   // 버튼 위에선 클릭을 받는다
+            m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
+            UpdateClickThrough(overPanel || overHud, mouse);   // 버튼 · 탭 위에선 클릭을 받는다
 
             Render(layout, appTime, nowSec);
 
@@ -512,6 +519,14 @@ namespace vc::app
             TogglePanel();
             return;
         }
+        // 재화 탭: 어디를 눌러도 위로 펼치기 / 접기
+        const SDL_FRect resourceTab = ResourceTabRect(m_layout);
+        if (SDL_PointInRectFloat(&point, &resourceTab))
+        {
+            m_resourcesOpen = !m_resourcesOpen;
+            m_audio.Play("note");
+            return;
+        }
 
         if (m_overUi) return;   // 패널 · 쪽지 위의 클릭은 ImGui 몫
 
@@ -546,7 +561,10 @@ namespace vc::app
     void Game::SyncPanelHeight()
     {
         // 패널(X 버튼으로 닫힌 경우 포함)과 머리 공간 설정을 창 높이에 반영. 바뀔 때만
-        const int wantPanel = AnyUiOpen() ? kPanelHeight : 0;
+        // 큰 책 · 쪽지 > 펼친 재화 탭(위로 늘어나는 만큼만) > 없음
+        int wantPanel = 0;
+        if (AnyUiOpen()) wantPanel = kPanelHeight;
+        else if (m_resourcesOpen) wantPanel = static_cast<int>(SDL_ceilf(presentation::ResourceTabExtraHeight()));
         if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
 
         const int wantHeadroom = m_display.headroom ? kHeadroom : 0;
@@ -674,6 +692,7 @@ namespace vc::app
 
         // 메뉴 버튼: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
         DrawMenuButton(r, MenuButtonRect(layout), m_panelOpen, m_menuHover);
+        presentation::DrawResourceTab(r, ResourceTabRect(layout), m_camp.GetInventory(), m_resourcesOpen, m_resourceHover);
 
         SDL_RenderPresent(r);
     }
@@ -747,13 +766,12 @@ namespace vc::app
 
     SDL_FRect Game::MenuButtonRect(const StripLayout& layout) const
     {
-        if (m_panelOpen)
-        {
-            // 패널 왼쪽 위 모서리 바깥 (책에 붙은 손잡이처럼)
-            const SDL_FRect panel = PanelRect(layout);
-            return SDL_FRect{ panel.x - kMenuButtonSize - kMenuButtonGap, kMenuButtonMargin,
-                              kMenuButtonSize, kMenuButtonSize };
-        }
+        // 큰 책이 열려도 같은 자리 (패널은 그 위쪽 공간에 열린다). 아이콘만 ≡ → v
+        return MenuButtonHomeRect(layout);
+    }
+
+    SDL_FRect Game::MenuButtonHomeRect(const StripLayout& layout) const
+    {
         // 머리 공간이 있으면 그 오른쪽 끝 가운데 (건물 · 모험가와 안 겹치게), 없으면 띠 오른쪽 위
         const float headroom = layout.stripTop - layout.skyTop;
         const float y = (headroom >= kMenuButtonSize)
@@ -761,6 +779,14 @@ namespace vc::app
             : layout.stripTop + kMenuButtonMargin;
         return SDL_FRect{ layout.width - kMenuButtonSize - kMenuButtonMargin, y,
                           kMenuButtonSize, kMenuButtonSize };
+    }
+
+    SDL_FRect Game::ResourceTabRect(const StripLayout& layout) const
+    {
+        // 메뉴 버튼 왼쪽에 붙는다
+        const SDL_FRect home = MenuButtonHomeRect(layout);
+        return presentation::ResourceTabRect(home.x - kMenuButtonGap, home.y + home.h * 0.5f,
+            m_camp.GetInventory(), m_resourcesOpen);
     }
 
     void Game::TogglePanel()

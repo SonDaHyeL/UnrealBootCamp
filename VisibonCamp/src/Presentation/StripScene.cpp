@@ -1134,17 +1134,7 @@ namespace vc::presentation
                 SDL_RenderFillRect(r, &fill);
             }
         }
-
-        // 보유 금화 (SDL 내장 8x8 글꼴, ASCII만)
-        char goldText[32];
-        SDL_snprintf(goldText, sizeof(goldText), "Gold %d", camp.GetInventory()[vc::sim::Resource::Gold]);
-        const float textW = static_cast<float>(SDL_strlen(goldText) * SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE);
-        const float textX = l.fireCenterX - textW * 0.5f;
-        const float textY = l.stripTop + 14.0f;
-        SDL_SetRenderDrawColor(r, 0, 0, 0, 200);
-        SDL_RenderDebugText(r, textX + 1.0f, textY + 1.0f, goldText);
-        SDL_SetRenderDrawColor(r, 255, 220, 120, 255);
-        SDL_RenderDebugText(r, textX, textY, goldText);
+        // (보유 재화는 오른쪽 위 재화 탭이 보여 준다 → Game)
     }
 
     // ───────── 마우스 말풍선 ─────────

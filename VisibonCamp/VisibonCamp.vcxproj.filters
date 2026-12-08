@@ -64,6 +64,7 @@
     <ClCompile Include="src\Presentation\SkyLayer.cpp" />
     <ClCompile Include="src\Presentation\SoundScape.cpp" />
     <ClCompile Include="src\Presentation\MusicPlayer.cpp" />
+    <ClCompile Include="src\Presentation\ResourceTab.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -122,6 +123,7 @@
     <ClInclude Include="src\Presentation\SkyLayer.h" />
     <ClInclude Include="src\Presentation\SoundScape.h" />
     <ClInclude Include="src\Presentation\MusicPlayer.h" />
+    <ClInclude Include="src\Presentation\ResourceTab.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

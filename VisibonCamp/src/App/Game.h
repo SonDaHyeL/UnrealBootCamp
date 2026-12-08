@@ -62,7 +62,12 @@ namespace vc::app
 
         SDL_FRect PanelRect(const presentation::StripLayout& layout) const;
         SDL_FRect MenuButtonRect(const presentation::StripLayout& layout) const;   // 큰 책 열기/닫기 버튼 (열렸나에 따라 자리가 바뀐다)
+        SDL_FRect MenuButtonHomeRect(const presentation::StripLayout& layout) const;   // 닫혔을 때의 버튼 자리 (재화 탭의 기준)
+        SDL_FRect ResourceTabRect(const presentation::StripLayout& layout) const;      // 재화 탭 (펼쳤나에 따라 높이가 바뀐다)
         void TogglePanel();                     // 큰 책 열기/닫기 + 소리
+
+        bool m_resourcesOpen = false;           // 재화 탭을 위로 펼쳤나
+        bool m_resourceHover = false;           // 마우스가 재화 탭 위에 있나
 
         presentation::StripLayout m_layout;     // 마지막 프레임의 배치 (클릭 처리가 쓴다)
         bool m_menuHover = false;               // 마우스가 메뉴 버튼 위에 있나
