@@ -7,4 +7,7 @@ namespace vc::platform
 {
     // %APPDATA%\Visibon\VisibonCamp\save.json (폴더는 SDL이 만들어 준다)
     std::filesystem::path GetSavePath();
+
+    // %APPDATA%\Visibon\VisibonCamp\settings.json (세이브와 따로)
+    std::filesystem::path GetSettingsPath();
 }

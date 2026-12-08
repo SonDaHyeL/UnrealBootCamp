@@ -2,6 +2,10 @@
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <Windows.h>
+#include <shellapi.h>   // SHQueryUserNotificationState (shell32.lib는 VS 기본 링크 목록에 있음)
+
+#include <algorithm>
+
 #include "StripWindow.h"
 
 namespace vc::platform
@@ -15,6 +19,8 @@ namespace vc::platform
     {
         m_config = config;
         m_headroom = config.headroom < 0 ? 0 : config.headroom;
+        m_alwaysOnTop = config.alwaysOnTop;
+        m_alpha = 255;
 
         SDL_WindowFlags flags = SDL_WINDOW_TRANSPARENT   // 픽셀 알파 0인 곳은 바탕화면이 보임
                               | SDL_WINDOW_BORDERLESS
@@ -121,6 +127,32 @@ namespace vc::platform
         ex = enabled ? (ex | WS_EX_TRANSPARENT) : (ex & ~WS_EX_TRANSPARENT);
         SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex);
         m_clickThrough = enabled;
+    }
+
+    void StripWindow::SetAlwaysOnTop(bool on)
+    {
+        if (!m_window || on == m_alwaysOnTop) return;
+        if (SDL_SetWindowAlwaysOnTop(m_window, on)) m_alwaysOnTop = on;
+        else SDL_Log("SDL_SetWindowAlwaysOnTop failed: %s", SDL_GetError());
+    }
+
+    void StripWindow::SetOpacity(float opacity)
+    {
+        if (!m_hwnd) return;
+        const BYTE alpha = static_cast<BYTE>(std::clamp(opacity, 0.5f, 1.0f) * 255.0f + 0.5f);
+        if (alpha == m_alpha) return;
+        // Create에서 WS_EX_LAYERED와 함께 255로 잡아 둔 값을 바꾼다
+        SetLayeredWindowAttributes(static_cast<HWND>(m_hwnd), 0, alpha, LWA_ALPHA);
+        m_alpha = alpha;
+    }
+
+    bool IsFullscreenAppRunning()
+    {
+        QUERY_USER_NOTIFICATION_STATE state{};
+        if (FAILED(SHQueryUserNotificationState(&state))) return false;
+        return state == QUNS_BUSY                      // 전체화면 창 (영상 · 보더리스 게임 등)
+            || state == QUNS_RUNNING_D3D_FULL_SCREEN   // 독점 전체화면 게임
+            || state == QUNS_PRESENTATION_MODE;        // 발표 모드
     }
 
     void StripWindow::SetPanelHeight(int height)

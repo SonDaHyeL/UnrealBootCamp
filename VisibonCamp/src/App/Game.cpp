@@ -9,6 +9,7 @@
 #include "Core/SaveFile.h"
 #include "Data/DataLoader.h"
 #include "Platform/AppPaths.h"
+#include "App/SettingsFile.h"
 
 namespace vc::app
 {
@@ -25,6 +26,7 @@ namespace vc::app
         constexpr float kPanelWidth = 560.0f;
         constexpr float kWheelStepPx = 120.0f;   // 휠 한 칸에 움직이는 거리
         constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
+        constexpr Uint64 kFullscreenCheckNs = 2 * SDL_NS_PER_SECOND;   // 전체화면 앱 검사 간격 (저전력)
 
 
         // 게임 데이터 읽기. 실패하면 에러 창 (데이터 없이는 게임을 돌릴 수 없다)
@@ -111,13 +113,19 @@ namespace vc::app
         sim::GameData gameData;
         if (!LoadGameDataOrAlert(gameData)) return false;
 
-        if (!m_strip.Create({ .height = kStripHeight, .headroom = kHeadroom, .alwaysOnTop = true })) return false;
+        // 설정은 창보다 먼저 (항상 위 · 투명도를 처음부터 적용)
+        m_settingsPath = platform::GetSettingsPath();
+        m_display = LoadSettings(m_settingsPath);
+        m_savedDisplay = m_display;
+
+        if (!m_strip.Create({ .height = kStripHeight, .headroom = kHeadroom, .alwaysOnTop = m_display.alwaysOnTop })) return false;
+        m_strip.SetOpacity(m_display.opacity);
 
         m_camp.Init(gameData);   // Camp가 데이터를 복사해 가지므로 gameData는 지역 변수로 충분
         m_savePath = platform::GetSavePath();
         LoadCampOrBackup(m_camp, m_savePath);
 
-        m_tray.Create(m_strip);   // 실패해도 게임은 계속 (로그만)
+        m_tray.Create();   // 실패해도 게임은 계속 (로그만)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
@@ -134,7 +142,11 @@ namespace vc::app
     {
         if (!m_sdlReady) return;   // 아무것도 안 했거나 이미 정리함
 
-        if (m_initialized) Save();   // 다 준비된 경우에만 (빈 캠프로 세이브를 덮어쓰지 않게)
+        if (m_initialized)   // 다 준비된 경우에만 (빈 캠프로 세이브를 덮어쓰지 않게)
+        {
+            Save();
+            SaveSettingsIfChanged(true);
+        }
 
         // 정리 순서: 텍스처(장면 · ImGui) → 트레이 → 창(렌더러) → SDL
         m_scene.Destroy();
@@ -166,6 +178,9 @@ namespace vc::app
                 m_panelState.openNotes.clear();
             }
             SyncPanelHeight();
+            ApplyWindowSettings();
+            UpdateVisibility(frameStartNs);   // 숨김 검사보다 먼저: 숨어 있는 동안에도 전체화면이 끝났는지 본다
+            SaveSettingsIfChanged(false);
 
             // 숨김 상태면 최대 1초 쉰다. 그 사이 이벤트(트레이 메뉴 등)가 오면 바로 깬다
             // (시간은 절대 시각이라 다시 켜면 따라잡는다)
@@ -219,6 +234,12 @@ namespace vc::app
         SDL_Event e;
         while (SDL_PollEvent(&e))
         {
+            if (e.type != 0 && e.type == m_tray.GetEventType())   // 트레이 메뉴의 요청
+            {
+                HandleTrayCommand(e.user.code);
+                continue;
+            }
+
             if (AnyUiOpen())   // 패널 · 쪽지가 열려 있을 때만 ImGui에 입력 전달
             {
                 // 클릭 통과가 막 풀린 창은 마우스 이동을 못 받아 ImGui가 옛 위치를 들고 있다
@@ -318,7 +339,66 @@ namespace vc::app
     void Game::UpdateClickThrough(bool overPanel, SDL_FPoint mouse)
     {
         const bool overScene = m_scene.HitTest(mouse).kind != StripHit::Kind::None;
-        m_strip.SetClickThrough(!overPanel && !overScene);   // 아무것도 없으면 바탕화면으로
+        // 아무것도 없으면 바탕화면으로. 설정에서 끄면 띠 전체가 클릭을 받는다
+        m_strip.SetClickThrough(m_display.clickThrough && !overPanel && !overScene);
+    }
+
+    // ───────── 설정 · 창 ─────────
+
+    void Game::HandleTrayCommand(Sint32 command)
+    {
+        switch (command)
+        {
+        case platform::TrayIcon::kToggleVisible: m_userHidden = !m_userHidden; break;
+        case platform::TrayIcon::kToggleOnTop:   m_display.alwaysOnTop = !m_display.alwaysOnTop; break;   // 설정에도 저장된다
+        default: break;
+        }
+    }
+
+    void Game::ApplyWindowSettings()
+    {
+        // 둘 다 바뀔 때만 실제로 OS를 부른다
+        m_strip.SetAlwaysOnTop(m_display.alwaysOnTop);
+        m_strip.SetOpacity(m_display.opacity);   // 패널에도 적용 (슬라이더를 끌며 바로 보이게)
+        m_tray.SetOnTopChecked(m_display.alwaysOnTop);
+        m_tray.SetVisibleChecked(!m_userHidden);
+    }
+
+    void Game::UpdateVisibility(Uint64 nowNs)
+    {
+        if (!m_display.autoHideFullscreen)
+        {
+            m_autoHidden = false;   // 설정을 끄면 바로 다시 보이게
+        }
+        else if (nowNs >= m_nextFullscreenCheckNs)
+        {
+            m_nextFullscreenCheckNs = nowNs + kFullscreenCheckNs;
+            m_autoHidden = platform::IsFullscreenAppRunning();
+        }
+
+        SDL_Window* window = m_strip.GetWindow();
+        const bool wantHidden = m_userHidden || m_autoHidden;
+        const bool isHidden = (SDL_GetWindowFlags(window) & SDL_WINDOW_HIDDEN) != 0;
+        if (wantHidden == isHidden) return;
+
+        if (wantHidden)
+        {
+            SDL_HideWindow(window);
+        }
+        else
+        {
+            SDL_ShowWindow(window);
+            m_strip.DockToWorkArea();   // 숨어 있는 동안 작업 표시줄 · 해상도가 바뀌었을 수 있다
+        }
+    }
+
+    void Game::SaveSettingsIfChanged(bool force)
+    {
+        if (m_display == m_savedDisplay) return;
+        if (!force && ImGui::IsAnyItemActive()) return;   // 슬라이더를 끄는 중이면 놓은 뒤에 한 번만
+
+        if (SaveSettings(m_settingsPath, m_display)) m_savedDisplay = m_display;
+        else SDL_Log("[settings] save failed: %s", m_settingsPath.string().c_str());
     }
 
     void Game::Render(const StripLayout& layout, double appTime, sim::TimeSec nowSec)

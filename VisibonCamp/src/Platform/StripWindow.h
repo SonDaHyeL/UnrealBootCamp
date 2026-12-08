@@ -39,6 +39,9 @@ namespace vc::platform
         // 지금은 main에서 히트 영역(사각형) 밖일 때 켠다. 스프라이트가 생기면 알파 마스크로 정밀 판정 예정.
         void SetClickThrough(bool enabled);
 
+        // 설정 탭 · 트레이에서. 둘 다 값이 바뀔 때만 OS를 부른다 (매 프레임 불러도 됨)
+        void SetAlwaysOnTop(bool on);
+        void SetOpacity(float opacity);    // 창 전체 불투명도 0.5 ~ 1.0 (투명 픽셀은 그대로 투명)
 
         // 창 전체 = 패널 + 머리 공간 + 띠. 아래(띠)는 그대로 두고 위로 늘어난다 (작업 표시줄 위에 다시 붙인다)
         void SetPanelHeight(int height);   // 0이면 패널 닫힘
@@ -58,5 +61,10 @@ namespace vc::platform
 
         void* m_hwnd = nullptr; //실제 타입은 HWND
         bool m_clickThrough = false;
+        bool m_alwaysOnTop = true;
+        unsigned char m_alpha = 255;   // SetLayeredWindowAttributes에 넘긴 마지막 값
     };
+
+    // 전체화면 앱(독점 전체화면 게임 · 전체화면 영상 · 발표 모드)이 앞에 있나 (Win32 SHQueryUserNotificationState)
+    bool IsFullscreenAppRunning();
 }

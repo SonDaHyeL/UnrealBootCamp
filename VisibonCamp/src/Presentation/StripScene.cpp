@@ -28,6 +28,7 @@ namespace vc::presentation
         constexpr float kWalkRangeMax = 1500.0f;
         // 돌아다닐 때: 범위 안의 아무 지점을 골라 걸어가고, 닿으면 또 다른 지점을 고른다 (서로 오가며 마주친다)
         constexpr float kHomeFireGap = 75.0f;   // 원정에서 돌아와 설 자리가 모닥불에서 떨어질 최소 거리
+        constexpr float kHomeSpread = 90.0f;    // 그 바깥으로 흩어지는 폭 (사람이 많아 걷는 범위가 넓어져도 모닥불 곁에 선다)
 
         float GetWalkRange(int count)
         {
@@ -238,7 +239,8 @@ namespace vc::presentation
             leaving.walker.WalkTo(m_layout.width + kSpriteDrawSize);
             leaving.sheet = view.sprites[static_cast<int>(vc::sim::SpritePose::Walk)].sheet;
             leaving.tint = view.tint;   // Camp에서는 이미 빠졌으니 그림을 정할 때 기억해 둔 색으로
-            leaving.bottomY = view.rect.y;
+            // (높이는 그릴 때 그 프레임의 배치로 정한다: view.rect는 첫 Update 전엔 0이라,
+            //  켜자마자 계약이 끝난 용병이 허공에 떠서 걸어 나가곤 했다)
             if (leaving.sheet) m_departing.push_back(leaving);
         }
 
@@ -298,7 +300,12 @@ namespace vc::presentation
             m_views[i].contracted = camp.GetAdventurer(i).contracted;
         }
         // 떠나는 사람: 화면 밖에 닿으면 지운다
-        for (Departing& leaving : m_departing) leaving.walker.Update(dt);
+        // 목표는 매 프레임 지금 화면 폭으로 (첫 Update 전에 떠나면 m_layout.width가 아직 0이라서)
+        for (Departing& leaving : m_departing)
+        {
+            leaving.walker.WalkTo(offscreenX);
+            leaving.walker.Update(dt);
+        }
         std::erase_if(m_departing, [](const Departing& d) { return d.walker.HasArrived(); });
 
         const float walkRange = GetWalkRange(static_cast<int>(m_views.size()));
@@ -308,12 +315,14 @@ namespace vc::presentation
             // 모두 같은 범위(모닥불 ± walkRange) 안을 자유롭게 돌아다닌다
             view.walker.minX = layout.fireCenterX - walkRange;
             view.walker.maxX = layout.fireCenterX + walkRange;
-            // 원정에서 돌아와 설 자리: 범위 안 아무 곳 (모닥불과는 겹치지 않게). 돌아오기 시작하는 순간에만 쓴다
+            // 원정에서 돌아오거나 새로 온 사람이 설 자리: 모닥불 곁 (모닥불과는 겹치지 않게). 돌아오기 시작하는 순간에만 쓴다
+            // (걷는 범위 전체에서 고르면 사람이 많을 때 왼쪽 끝까지 달려가 인사한다)
             float homeX = layout.fireCenterX;
             if (view.visual == Visual::Away)
             {
                 const float side = (RandomRange(0.0, 1.0) < 0.5) ? -1.0f : 1.0f;
-                homeX += side * static_cast<float>(RandomRange(kHomeFireGap, std::max(kHomeFireGap, walkRange * 0.7f)));
+                const float spread = std::min(kHomeSpread, std::max(0.0f, walkRange - kHomeFireGap));   // 걷는 범위는 넘지 않게
+                homeX += side * static_cast<float>(RandomRange(kHomeFireGap, kHomeFireGap + spread));
             }
             const AdventurerState simState = camp.GetAdventurer(i).state;
             const bool talking = IsInTalk(i);
@@ -1036,7 +1045,8 @@ namespace vc::presentation
             const float drawX = ToScreenX(leaving.walker.centerX - kSpriteDrawSize * 0.5f);
             const SDL_Color lit = LitColor(leaving.tint, light, drawX + kSpriteDrawSize * 0.5f, fireX);
             leaving.sheet->SetTint(lit.r, lit.g, lit.b);
-            leaving.sheet->Draw(r, leaving.walker.GetCurrentFrame(leaving.sheet->GetFrameCount()), drawX, leaving.bottomY,
+            leaving.sheet->Draw(r, leaving.walker.GetCurrentFrame(leaving.sheet->GetFrameCount()), drawX,
+                l.fireBottomY - kSpriteDrawSize,   // 모험가와 같은 바닥 (Update의 view.rect.y와 같은 식)
                 static_cast<float>(kPixelScale), leaving.walker.IsFacingLeft());
         }
 

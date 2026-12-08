@@ -54,6 +54,7 @@
     <ClCompile Include="src\Data\DataLoader.cpp" />
     <ClCompile Include="src\Presentation\CampPanel.cpp" />
     <ClCompile Include="src\App\Game.cpp" />
+    <ClCompile Include="src\App\SettingsFile.cpp" />
     <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
     <ClCompile Include="src\Presentation\StripScene.cpp" />
     <ClCompile Include="src\Presentation\BackgroundLayer.cpp" />
@@ -104,6 +105,7 @@
     <ClInclude Include="src\Data\DataLoader.h" />
     <ClInclude Include="src\Presentation\CampPanel.h" />
     <ClInclude Include="src\App\Game.h" />
+    <ClInclude Include="src\App\SettingsFile.h" />
     <ClInclude Include="src\Presentation\ImGuiLayer.h" />
     <ClInclude Include="src\Presentation\StripScene.h" />
     <ClInclude Include="src\Presentation\DisplaySettings.h" />

@@ -189,7 +189,6 @@ namespace vc::presentation
             Walker walker;
             const SpriteSheet* sheet = nullptr;   // 걷기 그림
             SDL_Color tint{ 255, 255, 255, 255 };
-            float bottomY = 0.0f;                 // 그림 위쪽 y (view.rect.y)
         };
         std::vector<Departing> m_departing;
         StripLayout m_layout;

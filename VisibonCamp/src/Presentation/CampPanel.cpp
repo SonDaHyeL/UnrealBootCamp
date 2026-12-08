@@ -1077,11 +1077,27 @@ namespace vc::presentation
             ImGui::EndChild();
         }
 
-        // ─────────────────────────── 페이지: 보기 ───────────────────────────
+        // ─────────────────────────── 페이지: 설정 ───────────────────────────
+        // 바꾸면 바로 적용되고 settings.json에 저장된다 (Game이 바뀐 것을 보고 저장)
 
         void DrawDisplayPage(DisplaySettings& display, float currentHour)
         {
-            ImGui::TextUnformatted("배경 (화면을 얼마나 가릴지 직접 비교해 보세요)");
+            ImGui::SeparatorText("창");
+            ImGui::Checkbox("항상 위: 다른 창보다 앞에 둔다", &display.alwaysOnTop);
+            ImGui::Checkbox("빈 곳 클릭은 바탕화면으로", &display.clickThrough);
+            if (!display.clickThrough)
+            {
+                ImGui::SameLine();
+                ImGui::TextDisabled("(띠 전체가 클릭을 막아요)");
+            }
+            int opacityPercent = static_cast<int>(display.opacity * 100.0f + 0.5f);
+            if (ImGui::SliderInt("불투명도", &opacityPercent, static_cast<int>(kMinOpacity * 100.0f), 100, "%d%%"))
+            {
+                display.opacity = static_cast<float>(opacityPercent) / 100.0f;
+            }
+            ImGui::Checkbox("전체화면 앱(게임 · 영상 · 발표) 중엔 숨기기", &display.autoHideFullscreen);
+
+            ImGui::SeparatorText("배경 (화면을 얼마나 가릴지 직접 비교해 보세요)");
             ImGui::Checkbox("조명: 시간대에 따라 빛의 색 (화면은 가리지 않음)", &display.lighting);
             ImGui::Checkbox("땅: 캠프 아래 한 줄", &display.ground);
             ImGui::Checkbox("하늘: 아래에서 위로 옅어짐 (가장 많이 가림)", &display.sky);
@@ -1092,8 +1108,8 @@ namespace vc::presentation
             ImGui::Checkbox("해 · 달: 시각에 따라 머리 공간을 가로지름", &display.skyBodies);
             ImGui::Checkbox("새: 낮에 가끔 머리 공간을 날아감", &display.birds);
             ImGui::EndDisabled();
-            ImGui::Separator();
 
+            ImGui::SeparatorText("시간");
             const int hour = static_cast<int>(currentHour);
             const int minute = static_cast<int>((currentHour - hour) * 60.0f);
             ImGui::Text("지금 보이는 시각: %02d:%02d", hour, minute);
@@ -1264,7 +1280,7 @@ namespace vc::presentation
             { PanelTab::Build,      "건설", IM_COL32(122,  90,  46, 255) },
             { PanelTab::Records,    "기록", IM_COL32(61,  82, 118, 255) },
             { PanelTab::Legend,     "전설", IM_COL32(176, 138,  46, 255) },
-            { PanelTab::Display,    "보기", IM_COL32(94,  82,  72, 255) },
+            { PanelTab::Display,    "설정", IM_COL32(94,  82,  72, 255) },
         };
 
         // color를 toward 쪽으로 t만큼 섞는다 (안 고른 책갈피 = 살짝 바랜 색)

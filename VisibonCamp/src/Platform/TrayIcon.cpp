@@ -1,5 +1,4 @@
 ﻿#include "TrayIcon.h"
-#include "StripWindow.h"
 
 
 namespace {
@@ -28,12 +27,14 @@ namespace vc::platform {
     void TrayIcon::Destroy()
     {
         if (m_tray) { SDL_DestroyTray(m_tray); m_tray = nullptr; }
-        m_strip = nullptr;
+        m_visibleEntry = nullptr;   // 메뉴 항목은 트레이와 함께 사라진다
+        m_onTopEntry = nullptr;
     }
 
-    bool TrayIcon::Create(StripWindow& strip)
+    bool TrayIcon::Create()
     {
-        m_strip = &strip;
+        m_eventType = SDL_RegisterEvents(1);   // 실패하면 0 → 메뉴의 보이기 · 항상 위는 아무 일도 안 함
+        if (m_eventType == 0) SDL_Log("SDL_RegisterEvents failed: %s", SDL_GetError());
 
         SDL_Surface* icon = CreatePlaceholderIcon();   // 아래 4) 참고
         m_tray = SDL_CreateTray(icon, "Visibon Camp");
@@ -43,14 +44,16 @@ namespace vc::platform {
         SDL_TrayMenu* menu = SDL_CreateTrayMenu(m_tray);
         if (!menu) { SDL_Log("SDL_CreateTrayMenu failed: %s", SDL_GetError()); return false; }
 
-        SDL_TrayEntry* visible = SDL_InsertTrayEntryAt(menu, -1, "캠프 보이기",
+        m_visibleEntry = SDL_InsertTrayEntryAt(menu, -1, "캠프 보이기",
             SDL_TRAYENTRY_CHECKBOX | SDL_TRAYENTRY_CHECKED);
-        SDL_SetTrayEntryCallback(visible, &TrayIcon::OnToggleVisible, this);
+        SDL_SetTrayEntryCallback(m_visibleEntry, &TrayIcon::OnToggleVisible, this);
+        m_visibleChecked = true;
 
-        // "항상 위"도 같은 방식으로
-        SDL_TrayEntry* onTop = SDL_InsertTrayEntryAt(menu, -1, "항상 위",
+        // "항상 위"도 같은 방식으로 (실제 값은 Game이 SetOnTopChecked로 맞춘다)
+        m_onTopEntry = SDL_InsertTrayEntryAt(menu, -1, "항상 위",
             SDL_TRAYENTRY_CHECKBOX | SDL_TRAYENTRY_CHECKED);
-        SDL_SetTrayEntryCallback(onTop, &TrayIcon::OnToggleOnTop, this);
+        SDL_SetTrayEntryCallback(m_onTopEntry, &TrayIcon::OnToggleOnTop, this);
+        m_onTopChecked = true;
 
         SDL_InsertTrayEntryAt(menu, -1, nullptr, SDL_TRAYENTRY_BUTTON);  // 구분선
 
@@ -59,20 +62,44 @@ namespace vc::platform {
         return true;
     }
 
-    //보이기 끄기 콜백
+    void TrayIcon::SetVisibleChecked(bool checked)
+    {
+        // 클릭하면 SDL이 체크를 먼저 바꿔 놓으므로, 기억한 값과 다를 때 다시 맞춘다
+        if (!m_visibleEntry || checked == m_visibleChecked) return;
+        SDL_SetTrayEntryChecked(m_visibleEntry, checked);
+        m_visibleChecked = checked;
+    }
+
+    void TrayIcon::SetOnTopChecked(bool checked)
+    {
+        if (!m_onTopEntry || checked == m_onTopChecked) return;
+        SDL_SetTrayEntryChecked(m_onTopEntry, checked);
+        m_onTopChecked = checked;
+    }
+
+    void TrayIcon::PushCommand(Command command) const
+    {
+        if (m_eventType == 0) return;
+        SDL_Event e{};
+        e.type = m_eventType;
+        e.user.code = command;
+        SDL_PushEvent(&e);
+    }
+
+    //보이기 끄기 콜백: Game이 m_userHidden을 뒤집는다
     void SDLCALL TrayIcon::OnToggleVisible(void* userdata, SDL_TrayEntry* entry)
     {
         auto* self = static_cast<TrayIcon*>(userdata);
-        // 클릭되면 SDL이 체크 상태를 이미 바꿔놓음 → 바뀐 값을 읽어서 반영
-        if (SDL_GetTrayEntryChecked(entry)) SDL_ShowWindow(self->m_strip->GetWindow());
-        else                                SDL_HideWindow(self->m_strip->GetWindow());
+        self->m_visibleChecked = SDL_GetTrayEntryChecked(entry);   // SDL이 이미 바꿔 놓은 체크
+        self->PushCommand(kToggleVisible);
     }
 
-    //항상 위 토글 콜백
+    //항상 위 토글 콜백: Game이 설정의 alwaysOnTop을 뒤집는다
     void SDLCALL TrayIcon::OnToggleOnTop(void* userdata, SDL_TrayEntry* entry)
     {
         auto* self = static_cast<TrayIcon*>(userdata);
-        SDL_SetWindowAlwaysOnTop(self->m_strip->GetWindow(), SDL_GetTrayEntryChecked(entry));
+        self->m_onTopChecked = SDL_GetTrayEntryChecked(entry);
+        self->PushCommand(kToggleOnTop);
     }
 
 

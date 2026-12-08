@@ -48,6 +48,12 @@ namespace vc::app
         void Save() const;
         void StartNewLegend();   // 전설로 남긴 직후: 패널 · 장면 초기화
 
+        // ── 설정 · 창 ──
+        void HandleTrayCommand(Sint32 command);
+        void ApplyWindowSettings();             // 설정 값 → 창 (항상 위 · 투명도) · 트레이 체크
+        void UpdateVisibility(Uint64 nowNs);    // 트레이 숨김 · 전체화면 자동 숨김 → 창 보이기/숨기기
+        void SaveSettingsIfChanged(bool force); // force=false면 슬라이더를 끄는 동안엔 미룬다
+
         SDL_FRect PanelRect(const presentation::StripLayout& layout) const;
 
         // ※ 정리 순서는 Shutdown에서 직접 정한다 (멤버 소멸 순서에 기대지 않음)
@@ -56,7 +62,12 @@ namespace vc::app
         presentation::ImGuiLayer m_imgui;
         presentation::StripScene m_scene;
         presentation::BackgroundLayer m_background;   // 배경
-        presentation::DisplaySettings m_display;
+        presentation::DisplaySettings m_display;        // 설정 탭이 바꾸는 값 (settings.json)
+        presentation::DisplaySettings m_savedDisplay;   // 마지막으로 파일에 쓴 값 (바뀌었나 비교용)
+        std::filesystem::path m_settingsPath;
+        bool m_userHidden = false;          // 트레이에서 "캠프 보이기"를 끔
+        bool m_autoHidden = false;          // 전체화면 앱 때문에 숨김
+        Uint64 m_nextFullscreenCheckNs = 0;
         presentation::SkyLayer m_sky;                 // 머리 공간: 해 · 달 · 새
         sim::Camp m_camp;
         presentation::CampPanelState m_panelState;
