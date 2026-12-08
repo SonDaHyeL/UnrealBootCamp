@@ -152,6 +152,31 @@ namespace vc::presentation
     void ImGuiLayer::EndFrame(SDL_Renderer* r)
     {
         ImGui::Render();
-        ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), r);
+        ImDrawData* data = ImGui::GetDrawData();
+
+        // 맨 앞 층을 잠깐 빼고 그린다 (Render가 마지막에 붙여 둔다)
+        ImDrawList* foreground = ImGui::GetForegroundDrawList();
+        ImVector<ImDrawList*> all = data->CmdLists;
+        data->CmdLists.find_erase(foreground);
+        data->CmdListsCount = data->CmdLists.Size;
+        ImGui_ImplSDLRenderer3_RenderDrawData(data, r);
+        data->CmdLists = all;
+        data->CmdListsCount = all.Size;
+        m_foregroundPending = all.contains(foreground);
+    }
+
+    void ImGuiLayer::RenderForeground(SDL_Renderer* r)
+    {
+        if (!m_foregroundPending) return;
+        m_foregroundPending = false;
+
+        ImDrawData* data = ImGui::GetDrawData();
+        ImVector<ImDrawList*> all = data->CmdLists;
+        data->CmdLists.clear();
+        data->CmdLists.push_back(ImGui::GetForegroundDrawList());
+        data->CmdListsCount = 1;
+        ImGui_ImplSDLRenderer3_RenderDrawData(data, r);   // 텍스처 갱신은 EndFrame에서 이미 끝났다
+        data->CmdLists = all;
+        data->CmdListsCount = all.Size;
     }
 }

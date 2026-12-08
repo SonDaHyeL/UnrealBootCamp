@@ -19,9 +19,13 @@ namespace vc::presentation
         void ProcessEvent(const SDL_Event& e);
 
         void BeginFrame();                   // NewFrame
-        void EndFrame(SDL_Renderer* r);      // Render + 실제 그리기
+        // Render + 창들 그리기. 맨 앞 층(GetForegroundDrawList: 말풍선)은 빼 두었다가 RenderForeground에서 그린다
+        // → 그 사이에 SDL로 그린 것(오른쪽 위 버튼 · 탭) 위로 말풍선이 올라온다
+        void EndFrame(SDL_Renderer* r);
+        void RenderForeground(SDL_Renderer* r);   // EndFrame 다음에 (같은 프레임)
 
     private:
         bool m_ready = false;
+        bool m_foregroundPending = false;   // EndFrame이 맨 앞 층을 남겨 두었나
     };
 }

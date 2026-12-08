@@ -131,6 +131,89 @@ namespace vc::presentation
             const float h = static_cast<float>(sheet.GetFrameHeight() - 2) * s;
             return SDL_FRect{ centerX - w * 0.5f, bottomY - 2.0f * s - h, w, h };
         }
+
+        // 머리 위 느낌표 (정리할 게 있다). 노란 '!' + 짙은 테두리, 아래 끝 = bottomY. 천천히 위아래로 떠 있다
+        // 스스로 빛나는 표시라 조명을 받지 않는다 (밤에도 보이게)
+        void DrawAlertMark(SDL_Renderer* r, float centerX, float bottomY, double appTime)
+        {
+            static constexpr const char* kMark[] = {
+                "OOO",
+                "OYO",
+                "OYO",
+                "OYO",
+                "OOO",
+                "OYO",
+                "OOO",
+            };
+            constexpr int kRows = 7;
+            const float s = static_cast<float>(kPixelScale);
+            const float bob = (std::fmod(appTime, 1.2) < 0.6) ? 0.0f : s;   // 1도트씩 오르내림
+            const float left = centerX - 1.5f * s;
+            const float top = bottomY - kRows * s - bob;
+
+            for (int row = 0; row < kRows; ++row)
+            {
+                for (int col = 0; col < 3; ++col)
+                {
+                    const char c = kMark[row][col];
+                    if (c == 'O') SDL_SetRenderDrawColor(r, 60, 36, 18, 255);
+                    else SDL_SetRenderDrawColor(r, 255, 214, 72, 255);
+                    const SDL_FRect dot{ left + col * s, top + row * s, s, s };
+                    SDL_RenderFillRect(r, &dot);
+                }
+            }
+        }
+
+        // 정리 대기 중인 전리품 주머니 (7x7 도트, 아래 끝 = bottomY). 끈 위로 금빛이 반짝이고 가끔 들썩인다
+        void DrawLootPouch(SDL_Renderer* r, float x, float bottomY, double appTime, const Lighting& light, float fireX)
+        {
+            static constexpr const char* kPouch[] = {
+                "..D.D..",
+                "...T...",
+                ".BBBBB.",
+                "BBbBBBB",
+                "BbBBBBB",
+                "BBBBBBd",
+                ".BBBBd.",
+            };
+            constexpr int kRows = 7;
+            const float s = static_cast<float>(kPixelScale);
+
+            // 2초에 한 번 톡 튀어 오른다 (1도트)
+            const double phase = std::fmod(appTime, 2.0);
+            const float hop = (phase < 0.25) ? s : 0.0f;
+            const float top = bottomY - kRows * s - hop;
+            const float centerX = x + 3.5f * s;
+
+            for (int row = 0; row < kRows; ++row)
+            {
+                for (int col = 0; kPouch[row][col] != '\0'; ++col)
+                {
+                    SDL_Color base{};
+                    switch (kPouch[row][col])
+                    {
+                    case 'B': base = { 150, 100, 50, 255 }; break;   // 가죽
+                    case 'b': base = { 196, 146, 84, 255 }; break;   // 밝은 면
+                    case 'd': base = { 104, 68, 34, 255 }; break;    // 그늘
+                    case 'D': base = { 90, 60, 30, 255 }; break;     // 묶은 끈
+                    case 'T': base = { 214, 176, 88, 255 }; break;   // 금빛 매듭
+                    default: continue;
+                    }
+                    const SDL_Color c = LitColor(base, light, centerX, fireX);
+                    SDL_SetRenderDrawColor(r, c.r, c.g, c.b, 255);
+                    const SDL_FRect dot{ x + col * s, top + row * s, s, s };
+                    SDL_RenderFillRect(r, &dot);
+                }
+            }
+
+            // 입구 위로 금화가 반짝 (밤에도 보이게 조명을 받지 않는다)
+            if (std::fmod(appTime, 1.4) < 0.7)
+            {
+                SDL_SetRenderDrawColor(r, 255, 226, 120, 255);
+                const SDL_FRect glint{ x + 5.0f * s, top - s, s, s };
+                SDL_RenderFillRect(r, &glint);
+            }
+        }
     }
 
     // ───────── 준비 & 정리 ─────────
@@ -1084,15 +1167,11 @@ namespace vc::presentation
                     view.walker.IsFacingLeft());
             }
 
-            // 돌아와서 정리 대기 중이면 발밑에 전리품 가방 (조명을 받는다)
+            // 돌아와서 정리 대기 중이면 발밑에 전리품 주머니 (조명을 받는다, 눈에 띄게 살짝 들썩인다)
             if (view.visual == Visual::Patrol && adventurer.state == AdventurerState::Returned)
             {
-                const SDL_FRect bag{ drawX + view.rect.w - 6.0f * kPixelScale,
-                                     l.fireBottomY - 7.0f * kPixelScale,
-                                     6.0f * kPixelScale, 6.0f * kPixelScale };
-                const SDL_Color bagColor = LitColor({ 196, 150, 60, 255 }, light, drawX, fireX);
-                SDL_SetRenderDrawColor(r, bagColor.r, bagColor.g, bagColor.b, 255);   // 색 정하기
-                SDL_RenderFillRect(r, &bag);                                          // 실제로 칠하기
+                DrawLootPouch(r, drawX + view.rect.w - 8.0f * kPixelScale, l.fireBottomY, appTime, light, fireX);
+                DrawAlertMark(r, drawX + view.rect.w * 0.5f, view.rect.y + kPixelScale, appTime);
             }
 
             // 용병: 머리 위에 작은 금화 (계약하면 초록 테두리)
@@ -1156,6 +1235,19 @@ namespace vc::presentation
             m_hoverSince = appTime;
         }
         m_hoverX = mouse.x;
+        m_hoverHud = false;
+    }
+
+    void StripScene::UpdateHudHover(std::string text, float anchorRight, float centerY, double appTime)
+    {
+        if (text != m_hoverText)
+        {
+            m_hoverText = std::move(text);
+            m_hoverSince = appTime;
+        }
+        m_hoverX = anchorRight;
+        m_hoverY = centerY;
+        m_hoverHud = true;
     }
 
     bool StripScene::IsHoverVisible(double appTime) const
@@ -1207,9 +1299,20 @@ namespace vc::presentation
         // 마우스를 올린 물체의 말풍선 (마지막에 그려서 맨 위에)
         if (IsHoverVisible(appTime))
         {
-            const float width = ImGui::CalcTextSize(m_hoverText.c_str()).x + 12.0f;   // 말풍선 좌우 여백 포함
-            const float x = SDL_clamp(m_hoverX + 10.0f, 4.0f, m_layout.width - width - 4.0f);
-            DrawSpeechBubble(drawList, x, m_layout.bubbleY, m_hoverText.c_str(), 1.0f);
+            const ImVec2 textSize = ImGui::CalcTextSize(m_hoverText.c_str());
+            const float width = textSize.x + 12.0f;   // 말풍선 좌우 여백 포함
+            if (m_hoverHud)
+            {
+                // 탭 바로 왼쪽, 그 줄 높이에 (꼬리 없이)
+                const float x = SDL_max(4.0f, m_hoverX - width - 6.0f);
+                const float y = m_hoverY - (textSize.y + 6.0f) * 0.5f;
+                DrawSpeechBubble(drawList, x, y, m_hoverText.c_str(), 1.0f, false);
+            }
+            else
+            {
+                const float x = SDL_clamp(m_hoverX + 10.0f, 4.0f, m_layout.width - width - 4.0f);
+                DrawSpeechBubble(drawList, x, m_layout.bubbleY, m_hoverText.c_str(), 1.0f);
+            }
         }
     }
 

@@ -243,7 +243,7 @@ namespace vc::presentation
         }
     }
 
-    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha)
+    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha, bool tail)
     {
         const ImVec2 textSize = ImGui::CalcTextSize(text);
         const float padX = 6.0f;
@@ -260,8 +260,11 @@ namespace vc::presentation
 
         drawList->AddRectFilled(min, max, background, 4.0f);
         drawList->AddRect(min, max, border, 4.0f);
-        drawList->AddTriangleFilled(ImVec2(min.x + 6.0f, max.y - 1.0f), ImVec2(min.x + 14.0f, max.y - 1.0f),
-            ImVec2(min.x + 1.0f, max.y + 6.0f), background);
+        if (tail)
+        {
+            drawList->AddTriangleFilled(ImVec2(min.x + 6.0f, max.y - 1.0f), ImVec2(min.x + 14.0f, max.y - 1.0f),
+                ImVec2(min.x + 1.0f, max.y + 6.0f), background);
+        }
         drawList->AddText(ImVec2(min.x + padX, min.y + padY), withAlpha(40, 30, 20, 255), text);
     }
 

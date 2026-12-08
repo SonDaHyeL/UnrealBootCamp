@@ -26,7 +26,7 @@ namespace vc::presentation
     
     
     // 말풍선: (x, y)가 왼쪽 위. alpha(0~1)로 흐려짐. ImGui::NewFrame() ~ Render() 사이에서 호출
-    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha);
+    void DrawSpeechBubble(ImDrawList* drawList, float x, float y, const char* text, float alpha, bool tail = true);
 
     // 천막 (캠프 단계부터)
     void DrawPlaceholderTent(SDL_Renderer* r, 

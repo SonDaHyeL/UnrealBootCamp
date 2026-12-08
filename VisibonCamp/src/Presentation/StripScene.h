@@ -87,6 +87,8 @@ namespace vc::presentation
 
         // 마우스를 올린 물체의 말풍선 (건물 · 유물 진열대). enabled = false면 끈다 (패널 위 등)
         void UpdateHover(const vc::sim::Camp& camp, SDL_FPoint mouse, bool enabled, double appTime);
+        // 오른쪽 위 탭(재화 등) 말풍선: UpdateHover 대신 부른다. anchorRight 왼쪽, centerY에 세로 가운데로 띄운다
+        void UpdateHudHover(std::string text, float anchorRight, float centerY, double appTime);
 
         // 지은 시설의 지금 화면 x (그림 가운데, 카메라 적용). 안 지어졌으면 false. 마지막 Update 기준
         bool GetBuildingScreenX(int facilityIndex, float& outX) const;
@@ -216,6 +218,8 @@ namespace vc::presentation
 
         std::string m_hoverText;      // 띄울 글 (비어 있으면 없음)
         float m_hoverX = 0.0f;        // 마우스의 화면 x
+        bool m_hoverHud = false;      // 탭 말풍선이면 m_hoverX = 탭 왼쪽 끝, m_hoverY = 세로 가운데 (꼬리 없음)
+        float m_hoverY = 0.0f;
         double m_hoverSince = 0.0;    // 지금 대상 위에 올라온 시각 (잠깐 머물러야 뜬다)
         bool IsHoverVisible(double appTime) const;
 

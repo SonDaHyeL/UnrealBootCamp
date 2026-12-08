@@ -22,6 +22,10 @@ namespace vc::presentation
     void DrawResourceTab(SDL_Renderer* r, const SDL_FRect& rect, const vc::sim::ResourceBag& inventory,
         bool open, bool hover);
 
+    // 마우스(p)가 올라간 줄의 자원과 그 줄의 세로 가운데 (말풍선 자리). 탭 밖이면 false
+    bool ResourceTabRowAt(const SDL_FRect& rect, bool open, SDL_FPoint p,
+        vc::sim::Resource& outResource, float& outCenterY);
+
     // ── 일지 버튼: 재화 탭 왼쪽의 같은 양피지 탭. 두루마리 아이콘 + 안 읽은 줄 수(빨간 숫자, 0이면 안 보임) ──
     SDL_FRect JournalButtonRect(float right, float centerY, int unread);
     void DrawJournalButton(SDL_Renderer* r, const SDL_FRect& rect, int unread, bool open, bool hover);

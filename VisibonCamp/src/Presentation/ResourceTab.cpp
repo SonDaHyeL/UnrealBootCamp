@@ -293,6 +293,17 @@ namespace vc::presentation
         }
     }
 
+    bool ResourceTabRowAt(const SDL_FRect& rect, bool open, SDL_FPoint p, Resource& outResource, float& outCenterY)
+    {
+        if (!SDL_PointInRectFloat(&p, &rect)) return false;
+        const int rows = open ? kResourceCount : 1;
+        const float rowH = static_cast<float>(kRowDots) * kDot;
+        const int row = std::clamp(static_cast<int>((p.y - rect.y - kDot) / rowH), 0, rows - 1);   // 테두리는 가까운 줄로
+        outResource = open ? kOpenOrder[row] : Resource::Gold;
+        outCenterY = rect.y + kDot + (static_cast<float>(row) + 0.5f) * rowH;
+        return true;
+    }
+
     // ───────── 원정 탭 ─────────
 
     SDL_FRect ExpeditionTabRect(float right, float centerY)

@@ -471,7 +471,18 @@ namespace vc::app
             const bool overHud = m_menuHover || m_settingsHover || m_resourceHover || m_journalHover || m_expeditionHover;   // 오른쪽 위 버튼 · 탭들
             const bool overPanel = IsOverUi(layout, mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
-            m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
+            sim::Resource hoverResource{};
+            float hoverRowY = 0.0f;
+            if (!overPanel && presentation::ResourceTabRowAt(resourceTab, m_resourcesOpen, mouse, hoverResource, hoverRowY))
+            {
+                // 재화 탭: 올린 줄의 자원 이름과 양
+                m_scene.UpdateHudHover(std::string(sim::GetResourceName(hoverResource)) + " " +
+                    std::to_string(m_camp.GetInventory()[hoverResource]), resourceTab.x, hoverRowY, appTime);
+            }
+            else
+            {
+                m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
+            }
             UpdateClickThrough(overPanel || overHud, mouse);   // 버튼 · 탭 위에선 클릭을 받는다
 
             Render(layout, appTime, nowSec);
@@ -764,6 +775,7 @@ namespace vc::app
         presentation::DrawJournalButton(r, JournalButtonRect(layout), m_journalUnread, m_journalOpen, m_journalHover);
         presentation::DrawExpeditionTab(r, ExpeditionTabRect(layout), m_camp.GetExpeditions(), nowSec, m_expeditionHover);
 
+        m_imgui.RenderForeground(r);   // 말풍선은 버튼 · 탭보다 위에 (ImGui 프레임이 없었으면 아무것도 안 한다)
         SDL_RenderPresent(r);
     }
 
