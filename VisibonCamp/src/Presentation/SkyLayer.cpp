@@ -212,6 +212,22 @@ namespace vc::presentation
         }
     }
 
+    bool SkyLayer::GetFlyerScreenX(bool dragon, float& outX) const
+    {
+        float sum = 0.0f;
+        int count = 0;
+        for (const Bird& bird : m_birds)
+        {
+            if (bird.dragon != dragon) continue;
+            // bird.x는 그림 왼쪽 끝 → 가운데로 (새 5도트, 용 16도트)
+            sum += bird.x + (dragon ? kDragonWidth : 5.0f * kBirdScale) * 0.5f;
+            ++count;
+        }
+        if (count == 0) return false;
+        outX = sum / static_cast<float>(count);   // 새 떼는 무리의 가운데
+        return true;
+    }
+
     void SkyLayer::Draw(SDL_Renderer* r, const StripLayout& layout, const DisplaySettings& settings,
         float cameraX, double appTime) const
     {

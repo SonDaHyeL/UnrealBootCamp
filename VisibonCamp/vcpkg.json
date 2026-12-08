@@ -7,6 +7,11 @@
       "name": "sdl3-image",
       "features": [ "png" ]
     },
+    {
+      "$comment": "사운드: 여러 소리 섞기 · 볼륨 · 좌우. libvorbis = .ogg 재생 (wav는 기본)",
+      "name": "sdl3-mixer",
+      "features": [ "libvorbis" ]
+    },
     "nlohmann-json",
     {
       "$comment": "sdl3-binding = SDL3 입력,창 연결, sdl3-renderer-binding = SDL_Renderer로 그리기",

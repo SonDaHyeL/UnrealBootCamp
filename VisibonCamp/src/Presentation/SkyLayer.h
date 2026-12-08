@@ -24,6 +24,10 @@ namespace vc::presentation
         void Draw(SDL_Renderer* r, const StripLayout& layout, const DisplaySettings& settings,
             float cameraX, double appTime) const;
 
+        // 지금 날고 있는 새 떼(dragon = false) 또는 용(true)의 화면 x (가운데). 없으면 false
+        // → 앰비언트가 새 소리를 새 떼에 붙여 따라가게 한다
+        bool GetFlyerScreenX(bool dragon, float& outX) const;
+
     private:
         struct Bird
         {

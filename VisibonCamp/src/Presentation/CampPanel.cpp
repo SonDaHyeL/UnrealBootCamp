@@ -1097,6 +1097,19 @@ namespace vc::presentation
             }
             ImGui::Checkbox("전체화면 앱(게임 · 영상 · 발표) 중엔 숨기기", &display.autoHideFullscreen);
 
+            ImGui::SeparatorText("소리");
+            ImGui::Checkbox("음소거", &display.muted);
+            ImGui::BeginDisabled(display.muted);
+            const auto volumeSlider = [](const char* label, float& value)   // 0~1 값을 0~100%로 보여 준다
+            {
+                int percent = static_cast<int>(value * 100.0f + 0.5f);
+                if (ImGui::SliderInt(label, &percent, 0, 100, "%d%%")) value = static_cast<float>(percent) / 100.0f;
+            };
+            volumeSlider("전체 볼륨", display.masterVolume);
+            volumeSlider("효과음", display.sfxVolume);
+            volumeSlider("주변 소리 (모닥불 · 풀벌레)", display.ambientVolume);
+            ImGui::EndDisabled();
+
             ImGui::SeparatorText("배경 (화면을 얼마나 가릴지 직접 비교해 보세요)");
             ImGui::Checkbox("조명: 시간대에 따라 빛의 색 (화면은 가리지 않음)", &display.lighting);
             ImGui::Checkbox("땅: 캠프 아래 한 줄", &display.ground);

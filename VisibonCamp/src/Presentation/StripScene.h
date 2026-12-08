@@ -68,6 +68,7 @@ namespace vc::presentation
         float GetCameraX() const { return m_cameraX; }
         float GetContentLeft() const { return m_contentLeft; }
         float GetContentRight() const { return m_contentRight; }
+        bool IsFlaring(double appTime) const { return appTime < m_flareUntil; }   // 귀환으로 모닥불이 크게 타오르는 중
 
 
         bool HasOverlay(double appTime) const;                      // 말풍선이 떠 있나 (= ImGui 프레임이 필요한가)

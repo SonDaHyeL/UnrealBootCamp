@@ -39,6 +39,11 @@ namespace vc::app
             s.clickThrough       = j.value("clickThrough", s.clickThrough);
             s.opacity            = j.value("opacity", s.opacity);
             s.autoHideFullscreen = j.value("autoHideFullscreen", s.autoHideFullscreen);
+            // 소리
+            s.muted        = j.value("muted", s.muted);
+            s.masterVolume = j.value("masterVolume", s.masterVolume);
+            s.sfxVolume    = j.value("sfxVolume", s.sfxVolume);
+            s.ambientVolume = j.value("ambientVolume", s.ambientVolume);
         }
         catch (const nlohmann::json::exception& e)   // 값의 타입이 틀림 (손으로 고친 파일 등)
         {
@@ -49,6 +54,9 @@ namespace vc::app
         // 범위 밖 값은 잘라 낸다
         s.opacity = std::clamp(s.opacity, presentation::kMinOpacity, 1.0f);
         s.previewHour = std::clamp(s.previewHour, 0.0f, 24.0f);
+        s.masterVolume = std::clamp(s.masterVolume, 0.0f, 1.0f);
+        s.sfxVolume = std::clamp(s.sfxVolume, 0.0f, 1.0f);
+        s.ambientVolume = std::clamp(s.ambientVolume, 0.0f, 1.0f);
         return s;
     }
 
@@ -72,6 +80,11 @@ namespace vc::app
         j["clickThrough"] = s.clickThrough;
         j["opacity"] = s.opacity;
         j["autoHideFullscreen"] = s.autoHideFullscreen;
+
+        j["muted"] = s.muted;
+        j["masterVolume"] = s.masterVolume;
+        j["sfxVolume"] = s.sfxVolume;
+        j["ambientVolume"] = s.ambientVolume;
 
         return core::WriteJsonAtomic(path, j);
     }

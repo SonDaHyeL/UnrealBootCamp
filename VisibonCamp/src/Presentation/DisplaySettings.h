@@ -27,6 +27,12 @@ namespace vc::presentation {
 		float opacity = 1.0f;            // 창 전체 불투명도 kMinOpacity ~ 1.0
 		bool autoHideFullscreen = true;  // 전체화면 앱(게임 · 영상 · 발표)이 앞에 있으면 숨긴다
 
+		// ── 소리 (0~1). 기획서: 기본값은 낮게 ──
+		bool muted = false;
+		float masterVolume = 0.6f;
+		float sfxVolume = 0.7f;
+		float ambientVolume = 0.6f;
+
 		bool operator==(const DisplaySettings&) const = default;   // 바뀌었는지 비교 (저장할 때)
 	};
 }

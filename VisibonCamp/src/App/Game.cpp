@@ -71,24 +71,98 @@ namespace vc::app
             SDL_Log("[세이브] 불러오기 실패 → 새로 시작 (save.json.broken에 보관)");
         }
 
-        // 패널에서 누른 버튼을 캠프에 적용 (저장은 dirty 표시로 루프에서 한 번에)
-        void ApplyPanelAction(sim::Camp& camp, const presentation::PanelAction& action, sim::TimeSec now)
+        presentation::SoundAnchor ParseAnchor(const std::string& s)
         {
-            if (action.startExpedition)     camp.StartExpedition(action.party, action.regionIndex, now);
-            if (action.collect)             camp.Collect(action.adventurerIndex);
-            if (action.buildFacility >= 0)  camp.Build(action.buildFacility);
-            if (action.craftEquipment >= 0) camp.Craft(action.craftEquipment);
-            if (action.equipEquipment >= 0) camp.Equip(action.adventurerIndex, action.equipEquipment);
+            if (s == "campfire")   return presentation::SoundAnchor::Campfire;
+            if (s == "left_edge")  return presentation::SoundAnchor::LeftEdge;
+            if (s == "right_edge") return presentation::SoundAnchor::RightEdge;
+            if (s == "birds")      return presentation::SoundAnchor::Birds;
+            if (s == "dragon")     return presentation::SoundAnchor::Dragon;
+            return presentation::SoundAnchor::Global;
+        }
+
+        presentation::SoundTime ParseSoundTime(const std::string& s)
+        {
+            if (s == "day")   return presentation::SoundTime::Day;
+            if (s == "night") return presentation::SoundTime::Night;
+            return presentation::SoundTime::Always;
+        }
+
+        // 소리 목록(assets/data/sounds.json)을 읽어 효과음 등록 + 앰비언트 루프 만들기. 없거나 깨졌으면 소리 없이 계속
+        void LoadSounds(platform::Audio& audio, presentation::SoundScape& soundscape)
+        {
+            if (!audio.IsReady()) return;
+            const auto json = core::ReadJson(core::PathFromUtf8(core::AssetPath("data/sounds.json")));
+            if (!json) return;
+
+            int loaded = 0;
+            std::vector<presentation::AmbientDef> ambient;
+            try
+            {
+                for (const nlohmann::json& s : json->value("sfx", nlohmann::json::array()))
+                {
+                    if (audio.LoadSound(s.at("id").get<std::string>(), core::AssetPath(s.at("file").get<std::string>()),
+                            s.value("volume", 1.0f), s.value("minGapSec", 0.1)))
+                    {
+                        ++loaded;
+                    }
+                }
+                for (const nlohmann::json& a : json->value("ambient", nlohmann::json::array()))
+                {
+                    presentation::AmbientDef def;
+                    def.id = a.value("id", std::string{});
+                    // "file": 하나 / "files": 여럿 (한 번씩 골라서 튼다)
+                    if (a.contains("files")) def.files = a.at("files").get<std::vector<std::string>>();
+                    else                     def.files.push_back(a.at("file").get<std::string>());
+                    // "gapSec": [최소, 최대] 또는 숫자 하나 — 한 번 튼 뒤 다음까지 쉬는 시간
+                    if (const auto gap = a.find("gapSec"); gap != a.end())
+                    {
+                        if (gap->is_array() && gap->size() == 2)
+                        {
+                            def.gapMinSec = std::max(0.0f, (*gap)[0].get<float>());
+                            def.gapMaxSec = std::max(0.0f, (*gap)[1].get<float>());
+                        }
+                        else
+                        {
+                            def.gapMinSec = def.gapMaxSec = std::max(0.0f, gap->get<float>());
+                        }
+                    }
+                    def.volume = std::clamp(a.value("volume", def.volume), 0.0f, 1.0f);
+                    def.anchor = ParseAnchor(a.value("anchor", std::string("global")));
+                    def.offset = a.value("offset", def.offset);
+                    def.radius = std::max(1.0f, a.value("radius", def.radius));
+                    def.time = ParseSoundTime(a.value("time", std::string("always")));
+                    def.flareBoost = std::max(0.0f, a.value("flareBoost", def.flareBoost));
+                    ambient.push_back(std::move(def));
+                }
+            }
+            catch (const nlohmann::json::exception& e)
+            {
+                SDL_Log("[audio] sounds.json error: %s", e.what());
+            }
+            soundscape.Init(audio, std::move(ambient));   // 파일이 있는 것만 루프가 된다
+            SDL_Log("[audio] %d sound(s) loaded", loaded);
+        }
+
+        // 패널에서 누른 버튼을 캠프에 적용 (저장은 dirty 표시로 루프에서 한 번에). 성공한 일에만 효과음
+        void ApplyPanelAction(sim::Camp& camp, const presentation::PanelAction& action, sim::TimeSec now,
+            platform::Audio& audio)
+        {
+            if (action.startExpedition && camp.StartExpedition(action.party, action.regionIndex, now)) audio.Play("depart");
+            if (action.collect && camp.Collect(action.adventurerIndex))         audio.Play("loot");
+            if (action.buildFacility >= 0 && camp.Build(action.buildFacility))  audio.Play("build");
+            if (action.craftEquipment >= 0 && camp.Craft(action.craftEquipment)) audio.Play("craft");
+            if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment)) audio.Play("equip");
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
-            if (action.upgradeCamp)         camp.UpgradeCamp();
-            if (action.hireCandidate >= 0)  camp.Hire(action.hireCandidate);   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
+            if (action.upgradeCamp && camp.UpgradeCamp())                       audio.Play("camp_upgrade");
+            if (action.hireCandidate >= 0 && camp.Hire(action.hireCandidate))   audio.Play("recruit");   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
             if (action.rerollCandidates)    camp.RerollCandidates(now);
-            if (action.acceptWanderer >= 0) camp.AcceptWanderer(action.acceptWanderer);
+            if (action.acceptWanderer >= 0 && camp.AcceptWanderer(action.acceptWanderer)) audio.Play("recruit");
             if (action.contractMercenary >= 0) camp.Contract(action.contractMercenary);
-            if (action.enlistMercenary >= 0)   camp.Enlist(action.enlistMercenary);
+            if (action.enlistMercenary >= 0 && camp.Enlist(action.enlistMercenary)) audio.Play("recruit");
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
-            if (action.buyPerk >= 0)        camp.BuyPerk(action.buyPerk);
+            if (action.buyPerk >= 0 && camp.BuyPerk(action.buyPerk))            audio.Play("perk");
             // becomeLegend는 장면까지 다시 만들어야 해서 Game::DrawPanel이 직접 처리
         }
     }
@@ -126,6 +200,7 @@ namespace vc::app
         LoadCampOrBackup(m_camp, m_savePath);
 
         m_tray.Create();   // 실패해도 게임은 계속 (로그만)
+        if (m_audio.Init()) LoadSounds(m_audio, m_soundscape);   // 실패해도 게임은 계속 (소리만 안 난다)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
@@ -148,7 +223,8 @@ namespace vc::app
             SaveSettingsIfChanged(true);
         }
 
-        // 정리 순서: 텍스처(장면 · ImGui) → 트레이 → 창(렌더러) → SDL
+        // 정리 순서: 소리 → 텍스처(장면 · ImGui) → 트레이 → 창(렌더러) → SDL
+        m_audio.Shutdown();
         m_scene.Destroy();
         m_background.Destroy();
         m_imgui.Shutdown();
@@ -205,10 +281,30 @@ namespace vc::app
                 presentation::OnAdventurerRemoved(m_panelState, index);
             }
             m_scene.OnReturned(returned, appTime);   // (귀환 번호는 떠난 뒤 기준)
+            if (!returned.empty()) m_audio.Play("return");   // 모닥불이 타오르는 순간 (파티 여럿이 같이 와도 한 번)
             const StripLayout layout = StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(),
                 m_strip.GetHeadroom(), m_strip.GetHeight());
             m_scene.Update(m_camp, layout, dt, appTime);
             m_sky.Update(layout, m_display, m_background.GetHour(), dt, appTime);
+            {
+                // 앰비언트: 듣는 곳 = 화면 가운데 (세계 좌표)
+                presentation::SoundListener listener;
+                listener.halfWidth = static_cast<float>(layout.width) * 0.5f;
+                listener.listenerX = m_scene.GetCameraX() + listener.halfWidth;
+                listener.fireX = layout.fireCenterX;
+                listener.contentLeft = m_scene.GetContentLeft();
+                listener.contentRight = m_scene.GetContentRight();
+                listener.hour = m_background.GetHour();
+                listener.flaring = m_scene.IsFlaring(appTime);
+                // 새 · 용은 화면에 고정된 하늘이라 화면 x → 세계 x (보기 설정에서 껐거나 머리 공간이 없으면 안 보이니 소리도 없다)
+                const bool skyVisible = m_display.birds && m_display.headroom;
+                float flyerX = 0.0f;
+                listener.birdsFlying = skyVisible && m_sky.GetFlyerScreenX(false, flyerX);
+                listener.birdsX = m_scene.GetCameraX() + flyerX;
+                listener.dragonFlying = skyVisible && m_sky.GetFlyerScreenX(true, flyerX);
+                listener.dragonX = m_scene.GetCameraX() + flyerX;
+                m_soundscape.Update(m_audio, listener, dt);
+            }
             UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
             UpdateMonologue(appTime);      // 쉬는 한 사람의 혼잣말
             PlaceNotes(layout);
@@ -299,19 +395,26 @@ namespace vc::app
         if (hit.kind == StripHit::Kind::Campfire)
         {
             m_panelOpen = !m_panelOpen;   // 모닥불 클릭 = 패널 열기/닫기
+            m_audio.Play(m_panelOpen ? "book_open" : "book_close");
         }
         else if (hit.kind == StripHit::Kind::Adventurer && hit.canInteract)
         {
             // 돌아온 모험가 = 주머니 정리, 그 밖엔 그 모험가의 쪽지(장착 · 가방) 열기/닫기
-            if (!m_camp.Collect(hit.adventurerIndex))
+            if (m_camp.Collect(hit.adventurerIndex))
+            {
+                m_audio.Play("loot", PanForScreenX(point.x));   // 주머니 소리는 그 사람 쪽에서
+            }
+            else
             {
                 m_panelState.selectedAdventurer = hit.adventurerIndex;   // 큰 책을 열면 이 사람이 골라져 있게
                 presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(hit.adventurerIndex));
+                m_audio.Play("note", PanForScreenX(point.x));
             }
         }
         else if (hit.kind == StripHit::Kind::Building)
         {
             presentation::ToggleNote(m_panelState, hit.facilityIndex);   // 건물 클릭 = 그 건물의 쪽지 열기/닫기
+            m_audio.Play("note", PanForScreenX(point.x));
         }
     }
 
@@ -362,6 +465,19 @@ namespace vc::app
         m_strip.SetOpacity(m_display.opacity);   // 패널에도 적용 (슬라이더를 끌며 바로 보이게)
         m_tray.SetOnTopChecked(m_display.alwaysOnTop);
         m_tray.SetVisibleChecked(!m_userHidden);
+
+        // 소리 볼륨 (역시 바뀔 때만 적용)
+        m_audio.SetMasterVolume(m_display.muted ? 0.0f : m_display.masterVolume);
+        m_audio.SetSfxVolume(m_display.sfxVolume);
+        m_audio.SetAmbientVolume(m_display.ambientVolume);
+    }
+
+    float Game::PanForScreenX(float screenX) const
+    {
+        // 화면 가운데 = 0, 양끝 = ±0.7 (끝까지 한쪽으로 몰면 어색해서 조금 덜)
+        const float half = static_cast<float>(m_strip.GetWidth()) * 0.5f;
+        if (half <= 0.0f) return 0.0f;
+        return std::clamp((screenX - half) / half, -1.0f, 1.0f) * 0.7f;
     }
 
     void Game::UpdateVisibility(Uint64 nowNs)
@@ -384,9 +500,11 @@ namespace vc::app
         if (wantHidden)
         {
             SDL_HideWindow(window);
+            m_audio.PauseAll();   // 숨어 있는 동안엔 장작 소리도 멈춘다 (게임 · 발표 중)
         }
         else
         {
+            m_audio.ResumeAll();
             SDL_ShowWindow(window);
             m_strip.DockToWorkArea();   // 숨어 있는 동안 작업 표시줄 · 해상도가 바뀌었을 수 있다
         }
@@ -423,7 +541,7 @@ namespace vc::app
             for (const presentation::PanelAction& action :
                 presentation::DrawFacilityNotes(m_camp, m_panelState, m_noteFrames, nowSec))
             {
-                ApplyPanelAction(m_camp, action, nowSec);
+                ApplyPanelAction(m_camp, action, nowSec, m_audio);
             }
             m_imgui.EndFrame(r);
         }
@@ -446,9 +564,17 @@ namespace vc::app
         {
             const presentation::PanelAction action =
                 presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour());
-            ApplyPanelAction(m_camp, action, nowSec);
-            if (action.closePanel) m_panelOpen = false;
-            if (action.becomeLegend && m_camp.BecomeLegend()) StartNewLegend();
+            ApplyPanelAction(m_camp, action, nowSec, m_audio);
+            if (action.closePanel)
+            {
+                m_panelOpen = false;
+                m_audio.Play("book_close");
+            }
+            if (action.becomeLegend && m_camp.BecomeLegend())
+            {
+                StartNewLegend();
+                m_audio.Play("legend");
+            }
         }
         ImGui::End();
     }

@@ -9,6 +9,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "Platform/Audio.h"
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
 
@@ -18,6 +19,7 @@
 #include "Presentation/BackgroundLayer.h"
 #include "Presentation/DisplaySettings.h"
 #include "Presentation/SkyLayer.h"
+#include "Presentation/SoundScape.h"
 
 #include "Simulation/Camp.h"
 
@@ -54,11 +56,16 @@ namespace vc::app
         void UpdateVisibility(Uint64 nowNs);    // 트레이 숨김 · 전체화면 자동 숨김 → 창 보이기/숨기기
         void SaveSettingsIfChanged(bool force); // force=false면 슬라이더를 끄는 동안엔 미룬다
 
+        // ── 소리 ──
+        float PanForScreenX(float screenX) const;   // 화면 x → 효과음 좌우 (-1 ~ +1)
+
         SDL_FRect PanelRect(const presentation::StripLayout& layout) const;
 
         // ※ 정리 순서는 Shutdown에서 직접 정한다 (멤버 소멸 순서에 기대지 않음)
         platform::StripWindow m_strip;
         platform::TrayIcon m_tray;
+        platform::Audio m_audio;   // 못 열면 조용히 (게임은 계속)
+        presentation::SoundScape m_soundscape;   // 앰비언트: 화면 가운데 기준 거리 · 좌우 · 밤낮
         presentation::ImGuiLayer m_imgui;
         presentation::StripScene m_scene;
         presentation::BackgroundLayer m_background;   // 배경

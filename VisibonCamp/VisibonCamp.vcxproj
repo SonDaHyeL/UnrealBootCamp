@@ -156,6 +156,7 @@
     <ClCompile Include="src\App\Game.cpp" />
     <ClCompile Include="src\App\SettingsFile.cpp" />
     <ClCompile Include="src\Platform\AppPaths.cpp" />
+    <ClCompile Include="src\Platform\Audio.cpp" />
     <ClCompile Include="src\Core\Paths.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
     <ClCompile Include="src\Data\DataLoader.cpp" />
@@ -164,6 +165,7 @@
     <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
     <ClCompile Include="src\Presentation\PlaceholderArt.cpp" />
     <ClCompile Include="src\Presentation\SkyLayer.cpp" />
+    <ClCompile Include="src\Presentation\SoundScape.cpp" />
     <ClCompile Include="src\Presentation\StripScene.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
@@ -172,6 +174,7 @@
     <ClInclude Include="src\App\Game.h" />
     <ClInclude Include="src\App\SettingsFile.h" />
     <ClInclude Include="src\Platform\AppPaths.h" />
+    <ClInclude Include="src\Platform\Audio.h" />
     <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Core\SaveFile.h" />
     <ClInclude Include="src\Data\DataLoader.h" />
@@ -183,6 +186,7 @@
     <ClInclude Include="src\Presentation\PlaceholderArt.h" />
     <ClInclude Include="src\Presentation\RenderConstants.h" />
     <ClInclude Include="src\Presentation\SkyLayer.h" />
+    <ClInclude Include="src\Presentation\SoundScape.h" />
     <ClInclude Include="src\Presentation\StripScene.h" />
     <ClInclude Include="src\Simulation\Camp.h" />
     <ClInclude Include="src\Simulation\Events.h" />
