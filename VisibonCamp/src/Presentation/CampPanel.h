@@ -3,6 +3,7 @@
 // 패널은 게임 상태를 "읽기만" 하고, 하고 싶은 행동은 PanelAction으로 돌려준다 (실행 · 세이브는 Game)
 
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <utility>
 #include <vector>
@@ -69,14 +70,16 @@ namespace vc::presentation
         int selectedAdventurer = 0;
         std::vector<int> party;    // 체크한 모험가들 (체크한 순서 = 첫 번째가 리더)
         int selectedRegion = 0;
-        std::size_t lastJournalSize = 0;
+        std::size_t lastJournalSize = 0;          // 일지 쪽지가 마지막으로 본 줄 수 (새 줄이 오면 맨 아래로)
+        std::size_t journalWindowLastSize = 0;    // 일지 창이 마지막으로 본 줄 수 (0으로 두면 열 때 맨 아래로)
+        std::uint64_t journalSeenTotal = 0;       // 읽은 것으로 친 일지 줄 수 (Camp::GetJournalTotal 기준) → 뱃지
 
         double endingStartTime = -1.0;      // 회상이 시작된 ImGui 시각 (-1 = 아직)
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
 
         PanelTab tab = PanelTab::Expedition;
         int companionsPage = 0;   // 동료: 0 장비 · 1 모집
-        int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 · 2 모험 일지
+        int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 (모험 일지는 따로 창)
 
         std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)
         int focusNote = -1;           // 다음 프레임에 맨 앞으로 올릴 쪽지
@@ -86,6 +89,11 @@ namespace vc::presentation
     // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출
     PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
         DisplaySettings& display, float currentHour);
+
+    // ── 모험 일지 창 (큰 책과 따로). ImGui::Begin() ~ ImGui::End() 사이에서. [접기]를 누르면 true ──
+    bool DrawJournalWindow(const vc::sim::Camp& camp, CampPanelState& state);
+    // seenTotal 뒤로 새로 쓴 소식 수 (들여 쓴 세부 줄은 세지 않는다)
+    int CountUnreadJournal(const vc::sim::Camp& camp, std::uint64_t seenTotal);
 
     // ── 쪽지 (건물 · 모험가) ──
     // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지

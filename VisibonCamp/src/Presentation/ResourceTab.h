@@ -18,4 +18,8 @@ namespace vc::presentation
 
     void DrawResourceTab(SDL_Renderer* r, const SDL_FRect& rect, const vc::sim::ResourceBag& inventory,
         bool open, bool hover);
+
+    // ── 일지 버튼: 재화 탭 왼쪽의 같은 양피지 탭. 두루마리 아이콘 + 안 읽은 줄 수(빨간 숫자, 0이면 안 보임) ──
+    SDL_FRect JournalButtonRect(float right, float centerY, int unread);
+    void DrawJournalButton(SDL_Renderer* r, const SDL_FRect& rect, int unread, bool open, bool hover);
 }

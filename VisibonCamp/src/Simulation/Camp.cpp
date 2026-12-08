@@ -74,6 +74,7 @@ namespace vc::sim
     void Camp::AddJournal(std::string line)
     {
         m_journal.push_back(std::move(line));
+        ++m_journalTotal;
         // 매번 맨 앞을 지우면 vector가 매번 전체를 당겨야 한다 → 넘치면 한 번에 묶어서 지운다
         if (m_journal.size() > kMaxJournalLines + kJournalTrimChunk)
         {

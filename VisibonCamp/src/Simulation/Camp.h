@@ -167,6 +167,8 @@ namespace vc::sim {
 		int GetRegionCount() const { return static_cast<int>(m_data.regions.size()); }
 		const Region& GetRegion(int index) const { return m_data.regions[index]; }
 		const std::vector<std::string>& GetJournal() const { return m_journal; }
+		// 켜진 뒤 지금까지 일지에 쓴 줄 수 (앞줄이 지워져도 줄지 않는다 → "안 읽은 줄" 세기용, 저장 안 함)
+		std::uint64_t GetJournalTotal() const { return m_journalTotal; }
 		const ResourceBag& GetInventory() const { return m_inventory; }
 		const GameData& GetData() const { return m_data; }
 
@@ -240,7 +242,8 @@ namespace vc::sim {
 		std::vector<Adventurer> m_adventurers;
 		std::vector<Expedition> m_expeditions;   // 진행 중인 원정들 (귀환 시각 순)
 		std::vector<std::string> m_journal;
-		ResourceBag m_inventory;                 // 캠프 창고의 자원
+		std::uint64_t m_journalTotal = 0;        // 지금까지 쓴 줄 수 (회차가 바뀌어도 계속 센다)
+		ResourceBag m_inventory;               // 캠프 창고의 자원
 		std::vector<ItemStack> m_storage;        // 캠프 창고 칸 (kStorageSlotCount개)
 		std::vector<bool> m_built;               // 시설별로 지었는가 (m_data.facilities와 같은 순서)
 		std::vector<int> m_regionClears;         // 지역별 완주 횟수 (m_data.regions와 같은 순서)

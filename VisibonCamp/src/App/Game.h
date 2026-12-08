@@ -69,6 +69,15 @@ namespace vc::app
         bool m_resourcesOpen = false;           // 재화 탭을 위로 펼쳤나
         bool m_resourceHover = false;           // 마우스가 재화 탭 위에 있나
 
+        // ── 모험 일지 (재화 탭 왼쪽 버튼 → 따로 뜨는 창) ──
+        SDL_FRect JournalButtonRect(const presentation::StripLayout& layout) const;
+        SDL_FRect JournalRect(const presentation::StripLayout& layout) const;   // 일지 창 (큰 책이 열려 있으면 그 왼쪽)
+        void ToggleJournal();
+        void DrawJournal(const presentation::StripLayout& layout);
+        bool m_journalOpen = false;
+        bool m_journalHover = false;
+        int m_journalUnread = 0;                // 안 읽은 소식 수 (버튼의 빨간 숫자)
+
         presentation::StripLayout m_layout;     // 마지막 프레임의 배치 (클릭 처리가 쓴다)
         bool m_menuHover = false;               // 마우스가 메뉴 버튼 위에 있나
 
@@ -113,7 +122,7 @@ namespace vc::app
 
         // ── 큰 책 · 건물 쪽지 ──
         void PlaceNotes(const presentation::StripLayout& layout);   // 열린 쪽지의 이번 프레임 자리
-        bool AnyUiOpen() const { return m_panelOpen || !m_panelState.openNotes.empty(); }
+        bool AnyUiOpen() const { return m_panelOpen || m_journalOpen || !m_panelState.openNotes.empty(); }
         bool IsOverUi(const presentation::StripLayout& layout, SDL_FPoint mouse) const;
 
         std::vector<presentation::PlacedNote> m_noteFrames;   // 매 프레임 다시 계산

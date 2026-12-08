@@ -1011,21 +1011,39 @@ namespace vc::presentation
             TextDisabledWrapped("끌어서 옮겨요. 이름 위에 놓으면 그 사람 가방으로, Shift를 누르고 놓으면 1개만.");
         }
 
-        void DrawJournalPage(const Camp& camp, CampPanelState& state)
+        // lastSize: 이 화면이 마지막으로 본 줄 수 (쪽지 · 일지 창이 따로 가진다 → 서로 스크롤을 빼앗지 않게)
+        void DrawJournalPage(const Camp& camp, std::size_t& lastSize)
         {
             const std::vector<std::string>& journal = camp.GetJournal();
 
             // (0, 0) = 남은 공간을 꽉 채우는 스크롤 영역
             ImGui::BeginChild("journal", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+            bool first = true;
             for (const std::string& line : journal)
             {
-                ImGui::TextWrapped("%s", line.c_str());   // 긴 줄은 패널 폭에서 줄바꿈
+                // 들여 쓴 줄(사건 · 전리품 · 대사)은 옅게 → 한 줄짜리 소식이 눈에 들어오게
+                const bool detail = !line.empty() && line.front() == ' ';
+
+                // 소식(들여 쓰지 않은 줄)마다 위에 옅은 가로선 → 원정 보고 · 대화 한 묶음씩 끊어 보인다
+                if (!detail && !first)
+                {
+                    ImGui::Dummy(ImVec2(0.0f, 2.0f));
+                    const ImVec2 p = ImGui::GetCursorScreenPos();
+                    const float w = ImGui::GetContentRegionAvail().x;
+                    ImGui::GetWindowDrawList()->AddLine(ImVec2(p.x, p.y), ImVec2(p.x + w, p.y),
+                        IM_COL32(140, 104, 60, 110), 1.0f);
+                    ImGui::Dummy(ImVec2(0.0f, 3.0f));
+                }
+                first = false;
+                if (detail) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", line.c_str());   // 긴 줄은 창 폭에서 줄바꿈
+                if (detail) ImGui::PopStyleColor();
             }
-            // 새 줄이 생겼으면 맨 아래로 스크롤 (탭을 처음 열 때도)
-            if (journal.size() != state.lastJournalSize)
+            // 새 줄이 생겼으면 맨 아래로 스크롤 (처음 열 때도)
+            if (journal.size() != lastSize)
             {
                 ImGui::SetScrollHereY(1.0f);
-                state.lastJournalSize = journal.size();
+                lastSize = journal.size();
             }
             ImGui::EndChild();
         }
@@ -1458,7 +1476,7 @@ namespace vc::presentation
             case NotePage::Equipment:  DrawEquipmentPage(camp, state, action); break;
             case NotePage::Relations:  DrawRelationsPage(camp); break;
             case NotePage::Inventory:  DrawInventoryPage(camp, state, action, false); break;
-            case NotePage::Journal:    DrawJournalPage(camp, state); break;
+            case NotePage::Journal:    DrawJournalPage(camp, state.lastJournalSize); break;
             case NotePage::Codex:      DrawCodexPage(camp); break;
             case NotePage::None:       break;
             }
@@ -1616,7 +1634,7 @@ namespace vc::presentation
 
         // 묶인 책갈피는 쪽 고르기를 위에 (스크롤 밖이라 항상 보인다)
         if (state.tab == PanelTab::Companions) PageSelector(state.companionsPage, { "장비", "모집" });
-        if (state.tab == PanelTab::Records)  PageSelector(state.recordsPage, { "인벤토리", "유물 도감", "모험 일지" });
+        if (state.tab == PanelTab::Records)  PageSelector(state.recordsPage, { "인벤토리", "유물 도감" });   // 모험 일지는 따로 (일지 버튼)
 
         // 본문은 남은 공간의 스크롤 영역에 (창째로 스크롤하면 책갈피 아래로 글이 겹친다)
         ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
@@ -1637,9 +1655,8 @@ namespace vc::presentation
             break;
         case PanelTab::Build:      DrawBuildPage(camp, action); break;
         case PanelTab::Records:
-            if (state.recordsPage == 0)      DrawInventoryPage(camp, state, action, true);
-            else if (state.recordsPage == 1) DrawCodexPage(camp);
-            else                             DrawJournalPage(camp, state);
+            if (state.recordsPage == 0) DrawInventoryPage(camp, state, action, true);
+            else                        DrawCodexPage(camp);
             break;
         case PanelTab::Legend:     DrawLegendPage(camp, state, action); break;
         case PanelTab::Display:    DrawDisplayPage(display, currentHour); break;
@@ -1647,6 +1664,40 @@ namespace vc::presentation
         }
         ImGui::EndChild();
         return action;
+    }
+
+    bool DrawJournalWindow(const Camp& camp, CampPanelState& state)
+    {
+        DrawParchmentBackground();
+
+        // 가죽 띠 아래: 제목 + 오른쪽 [접기]
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const ImVec2 winPos = ImGui::GetWindowPos();
+        const float winW = ImGui::GetWindowWidth();
+        const float top = winPos.y + kCoverBand + 6.0f;
+        ImGui::SetCursorScreenPos(ImVec2(winPos.x + style.WindowPadding.x, top));
+        ImGui::TextColored(kGold, "모험 일지");
+        ImGui::SetCursorScreenPos(ImVec2(winPos.x + winW - style.WindowPadding.x - SmallButtonWidth("접기"), top));
+        const bool close = ImGui::SmallButton("접기");
+        ImGui::Separator();
+
+        DrawJournalPage(camp, state.journalWindowLastSize);
+        return close;
+    }
+
+    int CountUnreadJournal(const Camp& camp, std::uint64_t seenTotal)
+    {
+        const std::uint64_t total = camp.GetJournalTotal();
+        if (total <= seenTotal) return 0;
+        const std::vector<std::string>& journal = camp.GetJournal();
+        const std::size_t fresh = static_cast<std::size_t>(std::min<std::uint64_t>(total - seenTotal, journal.size()));
+        int count = 0;
+        for (std::size_t i = journal.size() - fresh; i < journal.size(); ++i)
+        {
+            const std::string& line = journal[i];
+            if (!line.empty() && line.front() != ' ') ++count;   // 들여 쓴 세부 줄은 빼고 소식 단위로
+        }
+        return count;
     }
 
     std::vector<PlacedNote> LayoutNotes(CampPanelState& state, const std::vector<NoteAnchor>& anchors,

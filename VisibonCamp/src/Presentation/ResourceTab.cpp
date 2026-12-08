@@ -72,11 +72,11 @@ namespace vc::presentation
         int NumberDots(int digits) { return digits * (kDigitDots + 1) - 1; }
 
         // 오른쪽 끝(right, px)에 맞춰 숫자를 쓴다
-        void DrawNumber(SDL_Renderer* r, float right, float y, int value)
+        void DrawNumber(SDL_Renderer* r, float right, float y, int value, SDL_Color ink = kInk)
         {
             const std::string text = std::to_string(std::max(0, value));
             float x = right - static_cast<float>(NumberDots(static_cast<int>(text.size()))) * kDot;
-            SetColor(r, kInk);
+            SetColor(r, ink);
             for (char ch : text)
             {
                 DrawDigit(r, x, y, ch - '0');
@@ -103,6 +103,8 @@ namespace vc::presentation
             case 'h': return { 208, 148, 88, 255 };   // 가죽 밝은 면
             case 'C': return { 80, 190, 226, 255 };   // 마나 조각
             case 'c': return { 200, 244, 255, 255 };  // 마나 빛
+            case 'W': return { 252, 244, 222, 255 };  // 두루마리 종이
+            case 'k': return { 66, 44, 26, 255 };     // 두루마리 글씨
             default:  return { 0, 0, 0, 0 };
             }
         }
@@ -125,9 +127,8 @@ namespace vc::presentation
             }
         }
 
-        void DrawResourceIcon(SDL_Renderer* r, float x, float y, Resource resource)
+        void DrawIcon(SDL_Renderer* r, float x, float y, const char* const* rows)
         {
-            const char* const* rows = IconRows(resource);
             for (int row = 0; row < 5; ++row)
             {
                 for (int col = 0; col < 5; ++col)
@@ -139,6 +140,29 @@ namespace vc::presentation
                 }
             }
         }
+
+        void DrawResourceIcon(SDL_Renderer* r, float x, float y, Resource resource)
+        {
+            DrawIcon(r, x, y, IconRows(resource));
+        }
+
+        // 양피지 탭 바탕 (테두리 네 모서리를 빼서 둥글게). 반환 = 안쪽 양피지 칸
+        SDL_FRect DrawTabBackground(SDL_Renderer* r, const SDL_FRect& rect, bool bright)
+        {
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SetColor(r, kLeather);
+            const SDL_FRect wide{ rect.x, rect.y + kDot, rect.w, rect.h - kDot * 2.0f };
+            const SDL_FRect tall{ rect.x + kDot, rect.y, rect.w - kDot * 2.0f, rect.h };
+            SDL_RenderFillRect(r, &wide);
+            SDL_RenderFillRect(r, &tall);
+            SetColor(r, bright ? kParchmentHover : kParchment);
+            const SDL_FRect inner{ rect.x + kDot, rect.y + kDot, rect.w - kDot * 2.0f, rect.h - kDot * 2.0f };
+            SDL_RenderFillRect(r, &inner);
+            return inner;
+        }
+
+        constexpr int kMaxBadge = 99;   // 안 읽은 줄이 이보다 많아도 99로
+        constexpr SDL_Color kBadgeInk{ 176, 48, 40, 255 };
 
         // ▲(펼치기) / ▼(접기). 3x2 도트
         void DrawArrow(SDL_Renderer* r, float x, float y, bool up)
@@ -180,18 +204,7 @@ namespace vc::presentation
 
     void DrawResourceTab(SDL_Renderer* r, const SDL_FRect& rect, const ResourceBag& inventory, bool open, bool hover)
     {
-        SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-
-        // 테두리: 네 모서리 도트를 빼서 둥글게
-        SetColor(r, kLeather);
-        const SDL_FRect wide{ rect.x, rect.y + kDot, rect.w, rect.h - kDot * 2.0f };
-        const SDL_FRect tall{ rect.x + kDot, rect.y, rect.w - kDot * 2.0f, rect.h };
-        SDL_RenderFillRect(r, &wide);
-        SDL_RenderFillRect(r, &tall);
-        // 양피지
-        SetColor(r, hover ? kParchmentHover : kParchment);
-        const SDL_FRect inner{ rect.x + kDot, rect.y + kDot, rect.w - kDot * 2.0f, rect.h - kDot * 2.0f };
-        SDL_RenderFillRect(r, &inner);
+        const SDL_FRect inner = DrawTabBackground(r, rect, hover);
 
         const int rows = open ? kResourceCount : 1;
         const float rowH = static_cast<float>(kRowDots) * kDot;
@@ -213,6 +226,36 @@ namespace vc::presentation
             if (goldRow) DrawArrow(r, left, contentY + kDot * 1.5f, !open);
             DrawResourceIcon(r, left + static_cast<float>(kArrowDots + 1) * kDot, contentY, resource);
             DrawNumber(r, numberRight, contentY, inventory[resource]);
+        }
+    }
+
+    // ───────── 일지 버튼 ─────────
+
+    SDL_FRect JournalButtonRect(float right, float centerY, int unread)
+    {
+        const int badge = std::min(unread, kMaxBadge);
+        const int badgeDots = badge > 0 ? 1 + NumberDots(DigitCount(badge)) : 0;
+        const int widthDots = kBorder + kPad + kIconDots + badgeDots + kPad + kBorder;
+        const float width = static_cast<float>(widthDots) * kDot;
+        const float height = static_cast<float>(kBorder * 2 + kRowDots) * kDot;
+        return SDL_FRect{ right - width, centerY - height * 0.5f, width, height };
+    }
+
+    void DrawJournalButton(SDL_Renderer* r, const SDL_FRect& rect, int unread, bool open, bool hover)
+    {
+        DrawTabBackground(r, rect, hover || open);   // 열려 있으면 눌린 듯 밝게
+
+        // 두루마리: 위아래 나무 막대 + 종이 + 글씨 두 줄
+        static const char* const scroll[5] = { "BWWWB", ".WkW.", ".WWW.", ".WkW.", "BWWWB" };
+        const float left = rect.x + static_cast<float>(kBorder + kPad) * kDot;
+        const float contentY = rect.y + static_cast<float>(kBorder + 1) * kDot;
+        DrawIcon(r, left, contentY, scroll);
+
+        const int badge = std::min(unread, kMaxBadge);
+        if (badge > 0)
+        {
+            const float right = rect.x + rect.w - static_cast<float>(kBorder + kPad) * kDot;
+            DrawNumber(r, right, contentY, badge, kBadgeInk);
         }
     }
 }

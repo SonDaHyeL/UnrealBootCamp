@@ -36,7 +36,9 @@ namespace vc::app
         constexpr float kMenuButtonSize = static_cast<float>(kMenuButtonDots * presentation::kPixelScale);
         constexpr float kMenuButtonMargin = 8.0f;   // 창 오른쪽 끝 · 띠 윗변에서 띄우는 거리
         constexpr float kPanelRightMargin = 8.0f;   // 패널과 창 오른쪽 끝 사이
-        constexpr float kMenuButtonGap = 4.0f;      // 버튼과 재화 탭 사이
+        constexpr float kMenuButtonGap = 4.0f;      // 버튼 · 재화 탭 · 일지 버튼 사이
+        constexpr float kJournalWidth = 360.0f;     // 일지 창 폭 (큰 책보다 좁게)
+        constexpr float kJournalGap = 6.0f;         // 큰 책과 나란히 열릴 때 사이
 
         // 도트 하나 (버튼 중심 기준 dx, dy 도트)
         void FillDot(SDL_Renderer* r, const SDL_FRect& button, int dx, int dy)
@@ -315,6 +317,7 @@ namespace vc::app
         m_camp.Init(gameData);   // Camp가 데이터를 복사해 가지므로 gameData는 지역 변수로 충분
         m_savePath = platform::GetSavePath();
         LoadCampOrBackup(m_camp, m_savePath);
+        m_panelState.journalSeenTotal = m_camp.GetJournalTotal();   // 켜기 전 일지는 읽은 것으로 (뱃지는 켠 뒤 새 소식부터)
 
         m_tray.Create();   // 실패해도 게임은 계속 (로그만)
         if (m_audio.Init()) LoadSounds(m_audio, m_soundscape, m_music);   // 실패해도 게임은 계속 (소리만 안 난다)
@@ -430,12 +433,17 @@ namespace vc::app
 
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
             m_layout = layout;   // 다음 프레임의 클릭 처리가 쓴다 (지금 화면에 그려진 배치)
+            // 일지: 열려 있는 동안 쓰인 줄은 바로 읽은 것으로
+            if (m_journalOpen) m_panelState.journalSeenTotal = m_camp.GetJournalTotal();
+            m_journalUnread = presentation::CountUnreadJournal(m_camp, m_panelState.journalSeenTotal);
             const SDL_FPoint mouse = GetMouseInWindow();
+            const SDL_FRect journalButton = JournalButtonRect(layout);
+            m_journalHover = SDL_PointInRectFloat(&mouse, &journalButton);
             const SDL_FRect menuButton = MenuButtonRect(layout);
             m_menuHover = SDL_PointInRectFloat(&mouse, &menuButton);
             const SDL_FRect resourceTab = ResourceTabRect(layout);
             m_resourceHover = SDL_PointInRectFloat(&mouse, &resourceTab);
-            const bool overHud = m_menuHover || m_resourceHover;   // 메뉴 버튼 · 재화 탭
+            const bool overHud = m_menuHover || m_resourceHover || m_journalHover;   // 메뉴 버튼 · 재화 탭 · 일지 버튼
             const bool overPanel = IsOverUi(layout, mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
@@ -517,6 +525,12 @@ namespace vc::app
         if (SDL_PointInRectFloat(&point, &menuButton))
         {
             TogglePanel();
+            return;
+        }
+        const SDL_FRect journalButton = JournalButtonRect(m_layout);
+        if (SDL_PointInRectFloat(&point, &journalButton))
+        {
+            ToggleJournal();
             return;
         }
         // 재화 탭: 어디를 눌러도 위로 펼치기 / 접기
@@ -682,6 +696,7 @@ namespace vc::app
             m_imgui.BeginFrame();
             m_scene.DrawOverlay(ImGui::GetForegroundDrawList(), appTime);
             if (m_panelOpen) DrawPanel(layout, nowSec);
+            if (m_journalOpen) DrawJournal(layout);
             for (const presentation::PanelAction& action :
                 presentation::DrawFacilityNotes(m_camp, m_panelState, m_noteFrames, nowSec))
             {
@@ -693,6 +708,7 @@ namespace vc::app
         // 메뉴 버튼: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
         DrawMenuButton(r, MenuButtonRect(layout), m_panelOpen, m_menuHover);
         presentation::DrawResourceTab(r, ResourceTabRect(layout), m_camp.GetInventory(), m_resourcesOpen, m_resourceHover);
+        presentation::DrawJournalButton(r, JournalButtonRect(layout), m_journalUnread, m_journalOpen, m_journalHover);
 
         SDL_RenderPresent(r);
     }
@@ -789,6 +805,47 @@ namespace vc::app
             m_camp.GetInventory(), m_resourcesOpen);
     }
 
+    SDL_FRect Game::JournalButtonRect(const StripLayout& layout) const
+    {
+        // 재화 탭 왼쪽 (탭 너비는 열고 닫아도 같아서 닫힌 탭 기준으로 맞춘다)
+        const SDL_FRect home = MenuButtonHomeRect(layout);
+        const SDL_FRect tab = ResourceTabRect(layout);
+        return presentation::JournalButtonRect(tab.x - kMenuButtonGap, home.y + home.h * 0.5f, m_journalUnread);
+    }
+
+    SDL_FRect Game::JournalRect(const StripLayout& layout) const
+    {
+        const float height = static_cast<float>(kPanelHeight) - 4.0f;
+        if (m_panelOpen)
+        {
+            const SDL_FRect panel = PanelRect(layout);
+            return SDL_FRect{ panel.x - kJournalGap - kJournalWidth, 0.0f, kJournalWidth, height };
+        }
+        return SDL_FRect{ layout.width - kPanelRightMargin - kJournalWidth, 0.0f, kJournalWidth, height };
+    }
+
+    void Game::ToggleJournal()
+    {
+        m_journalOpen = !m_journalOpen;
+        if (m_journalOpen) m_panelState.journalWindowLastSize = 0;   // 열 때 맨 아래(최근)부터
+        m_audio.Play("note");
+    }
+
+    void Game::DrawJournal(const StripLayout& layout)
+    {
+        const SDL_FRect rect = JournalRect(layout);
+        ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
+        ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h));
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        if (ImGui::Begin("모험 일지##journal", nullptr, flags))
+        {
+            if (presentation::DrawJournalWindow(m_camp, m_panelState)) ToggleJournal();
+        }
+        ImGui::End();
+    }
+
     void Game::TogglePanel()
     {
         m_panelOpen = !m_panelOpen;
@@ -820,6 +877,11 @@ namespace vc::app
         {
             const SDL_FRect panelRect = PanelRect(layout);
             if (SDL_PointInRectFloat(&mouse, &panelRect)) return true;
+        }
+        if (m_journalOpen)
+        {
+            const SDL_FRect journalRect = JournalRect(layout);
+            if (SDL_PointInRectFloat(&mouse, &journalRect)) return true;
         }
         for (const auto& [fi, frame] : m_noteFrames)
         {
