@@ -23,14 +23,15 @@ namespace vc::presentation
         float bubbleY = 0.0f;       // 말풍선 윗변 (머리 공간이 있으면 그 안으로 올린다)
         SDL_FRect campfireRect{};
 
-        static StripLayout Make(int windowWidth, int panelHeight, int headroom, int stripHeight)
+        // 게임 크기가 1이 아니면 장면은 (창 크기 / 배율)짜리 세계에 그려서 늘린다 → 값이 소수일 수 있다
+        static StripLayout Make(float windowWidth, float panelHeight, float headroom, float stripHeight)
         {
             StripLayout layout;
-            layout.width = static_cast<float>(windowWidth);
-            layout.skyTop = static_cast<float>(panelHeight);
-            layout.stripTop = static_cast<float>(panelHeight + headroom);
+            layout.width = windowWidth;
+            layout.skyTop = panelHeight;
+            layout.stripTop = panelHeight + headroom;
             layout.fireCenterX = layout.width * 0.5f;
-            layout.fireBottomY = layout.stripTop + static_cast<float>(stripHeight);
+            layout.fireBottomY = layout.stripTop + stripHeight;
             // 말풍선(약 22px)이 머리 공간에 들어가면 위로 올려서 모험가 머리를 가리지 않게
             layout.bubbleY = (headroom >= 28) ? layout.stripTop - 26.0f : layout.stripTop + 2.0f;
             layout.campfireRect = SDL_FRect{

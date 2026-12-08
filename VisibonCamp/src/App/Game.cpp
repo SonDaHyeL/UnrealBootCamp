@@ -333,7 +333,8 @@ namespace vc::app
         m_display = LoadSettings(m_settingsPath);
         m_savedDisplay = m_display;
 
-        if (!m_strip.Create({ .height = kStripHeight, .headroom = kHeadroom, .alwaysOnTop = m_display.alwaysOnTop })) return false;
+        if (!m_strip.Create({ .height = ScaledPx(kStripHeight), .headroom = ScaledPx(kHeadroom),
+            .alwaysOnTop = m_display.alwaysOnTop })) return false;
         m_strip.SetOpacity(m_display.opacity);
 
         m_camp.Init(gameData);   // Camp가 데이터를 복사해 가지므로 gameData는 지역 변수로 충분
@@ -344,7 +345,7 @@ namespace vc::app
         m_tray.Create();   // 실패해도 게임은 계속 (로그만)
         if (m_audio.Init()) LoadSounds(m_audio, m_soundscape, m_music);   // 실패해도 게임은 계속 (소리만 안 난다)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
-        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
+        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
 
         m_startNs = SDL_GetTicksNS();
@@ -367,6 +368,11 @@ namespace vc::app
 
         // 정리 순서: 소리 → 텍스처(장면 · ImGui) → 트레이 → 창(렌더러) → SDL
         m_audio.Shutdown();
+        if (m_worldTarget)
+        {
+            SDL_DestroyTexture(m_worldTarget);
+            m_worldTarget = nullptr;
+        }
         m_scene.Destroy();
         m_background.Destroy();
         m_imgui.Shutdown();
@@ -424,16 +430,20 @@ namespace vc::app
             }
             m_scene.OnReturned(returned, appTime);   // (귀환 번호는 떠난 뒤 기준)
             if (!returned.empty()) m_audio.Play("return");   // 모닥불이 타오르는 순간 (파티 여럿이 같이 와도 한 번)
-            const StripLayout layout = StripLayout::Make(m_strip.GetWidth(), m_strip.GetPanelHeight(),
-                m_strip.GetHeadroom(), m_strip.GetHeight());
-            m_scene.Update(m_camp, layout, dt, appTime);
-            m_sky.Update(layout, m_display, m_background.GetHour(), dt, appTime);
+            // 배치 두 벌: layout = 실제 창 (큰 책 · 쪽지 · 버튼), world = 장면을 그리는 (창 / 게임 크기)짜리 화면
+            const StripLayout layout = StripLayout::Make(static_cast<float>(m_strip.GetWidth()),
+                static_cast<float>(m_strip.GetPanelHeight()), static_cast<float>(m_strip.GetHeadroom()),
+                static_cast<float>(m_strip.GetHeight()));
+            const StripLayout world = MakeWorldLayout();
+            m_scene.SetViewTransform(m_display.gameScale, m_worldOffsetY);
+            m_scene.Update(m_camp, world, dt, appTime);
+            m_sky.Update(world, m_display, m_background.GetHour(), dt, appTime);
             {
                 // 앰비언트: 듣는 곳 = 화면 가운데 (세계 좌표)
                 presentation::SoundListener listener;
-                listener.halfWidth = static_cast<float>(layout.width) * 0.5f;
+                listener.halfWidth = static_cast<float>(world.width) * 0.5f;
                 listener.listenerX = m_scene.GetCameraX() + listener.halfWidth;
-                listener.fireX = layout.fireCenterX;
+                listener.fireX = world.fireCenterX;
                 listener.contentLeft = m_scene.GetContentLeft();
                 listener.contentRight = m_scene.GetContentRight();
                 listener.hour = m_background.GetHour();
@@ -485,7 +495,7 @@ namespace vc::app
             }
             UpdateClickThrough(overPanel || overHud, mouse);   // 버튼 · 탭 위에선 클릭을 받는다
 
-            Render(layout, appTime, nowSec);
+            Render(layout, world, appTime, nowSec);
 
             // 저장: 이번 프레임에 상태가 바뀌었으면
             if (m_camp.ConsumeDirty()) Save();
@@ -643,8 +653,33 @@ namespace vc::app
         else if (m_resourcesOpen) wantPanel = static_cast<int>(SDL_ceilf(presentation::ResourceTabExtraHeight()));
         if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
 
-        const int wantHeadroom = m_display.headroom ? kHeadroom : 0;
+        const int wantHeadroom = m_display.headroom ? ScaledPx(kHeadroom) : 0;
         if (m_strip.GetHeadroom() != wantHeadroom) m_strip.SetHeadroom(wantHeadroom);
+
+        // 게임 크기: 띠도 같이 늘었다 줄었다 (아래는 작업 표시줄 위에 붙은 채로)
+        const int wantStrip = ScaledPx(kStripHeight);
+        if (m_strip.GetHeight() != wantStrip) m_strip.SetStripHeight(wantStrip);
+    }
+
+    int Game::ScaledPx(int px) const
+    {
+        return static_cast<int>(SDL_lroundf(static_cast<float>(px) * m_display.gameScale));
+    }
+
+    StripLayout Game::MakeWorldLayout()
+    {
+        // 장면 화면 = 창 / 게임 크기 (정수로 올림). 띠 · 머리 공간은 늘 원래 크기(96 · 48)로 맨 아래에 놓고,
+        // 늘렸을 때 아래끝이 창 아래끝에 맞게 윗변을 m_worldOffsetY만큼 옮긴다 (도트가 반 칸에 걸치지 않게)
+        const float scale = m_display.gameScale;
+        const int windowHeight = m_strip.GetTotalHeight();
+        m_worldWidth = static_cast<int>(SDL_ceilf(static_cast<float>(m_strip.GetWidth()) / scale));
+        m_worldHeight = static_cast<int>(SDL_ceilf(static_cast<float>(windowHeight) / scale));
+        m_worldOffsetY = static_cast<float>(windowHeight) - static_cast<float>(m_worldHeight) * scale;
+
+        const int headroom = m_strip.GetHeadroom() > 0 ? kHeadroom : 0;
+        const int panel = std::max(0, m_worldHeight - headroom - kStripHeight);
+        return StripLayout::Make(static_cast<float>(m_worldWidth), static_cast<float>(panel),
+            static_cast<float>(headroom), static_cast<float>(kStripHeight));
     }
 
     SDL_FPoint Game::GetMouseInWindow() const
@@ -739,17 +774,51 @@ namespace vc::app
         else SDL_Log("[settings] save failed: %s", m_settingsPath.string().c_str());
     }
 
-    void Game::Render(const StripLayout& layout, double appTime, sim::TimeSec nowSec)
+    bool Game::EnsureWorldTarget(SDL_Renderer* r)
+    {
+        if (m_worldTarget && m_worldTargetW == m_worldWidth && m_worldTargetH == m_worldHeight) return true;
+        if (m_worldTarget) SDL_DestroyTexture(m_worldTarget);
+        m_worldTarget = SDL_CreateTexture(r, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, m_worldWidth, m_worldHeight);
+        if (!m_worldTarget)
+        {
+            SDL_Log("World target texture failed: %s", SDL_GetError());
+            return false;
+        }
+        m_worldTargetW = m_worldWidth;
+        m_worldTargetH = m_worldHeight;
+        // 투명한 바탕에 반투명(빛 등)을 섞어 그리면 색이 알파만큼 곱해져 남는다 → 창에 옮길 땐 "곱해진 알파"로 섞는다
+        SDL_SetTextureBlendMode(m_worldTarget, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        SDL_SetTextureScaleMode(m_worldTarget, SDL_SCALEMODE_PIXELART);   // 도트 그림용 확대 (뭉개지지 않고, 경계만 매끈하게)
+        return true;
+    }
+
+    void Game::Render(const StripLayout& layout, const StripLayout& world, double appTime, sim::TimeSec nowSec)
     {
         SDL_Renderer* r = m_strip.GetRenderer();
+
+        // 게임 크기가 1이 아니면 장면을 원래 크기로 따로 그린 뒤 늘려서 옮긴다
+        const bool scaled = (m_display.gameScale != 1.0f) && EnsureWorldTarget(r);
+        if (scaled) SDL_SetRenderTarget(r, m_worldTarget);
+
         SDL_SetRenderDrawColor(r, 0, 0, 0, 0);   // 완전 투명으로 지움
         SDL_RenderClear(r);
         // 배경 → 띠 장면 (조명을 입혀서)
         m_background.Update(m_display);
-        m_background.DrawBack(r, layout, m_display, m_scene.GetCameraX(),
+        m_background.DrawBack(r, world, m_display, m_scene.GetCameraX(),
             m_scene.GetContentLeft(), m_scene.GetContentRight(), m_camp.GetCampStage());
-        m_sky.Draw(r, layout, m_display, m_scene.GetCameraX(), appTime);   // 하늘: 원경 · 땅 뒤, 건물 앞이 아니라 뒤로
+        m_sky.Draw(r, world, m_display, m_scene.GetCameraX(), appTime);   // 하늘: 원경 · 땅 뒤, 건물 앞이 아니라 뒤로
         m_scene.Draw(r, m_camp, appTime, nowSec, m_background.GetLighting());
+
+        if (scaled)
+        {
+            SDL_SetRenderTarget(r, nullptr);
+            SDL_SetRenderDrawColor(r, 0, 0, 0, 0);
+            SDL_RenderClear(r);
+            const float scale = m_display.gameScale;
+            const SDL_FRect dst{ 0.0f, m_worldOffsetY,
+                static_cast<float>(m_worldWidth) * scale, static_cast<float>(m_worldHeight) * scale };
+            SDL_RenderTexture(r, m_worldTarget, nullptr, &dst);
+        }
 
 
         // ImGui는 패널 · 쪽지 · 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
@@ -836,7 +905,7 @@ namespace vc::app
         m_panelState = presentation::CampPanelState{};   // 열린 쪽지도 함께 닫힌다
         m_noteFrames.clear();
         m_scene.Destroy();
-        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
+        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
     }
 
     SDL_FRect Game::PanelRect(const StripLayout& layout) const

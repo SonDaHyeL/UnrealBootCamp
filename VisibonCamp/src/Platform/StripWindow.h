@@ -47,6 +47,7 @@ namespace vc::platform
         void SetPanelHeight(int height);   // 0이면 패널 닫힘
         int GetPanelHeight() const { return m_panelHeight; }
         void SetHeadroom(int height);      // 0이면 머리 공간 없음
+        void SetStripHeight(int height);   // 띠 높이 (게임 크기를 바꿀 때)
         int GetHeadroom() const { return m_headroom; }
         int GetTotalHeight() const { return m_panelHeight + m_headroom + m_config.height; }
 

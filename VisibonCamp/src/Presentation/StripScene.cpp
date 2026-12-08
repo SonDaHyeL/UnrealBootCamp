@@ -997,7 +997,8 @@ namespace vc::presentation
 
     StripHit StripScene::HitTest(SDL_FPoint point) const
     {
-        const SDL_FPoint world{ point.x + m_cameraX, point.y };   // 화면 → 세계 좌표
+        const SDL_FPoint local = WindowToView(point);
+        const SDL_FPoint world{ local.x + m_cameraX, local.y };   // 창 → 세계 좌표
         StripHit hit;
 
         // 1) 모험가: 그리는 순서의 "반대"로 → 화면에서 위에 보이는 사람이 먼저 눌린다
@@ -1043,7 +1044,7 @@ namespace vc::presentation
         {
             if (object.kind == SceneObject::Kind::RelicShelf)
             {
-                outX = ToScreenX(object.centerX);
+                outX = ToWindowX(ToScreenX(object.centerX));
                 return true;
             }
         }
@@ -1056,7 +1057,7 @@ namespace vc::presentation
         {
             if (object.kind == SceneObject::Kind::Building && object.facilityIndex == facilityIndex)
             {
-                outX = ToScreenX(object.centerX);
+                outX = ToWindowX(ToScreenX(object.centerX));
                 return true;
             }
         }
@@ -1068,7 +1069,7 @@ namespace vc::presentation
         if (adventurerIndex < 0 || adventurerIndex >= static_cast<int>(m_views.size())) return false;
         const AdventurerView& view = m_views[adventurerIndex];
         if (view.visual == Visual::Away) return false;
-        outX = ToScreenX(view.rect.x + view.rect.w * 0.5f);   // rect는 세계 좌표
+        outX = ToWindowX(ToScreenX(view.rect.x + view.rect.w * 0.5f));   // rect는 세계 좌표
         return true;
     }
 
@@ -1269,16 +1270,22 @@ namespace vc::presentation
 
     void StripScene::DrawOverlay(ImDrawList* drawList, double appTime) const
     {
+        // 말풍선은 늘리지 않고 창 좌표로 (글자 크기는 그대로). 머리 공간이 넉넉하면 그 안으로 올린다
+        const float windowWidth = ToWindowX(m_layout.width);
+        const float stripTop = ToWindowY(m_layout.stripTop);
+        const float headroom = stripTop - ToWindowY(m_layout.skyTop);
+        const float bubbleY = (headroom >= 28.0f) ? stripTop - 26.0f : stripTop + 2.0f;
+
         for (const AdventurerView& view : m_views)
         {
             if (view.bubbleUntil <= appTime || view.visual == Visual::Away) continue;
 
             const double remaining = view.bubbleUntil - appTime;
             const float alpha = static_cast<float>(remaining < 1.0 ? remaining : 1.0);   // 마지막 1초 흐려짐
-            const float screenX = ToScreenX(view.rect.x);
+            const float screenX = ToWindowX(ToScreenX(view.rect.x));
             const float textWidth = ImGui::CalcTextSize(view.bubbleText.c_str()).x + 12.0f;   // 긴 혼잣말도 화면 안에
-            const float bubbleX = SDL_max(4.0f, SDL_min(screenX + view.rect.w * 0.6f, m_layout.width - textWidth - 4.0f));
-            DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, view.bubbleText.c_str(), alpha);
+            const float bubbleX = SDL_max(4.0f, SDL_min(screenX + ToWindowX(view.rect.w * 0.6f), windowWidth - textWidth - 4.0f));
+            DrawSpeechBubble(drawList, bubbleX, bubbleY, view.bubbleText.c_str(), alpha);
         }
 
         // 모닥불 대화: 지금 줄의 말하는 사람 머리 옆에
@@ -1290,9 +1297,9 @@ namespace vc::presentation
             {
                 const vc::sim::TalkLine& line = m_talk.lines[lineIndex];
                 const AdventurerView& speaker = m_views[line.speaker];
-                const float screenX = ToScreenX(speaker.rect.x);
-                const float bubbleX = SDL_max(4.0f, SDL_min(screenX + speaker.rect.w * 0.6f, m_layout.width - 300.0f));
-                DrawSpeechBubble(drawList, bubbleX, m_layout.bubbleY, line.text.c_str(), 1.0f);
+                const float screenX = ToWindowX(ToScreenX(speaker.rect.x));
+                const float bubbleX = SDL_max(4.0f, SDL_min(screenX + ToWindowX(speaker.rect.w * 0.6f), windowWidth - 300.0f));
+                DrawSpeechBubble(drawList, bubbleX, bubbleY, line.text.c_str(), 1.0f);
             }
         }
 
@@ -1310,8 +1317,8 @@ namespace vc::presentation
             }
             else
             {
-                const float x = SDL_clamp(m_hoverX + 10.0f, 4.0f, m_layout.width - width - 4.0f);
-                DrawSpeechBubble(drawList, x, m_layout.bubbleY, m_hoverText.c_str(), 1.0f);
+                const float x = SDL_clamp(m_hoverX + 10.0f, 4.0f, windowWidth - width - 4.0f);
+                DrawSpeechBubble(drawList, x, bubbleY, m_hoverText.c_str(), 1.0f);
             }
         }
     }

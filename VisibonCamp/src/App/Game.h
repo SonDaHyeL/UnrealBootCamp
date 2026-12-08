@@ -45,7 +45,20 @@ namespace vc::app
         void SyncPanelHeight();
         void UpdateClickThrough(bool overPanel, SDL_FPoint mouse);
         SDL_FPoint GetMouseInWindow() const;   // 전역 마우스 → 창 안 좌표
-        void Render(const presentation::StripLayout& layout, double appTime, sim::TimeSec nowSec);
+        void Render(const presentation::StripLayout& layout, const presentation::StripLayout& world,
+            double appTime, sim::TimeSec nowSec);
+
+        // ── 게임 크기 (설정 창의 배율 버튼) ──
+        // 장면은 원래 크기(도트 3px)로 m_worldTarget에 그린 뒤 배율만큼 늘려 창에 옮긴다. 큰 책 · 버튼 · 말풍선은 그대로
+        int ScaledPx(int px) const;                     // 원래 크기 px → 창 px
+        presentation::StripLayout MakeWorldLayout();    // 장면을 그릴 화면의 배치 (+ m_world* 갱신)
+        bool EnsureWorldTarget(SDL_Renderer* r);
+        SDL_Texture* m_worldTarget = nullptr;
+        int m_worldTargetW = 0;
+        int m_worldTargetH = 0;
+        int m_worldWidth = 0;          // 장면 화면 크기 (창 / 배율, 올림)
+        int m_worldHeight = 0;
+        float m_worldOffsetY = 0.0f;   // 늘린 장면의 윗변이 창의 어디에 오나 (0 이하)
         void DrawPanel(const presentation::StripLayout& layout, sim::TimeSec nowSec);
         void LimitFrameRate(Uint64 frameStartNs) const;
         void Save() const;

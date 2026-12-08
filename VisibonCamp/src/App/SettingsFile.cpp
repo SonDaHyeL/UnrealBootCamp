@@ -36,6 +36,7 @@ namespace vc::app
             s.clickThrough       = j.value("clickThrough", s.clickThrough);
             s.opacity            = j.value("opacity", s.opacity);
             s.autoHideFullscreen = j.value("autoHideFullscreen", s.autoHideFullscreen);
+            s.gameScale          = j.value("gameScale", s.gameScale);
             // 소리
             s.muted        = j.value("muted", s.muted);
             s.masterVolume = j.value("masterVolume", s.masterVolume);
@@ -52,6 +53,7 @@ namespace vc::app
         // 범위 밖 값은 잘라 낸다
         s.opacity = std::clamp(s.opacity, presentation::kMinOpacity, 1.0f);
         s.previewHour = std::clamp(s.previewHour, 0.0f, 24.0f);
+        s.gameScale = presentation::SnapGameScale(s.gameScale);
         s.masterVolume = std::clamp(s.masterVolume, 0.0f, 1.0f);
         s.sfxVolume = std::clamp(s.sfxVolume, 0.0f, 1.0f);
         s.ambientVolume = std::clamp(s.ambientVolume, 0.0f, 1.0f);
@@ -75,6 +77,7 @@ namespace vc::app
         j["clickThrough"] = s.clickThrough;
         j["opacity"] = s.opacity;
         j["autoHideFullscreen"] = s.autoHideFullscreen;
+        j["gameScale"] = s.gameScale;
 
         j["muted"] = s.muted;
         j["masterVolume"] = s.masterVolume;

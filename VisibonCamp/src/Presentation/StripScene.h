@@ -60,7 +60,10 @@ namespace vc::presentation
         void OnAdventurerRemoved(int index);
         void Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime);
 
-        StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준
+        StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준. point = 창 좌표
+
+        // 게임 크기: 장면 화면 → 창 (x · 배율, y · 배율 + offsetY). 창 좌표를 받는 HitTest · 말풍선 · Get*ScreenX가 쓴다
+        void SetViewTransform(float scale, float offsetY) { m_viewScale = scale; m_viewOffsetY = offsetY; }
         void Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,
             const Lighting& light) const; //조명 추가
 
@@ -90,7 +93,7 @@ namespace vc::presentation
         // 오른쪽 위 탭(재화 등) 말풍선: UpdateHover 대신 부른다. anchorRight 왼쪽, centerY에 세로 가운데로 띄운다
         void UpdateHudHover(std::string text, float anchorRight, float centerY, double appTime);
 
-        // 지은 시설의 지금 화면 x (그림 가운데, 카메라 적용). 안 지어졌으면 false. 마지막 Update 기준
+        // 지은 시설의 지금 창 x (그림 가운데, 카메라 · 게임 크기 적용). 안 지어졌으면 false. 마지막 Update 기준
         bool GetBuildingScreenX(int facilityIndex, float& outX) const;
         bool GetRelicShelfScreenX(float& outX) const;   // 진열대가 없으면 (유물을 아직 못 찾음) false
         // 모험가의 지금 화면 x (그림 가운데). 원정을 떠나 화면 밖(Away)이면 false
@@ -171,6 +174,13 @@ namespace vc::presentation
         float m_contentRight = 0.0f;
 
         float ToScreenX(float worldX) const { return worldX - m_cameraX; }
+
+        // 게임 크기: 장면은 (창 / 배율)짜리 화면에 그려 늘린다. "화면" = 그 늘리기 전 화면, "창" = 실제 창
+        float m_viewScale = 1.0f;
+        float m_viewOffsetY = 0.0f;     // 늘린 장면의 윗변이 창의 어디에 오나 (아래에 맞추느라 음수일 수 있다)
+        float ToWindowX(float screenX) const { return screenX * m_viewScale; }
+        float ToWindowY(float screenY) const { return screenY * m_viewScale + m_viewOffsetY; }
+        SDL_FPoint WindowToView(SDL_FPoint p) const { return { p.x / m_viewScale, (p.y - m_viewOffsetY) / m_viewScale }; }
 
 
         // 모험가 그림 하나 추가 (m_views 끝에). walkIn = 화면 밖에서 걸어 들어오기 (새로 고용된 사람)

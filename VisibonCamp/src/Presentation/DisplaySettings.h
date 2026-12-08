@@ -6,6 +6,22 @@
 namespace vc::presentation {
 	constexpr float kMinOpacity = 0.5f;   // 기획서: 투명도 50~100%
 
+	// 게임 크기 (띠 · 캐릭터 · 건물을 통째로 키우거나 줄인다. 1.0 = 도트 하나 3px). 큰 책 · 버튼 · 글자는 그대로
+	constexpr float kGameScales[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f };
+
+	// 목록에 없는 값(손으로 고친 파일 등)은 가장 가까운 칸으로
+	inline float SnapGameScale(float value)
+	{
+		float best = 1.0f;
+		for (float s : kGameScales)
+		{
+			const float d = value > s ? value - s : s - value;
+			const float bestD = value > best ? value - best : best - value;
+			if (d < bestD) best = s;
+		}
+		return best;
+	}
+
 	struct DisplaySettings {
 		// ── 배경 ──
 		// (땅 · 별 · 해와 달 · 새는 설정이 아니라 늘 켜짐: 땅이 없으면 캐릭터가 공중을 걷고, 나머지는 머리 공간과 한 묶음)
@@ -22,6 +38,7 @@ namespace vc::presentation {
 		bool clickThrough = true;        // 빈 곳 클릭은 바탕화면으로. 끄면 띠 전체가 클릭을 받는다
 		float opacity = 1.0f;            // 창 전체 불투명도 kMinOpacity ~ 1.0
 		bool autoHideFullscreen = true;  // 전체화면 앱(게임 · 영상 · 발표)이 앞에 있으면 숨긴다
+		float gameScale = 1.0f;          // 게임 크기 (kGameScales 중 하나)
 
 		// ── 소리 (0~1). 기획서: 기본값은 낮게 ──
 		bool muted = false;

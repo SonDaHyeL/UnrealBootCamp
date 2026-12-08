@@ -1,6 +1,7 @@
 ﻿#include "CampPanel.h"
 
 #include <algorithm>
+#include <iterator>   // std::size
 #include <cstdarg>
 #include <initializer_list>
 #include <string>
@@ -1101,6 +1102,25 @@ namespace vc::presentation
         void DrawDisplayPage(DisplaySettings& display, float currentHour)
         {
             ImGui::SeparatorText("창");
+            // 게임 크기: [-] 1.5x [+] (kGameScales 안에서 한 칸씩. 끝에 닿으면 그쪽 버튼은 흐리게)
+            {
+                constexpr int kCount = static_cast<int>(std::size(kGameScales));
+                int index = 0;
+                for (int i = 0; i < kCount; ++i)
+                    if (kGameScales[i] == display.gameScale) index = i;
+
+                ImGui::TextUnformatted("게임 크기");
+                ImGui::SameLine();
+                ImGui::BeginDisabled(index == 0);
+                if (ImGui::Button(" - ")) display.gameScale = kGameScales[index - 1];
+                ImGui::EndDisabled();
+                ImGui::SameLine();
+                ImGui::Text("%gx", kGameScales[index]);
+                ImGui::SameLine();
+                ImGui::BeginDisabled(index == kCount - 1);
+                if (ImGui::Button(" + ")) display.gameScale = kGameScales[index + 1];
+                ImGui::EndDisabled();
+            }
             ImGui::Checkbox("항상 위", &display.alwaysOnTop);
             ImGui::Checkbox("빈 곳 클릭은 바탕화면으로", &display.clickThrough);
             int opacityPercent = static_cast<int>(display.opacity * 100.0f + 0.5f);

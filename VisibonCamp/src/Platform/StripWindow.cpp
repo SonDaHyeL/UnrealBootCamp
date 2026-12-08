@@ -166,4 +166,10 @@ namespace vc::platform
         m_headroom = height < 0 ? 0 : height;
         DockToWorkArea();   // 띠 위치는 그대로, 위로만 늘었다 줄었다
     }
+
+    void StripWindow::SetStripHeight(int height)
+    {
+        m_config.height = height < 1 ? 1 : height;
+        DockToWorkArea();   // 아래(작업 표시줄 위)에 붙은 채로 위로 늘었다 줄었다
+    }
 }
