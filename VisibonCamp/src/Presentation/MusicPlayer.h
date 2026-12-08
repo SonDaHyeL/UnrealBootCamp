@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 // 배경음악: 캠프 전체에 깔리는 곡 (위치 없음).
 // - 시간대(낮/밤)에 맞는 곡을 무작위로 고른다 (바로 전 곡은 피한다)
 // - 한 곡이 끝나면 한동안 조용히 쉬었다가 다음 곡 (상주형이라 끝없이 이어지면 피곤하다)
@@ -25,7 +25,7 @@ namespace vc::presentation
     struct MusicDef
     {
         std::vector<MusicTrackDef> tracks;
-        float gapMinSec = 60.0f;       // 곡이 끝나고 다음 곡까지 쉬는 시간 (무작위 범위)
+        float gapMinSec = 30.0f;       // 곡이 끝나고 다음 곡까지 쉬는 시간 (무작위 범위)
         float gapMaxSec = 180.0f;
         float firstDelaySec = 8.0f;    // 켜고 나서 첫 곡까지
         float fadeSec = 4.0f;          // 들어올 때 · 바뀔 때 서서히 커지고 작아지는 시간
