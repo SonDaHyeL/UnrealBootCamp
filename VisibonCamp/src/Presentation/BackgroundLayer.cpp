@@ -331,10 +331,7 @@ namespace vc::presentation
         }
 
         // ── 별: 하늘 앞, 해 · 달 · 원경 뒤 ──
-        if (settings.stars)
-        {
-            DrawStars(r, layout, cameraX, contentLeft, contentRight);
-        }
+        DrawStars(r, layout, cameraX, contentLeft, contentRight);
 
         // ── 원경: 하늘 앞, 땅 뒤 ──
         if (settings.farView)
@@ -343,7 +340,6 @@ namespace vc::presentation
         }
 
         // ── 땅: 캠프 아래 한 줄 ──
-        if (settings.ground)
         {
             // 땅은 캠프 전체에 깔리므로 모닥불 빛 없이 시간대 색만
             const SDL_Color dirt = LitColor({ 90, 70, 50, 220 }, m_lighting, kFarFromFire, 0.0f);

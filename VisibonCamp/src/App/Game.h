@@ -66,6 +66,14 @@ namespace vc::app
         SDL_FRect ResourceTabRect(const presentation::StripLayout& layout) const;      // 재화 탭 (펼쳤나에 따라 높이가 바뀐다)
         void TogglePanel();                     // 큰 책 열기/닫기 + 소리
 
+        // ── 설정 (맨 오른쪽 톱니바퀴 버튼 → 따로 뜨는 창) ──
+        SDL_FRect SettingsButtonRect(const presentation::StripLayout& layout) const;
+        SDL_FRect SettingsRect(const presentation::StripLayout& layout) const;
+        void ToggleSettings();
+        void DrawSettings(const presentation::StripLayout& layout);
+        bool m_settingsOpen = false;
+        bool m_settingsHover = false;
+
         bool m_resourcesOpen = false;           // 재화 탭을 위로 펼쳤나
         bool m_resourceHover = false;           // 마우스가 재화 탭 위에 있나
 
@@ -127,7 +135,7 @@ namespace vc::app
 
         // ── 큰 책 · 건물 쪽지 ──
         void PlaceNotes(const presentation::StripLayout& layout);   // 열린 쪽지의 이번 프레임 자리
-        bool AnyUiOpen() const { return m_panelOpen || m_journalOpen || !m_panelState.openNotes.empty(); }
+        bool AnyUiOpen() const { return m_panelOpen || m_journalOpen || m_settingsOpen || !m_panelState.openNotes.empty(); }
         bool IsOverUi(const presentation::StripLayout& layout, SDL_FPoint mouse) const;
 
         std::vector<presentation::PlacedNote> m_noteFrames;   // 매 프레임 다시 계산

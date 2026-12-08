@@ -1101,19 +1101,14 @@ namespace vc::presentation
         void DrawDisplayPage(DisplaySettings& display, float currentHour)
         {
             ImGui::SeparatorText("창");
-            ImGui::Checkbox("항상 위: 다른 창보다 앞에 둔다", &display.alwaysOnTop);
+            ImGui::Checkbox("항상 위", &display.alwaysOnTop);
             ImGui::Checkbox("빈 곳 클릭은 바탕화면으로", &display.clickThrough);
-            if (!display.clickThrough)
-            {
-                ImGui::SameLine();
-                ImGui::TextDisabled("(띠 전체가 클릭을 막아요)");
-            }
             int opacityPercent = static_cast<int>(display.opacity * 100.0f + 0.5f);
             if (ImGui::SliderInt("불투명도", &opacityPercent, static_cast<int>(kMinOpacity * 100.0f), 100, "%d%%"))
             {
                 display.opacity = static_cast<float>(opacityPercent) / 100.0f;
             }
-            ImGui::Checkbox("전체화면 앱(게임 · 영상 · 발표) 중엔 숨기기", &display.autoHideFullscreen);
+            ImGui::Checkbox("전체화면 앱 중엔 숨기기", &display.autoHideFullscreen);
 
             ImGui::SeparatorText("소리");
             ImGui::Checkbox("음소거", &display.muted);
@@ -1126,20 +1121,14 @@ namespace vc::presentation
             volumeSlider("전체 볼륨", display.masterVolume);
             volumeSlider("음악", display.musicVolume);
             volumeSlider("효과음", display.sfxVolume);
-            volumeSlider("주변 소리 (모닥불 · 풀벌레)", display.ambientVolume);
+            volumeSlider("주변 소리", display.ambientVolume);
             ImGui::EndDisabled();
 
-            ImGui::SeparatorText("배경 (화면을 얼마나 가릴지 직접 비교해 보세요)");
-            ImGui::Checkbox("조명: 시간대에 따라 빛의 색 (화면은 가리지 않음)", &display.lighting);
-            ImGui::Checkbox("땅: 캠프 아래 한 줄", &display.ground);
-            ImGui::Checkbox("하늘: 아래에서 위로 옅어짐 (가장 많이 가림)", &display.sky);
-            ImGui::Checkbox("원경: 멀리 보이는 성 (변두리 성 단계부터)", &display.farView);
-            ImGui::Checkbox("별: 밤하늘에 은은하게 반짝임", &display.stars);
-            ImGui::Checkbox("머리 공간: 띠 위 48px (높은 지붕 · 해 · 새, 그린 곳만 가림)", &display.headroom);
-            ImGui::BeginDisabled(!display.headroom);   // 해 · 달 · 새는 머리 공간에만 그려진다
-            ImGui::Checkbox("해 · 달: 시각에 따라 머리 공간을 가로지름", &display.skyBodies);
-            ImGui::Checkbox("새: 낮에 가끔 머리 공간을 날아감", &display.birds);
-            ImGui::EndDisabled();
+            ImGui::SeparatorText("배경");
+            ImGui::Checkbox("조명", &display.lighting);
+            ImGui::Checkbox("하늘", &display.sky);
+            ImGui::Checkbox("원경", &display.farView);
+            ImGui::Checkbox("머리 공간 (해 · 달 · 새)", &display.headroom);
 
             ImGui::SeparatorText("시간");
             const int hour = static_cast<int>(currentHour);
@@ -1311,8 +1300,7 @@ namespace vc::presentation
             { PanelTab::Companions, "동료", IM_COL32(62, 107,  74, 255) },
             { PanelTab::Build,      "건설", IM_COL32(122,  90,  46, 255) },
             { PanelTab::Records,    "기록", IM_COL32(61,  82, 118, 255) },
-            { PanelTab::Legend,     "전설", IM_COL32(176, 138,  46, 255) },
-            { PanelTab::Display,    "설정", IM_COL32(94,  82,  72, 255) },
+            { PanelTab::Legend,     "전설", IM_COL32(176, 138,  46, 255) },   // 설정은 톱니바퀴 버튼 → 따로 창
         };
 
         // color를 toward 쪽으로 t만큼 섞는다 (안 고른 책갈피 = 살짝 바랜 색)
@@ -1490,6 +1478,7 @@ namespace vc::presentation
         // 쪽지 제목 (탭 · 머리줄)
         std::string NoteTitle(const Camp& camp, int noteId)
         {
+            if (IsRelicShelfNote(noteId)) return "유물 진열대";
             return IsAdventurerNote(noteId) ? camp.GetAdventurer(NoteAdventurer(noteId)).name
                                             : camp.GetData().facilities[noteId].name;
         }
@@ -1573,6 +1562,20 @@ namespace vc::presentation
             return action;
         }
 
+        // 유물 진열대 쪽지: 유물 도감 (찾은 것 · 못 찾은 것의 힌트)
+        PanelAction DrawRelicShelfNote(const Camp& camp, CampPanelState& state, const NoteFrame& frame)
+        {
+            PanelAction action;
+            DrawParchmentBackground();
+            DrawNoteHeader(state, kRelicShelfNoteId, frame, "유물 진열대", nullptr, action);
+            ImGui::Separator();
+
+            ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
+            DrawCodexPage(camp);
+            ImGui::EndChild();
+            return action;
+        }
+
         // 모험가 쪽지: 이름 · 직업 · 상태 + 장착 칸 + 가방
         PanelAction DrawAdventurerNote(const Camp& camp, CampPanelState& state, int adventurerIndex, TimeSec now,
             const NoteFrame& frame)
@@ -1616,8 +1619,7 @@ namespace vc::presentation
 
     // ─────────────────────────── 공개 함수 ───────────────────────────
 
-    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now,
-        DisplaySettings& display, float currentHour)
+    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now)
     {
         PanelAction action;
         DrawParchmentBackground();
@@ -1634,7 +1636,6 @@ namespace vc::presentation
 
         // 묶인 책갈피는 쪽 고르기를 위에 (스크롤 밖이라 항상 보인다)
         if (state.tab == PanelTab::Companions) PageSelector(state.companionsPage, { "장비", "모집" });
-        if (state.tab == PanelTab::Records)  PageSelector(state.recordsPage, { "인벤토리", "유물 도감" });   // 모험 일지는 따로 (일지 버튼)
 
         // 본문은 남은 공간의 스크롤 영역에 (창째로 스크롤하면 책갈피 아래로 글이 겹친다)
         ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
@@ -1655,15 +1656,34 @@ namespace vc::presentation
             break;
         case PanelTab::Build:      DrawBuildPage(camp, action); break;
         case PanelTab::Records:
-            if (state.recordsPage == 0) DrawInventoryPage(camp, state, action, true);
-            else                        DrawCodexPage(camp);
+            // 모험 일지 = 일지 버튼, 유물 도감 = 진열대 쪽지 → 여기엔 인벤토리만
+            DrawInventoryPage(camp, state, action, true);
             break;
         case PanelTab::Legend:     DrawLegendPage(camp, state, action); break;
-        case PanelTab::Display:    DrawDisplayPage(display, currentHour); break;
         case PanelTab::Count:      break;
         }
         ImGui::EndChild();
         return action;
+    }
+
+    bool DrawSettingsWindow(DisplaySettings& display, float currentHour)
+    {
+        DrawParchmentBackground();
+
+        // 가죽 띠 아래: 제목 + 오른쪽 [접기] (일지 창과 같은 모양)
+        const ImGuiStyle& style = ImGui::GetStyle();
+        const ImVec2 winPos = ImGui::GetWindowPos();
+        const float winW = ImGui::GetWindowWidth();
+        const float top = winPos.y + kCoverBand + 6.0f;
+        ImGui::SetCursorScreenPos(ImVec2(winPos.x + style.WindowPadding.x, top));
+        ImGui::TextColored(kGold, "설정");
+        ImGui::SetCursorScreenPos(ImVec2(winPos.x + winW - style.WindowPadding.x - SmallButtonWidth("접기"), top));
+        const bool close = ImGui::SmallButton("접기");
+
+        ImGui::BeginChild("settings", ImVec2(0.0f, 0.0f));
+        DrawDisplayPage(display, currentHour);
+        ImGui::EndChild();
+        return close;
     }
 
     bool DrawJournalWindow(const Camp& camp, CampPanelState& state)
@@ -1815,8 +1835,9 @@ namespace vc::presentation
 
             // 창 이름 (## 뒤는 화면에 안 나오고 구분용): 시설 id 또는 모험가 번호
             const bool adventurerNote = IsAdventurerNote(noteId);
-            const std::string name = adventurerNote
-                ? "##note_adv_" + std::to_string(NoteAdventurer(noteId))
+            const bool shelfNote = IsRelicShelfNote(noteId);
+            const std::string name = shelfNote ? std::string("##note_relic_shelf")
+                : adventurerNote ? "##note_adv_" + std::to_string(NoteAdventurer(noteId))
                 : "##note_" + camp.GetData().facilities[noteId].id;
             if (ImGui::Begin(name.c_str(), nullptr, noteFlags))
             {
@@ -1826,8 +1847,8 @@ namespace vc::presentation
                 }
                 else
                 {
-                    PanelAction action = adventurerNote
-                        ? DrawAdventurerNote(camp, state, NoteAdventurer(noteId), now, frame)
+                    PanelAction action = shelfNote ? DrawRelicShelfNote(camp, state, frame)
+                        : adventurerNote ? DrawAdventurerNote(camp, state, NoteAdventurer(noteId), now, frame)
                         : DrawFacilityNote(camp, state, noteId, now, frame);
                     if (action.closePanel) closed.push_back(noteId);
                     actions.push_back(std::move(action));

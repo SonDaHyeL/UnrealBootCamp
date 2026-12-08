@@ -779,7 +779,7 @@ namespace vc::presentation
         if (camp.GetRelicsFound() > 0)
         {
             const float x = fire + kRelicShelfOffset;
-            m_objects.push_back({ Kind::RelicShelf, Interaction::Scroll, x, ArtRect(x, bottom, 5, 12, 28) });
+            m_objects.push_back({ Kind::RelicShelf, Interaction::Click, x, ArtRect(x, bottom, 5, 12, 28) });   // 누르면 유물 도감 쪽지
         }
 
         // 지은 시설: 왼쪽 것은 모닥불 왼쪽으로, 각자의 폭(artWidth)만큼 밀어 가며 (interactive면 활성, 아니면 장식)
@@ -952,6 +952,19 @@ namespace vc::presentation
             }
         }
         return hit;   // 아무것도 없음 = None (바탕화면)
+    }
+
+    bool StripScene::GetRelicShelfScreenX(float& outX) const
+    {
+        for (const SceneObject& object : m_objects)
+        {
+            if (object.kind == SceneObject::Kind::RelicShelf)
+            {
+                outX = ToScreenX(object.centerX);
+                return true;
+            }
+        }
+        return false;
     }
 
     bool StripScene::GetBuildingScreenX(int facilityIndex, float& outX) const

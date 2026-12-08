@@ -6,22 +6,39 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include "Core/Paths.h"
+
 namespace vc::presentation
 {
     namespace
     {
-        // 한글 글꼴. 개발 중엔 Windows 기본 "맑은 고딕"
-        // (배포 때는 라이선스가 자유로운 픽셀 글꼴을 assets/fonts에 넣어 교체할 것)
+        // 한글 글꼴: Neo둥근모 Pro (픽셀 글꼴, assets/fonts). 16도트 글꼴이라 16px에서 가장 또렷하다
+        // 바꿔 보려면 kFontFile만 고친다 (예: "fonts/DungGeunMo.ttf"). 파일이 없으면 Windows 기본 "맑은 고딕"으로
+        constexpr const char* kFontFile = "fonts/NeoDunggeunmoPro-Regular.ttf";
+        constexpr float kFontSize = 14.0f;   // 16이 도트와 1:1 (가장 또렷), 14는 조금 작게
+
         void SetupKoreanFont()
         {
-            const char* kFontPath = "C:/Windows/Fonts/malgun.ttf";
-            if (std::filesystem::exists(kFontPath))
+            ImGuiIO& io = ImGui::GetIO();
+            const std::string pixelFont = vc::core::AssetPath(kFontFile);
+            if (std::filesystem::exists(vc::core::PathFromUtf8(pixelFont)))
             {
-                ImGui::GetIO().Fonts->AddFontFromFileTTF(kFontPath, 16.0f);
+                ImFontConfig config;
+                config.PixelSnapH = true;   // 글자를 픽셀 칸에 맞춘다 (번지지 않게)
+                config.OversampleH = 1;     // 픽셀 글꼴은 부드럽게 뭉개지 않는다
+                config.OversampleV = 1;
+                if (io.Fonts->AddFontFromFileTTF(pixelFont.c_str(), kFontSize, &config)) return;
+                SDL_Log("Pixel font failed to load: %s", pixelFont.c_str());
+            }
+
+            const char* kFallback = "C:/Windows/Fonts/malgun.ttf";
+            if (std::filesystem::exists(kFallback))
+            {
+                io.Fonts->AddFontFromFileTTF(kFallback, kFontSize);
             }
             else
             {
-                SDL_Log("Korean font not found: %s (Korean text will show as ?)", kFontPath);
+                SDL_Log("Korean font not found: %s (Korean text will show as ?)", kFallback);
             }
         }
         ImVec4 Rgb(int r, int g, int b, float a = 1.0f)

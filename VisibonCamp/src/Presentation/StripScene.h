@@ -90,6 +90,7 @@ namespace vc::presentation
 
         // 지은 시설의 지금 화면 x (그림 가운데, 카메라 적용). 안 지어졌으면 false. 마지막 Update 기준
         bool GetBuildingScreenX(int facilityIndex, float& outX) const;
+        bool GetRelicShelfScreenX(float& outX) const;   // 진열대가 없으면 (유물을 아직 못 찾음) false
         // 모험가의 지금 화면 x (그림 가운데). 원정을 떠나 화면 밖(Away)이면 false
         bool GetAdventurerScreenX(int adventurerIndex, float& outX) const;
 

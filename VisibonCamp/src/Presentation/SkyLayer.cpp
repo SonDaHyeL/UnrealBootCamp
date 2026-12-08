@@ -176,13 +176,13 @@ namespace vc::presentation
         // 밤의 용 시계: 낮엔 비워 두고, 밤이 되면(또는 밤에 켜면) 그때부터 첫 용까지 잰다
         if (daytime) m_nextNightDragonTime = -1.0;
         else if (m_nextNightDragonTime < 0.0) m_nextNightDragonTime = appTime + Random(kNightDragonFirstMin, kNightDragonFirstMax);
-        if (settings.birds && headroom && daytime && m_birds.empty() && appTime >= m_nextFlockTime)
+        if (headroom && daytime && m_birds.empty() && appTime >= m_nextFlockTime)
         {
             SpawnFlock(layout, appTime);
             m_nextFlockTime = appTime + Random(45.0f, 150.0f);
         }
         // 밤: 새는 자고, 이따금 용만 날아간다 (낮보다 드물게)
-        else if (settings.birds && headroom && !daytime && m_birds.empty() && appTime >= m_nextNightDragonTime)
+        else if (headroom && !daytime && m_birds.empty() && appTime >= m_nextNightDragonTime)
         {
             SpawnDragon(layout, appTime, Random(0.0f, 1.0f) < 0.5f);
             m_nextNightDragonTime = appTime + Random(kNightDragonGapMin, kNightDragonGapMax);
@@ -254,8 +254,8 @@ namespace vc::presentation
         float cameraX, double appTime) const
     {
         if (layout.stripTop - layout.skyTop < kMinHeadroom) return;   // 머리 공간이 없으면 하늘도 없다
-        if (settings.skyBodies) DrawSunOrMoon(r, layout, cameraX);
-        if (settings.birds) DrawBirds(r, layout, appTime);
+        DrawSunOrMoon(r, layout, cameraX);   // 해 · 달 · 새는 머리 공간과 한 묶음 (따로 끄는 설정 없음)
+        DrawBirds(r, layout, appTime);
     }
 
     void SkyLayer::DrawSunOrMoon(SDL_Renderer* r, const StripLayout& layout, float cameraX) const

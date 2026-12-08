@@ -38,6 +38,7 @@ namespace vc::app
         constexpr float kPanelRightMargin = 8.0f;   // 패널과 창 오른쪽 끝 사이
         constexpr float kMenuButtonGap = 4.0f;      // 버튼 · 재화 탭 · 일지 버튼 사이
         constexpr float kJournalWidth = 360.0f;     // 일지 창 폭 (큰 책보다 좁게)
+        constexpr float kSettingsWidth = 380.0f;    // 설정 창 폭
         constexpr float kJournalGap = 6.0f;         // 큰 책과 나란히 열릴 때 사이
 
         // 도트 하나 (버튼 중심 기준 dx, dy 도트)
@@ -63,7 +64,10 @@ namespace vc::app
             }
         }
 
-        void DrawMenuButton(SDL_Renderer* r, const SDL_FRect& button, bool open, bool hover)
+        enum class ButtonIcon { Lines, Gear };   // 닫혀 있을 때의 아이콘 (열리면 둘 다 v)
+
+        void DrawMenuButton(SDL_Renderer* r, const SDL_FRect& button, bool open, bool hover,
+            ButtonIcon icon = ButtonIcon::Lines)
         {
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 38, 24, 16, 235);                    // 테두리 (짙은 가죽)
@@ -73,7 +77,25 @@ namespace vc::app
             FillDotDisc(r, button, 5.5f);
 
             SDL_SetRenderDrawColor(r, 240, 220, 170, 255);                 // 아이콘 (양피지 색)
-            if (!open)
+            if (!open && icon == ButtonIcon::Gear)
+            {
+                // 톱니바퀴: 9x9 (가운데 구멍 + 바퀴 + 이 8개)
+                static const char* const gear[9] = {
+                    "...XXX...",
+                    ".X.XXX.X.",
+                    "..XXXXX..",
+                    "XXX...XXX",
+                    "XXX...XXX",
+                    "XXX...XXX",
+                    "..XXXXX..",
+                    ".X.XXX.X.",
+                    "...XXX...",
+                };
+                for (int row = 0; row < 9; ++row)
+                    for (int col = 0; col < 9; ++col)
+                        if (gear[row][col] == 'X') FillDot(r, button, col - 4, row - 4);
+            }
+            else if (!open)
             {
                 // ≡ : 열기
                 for (int dy : { -2, 0, 2 })
@@ -417,7 +439,7 @@ namespace vc::app
                 listener.hour = m_background.GetHour();
                 listener.flaring = m_scene.IsFlaring(appTime);
                 // 새 · 용은 화면에 고정된 하늘이라 화면 x → 세계 x (보기 설정에서 껐거나 머리 공간이 없으면 안 보이니 소리도 없다)
-                const bool skyVisible = m_display.birds && m_display.headroom;
+                const bool skyVisible = m_display.headroom;
                 float flyerX = 0.0f;
                 listener.birdsFlying = skyVisible && m_sky.GetFlyerScreenX(false, flyerX);
                 listener.birdsX = m_scene.GetCameraX() + flyerX;
@@ -442,9 +464,11 @@ namespace vc::app
             m_expeditionHover = IsOverExpeditionTab(mouse);
             const SDL_FRect menuButton = MenuButtonRect(layout);
             m_menuHover = SDL_PointInRectFloat(&mouse, &menuButton);
+            const SDL_FRect settingsButton = SettingsButtonRect(layout);
+            m_settingsHover = SDL_PointInRectFloat(&mouse, &settingsButton);
             const SDL_FRect resourceTab = ResourceTabRect(layout);
             m_resourceHover = SDL_PointInRectFloat(&mouse, &resourceTab);
-            const bool overHud = m_menuHover || m_resourceHover || m_journalHover || m_expeditionHover;   // 오른쪽 위 버튼 · 탭들
+            const bool overHud = m_menuHover || m_settingsHover || m_resourceHover || m_journalHover || m_expeditionHover;   // 오른쪽 위 버튼 · 탭들
             const bool overPanel = IsOverUi(layout, mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
@@ -528,6 +552,12 @@ namespace vc::app
             TogglePanel();
             return;
         }
+        const SDL_FRect settingsButton = SettingsButtonRect(m_layout);
+        if (SDL_PointInRectFloat(&point, &settingsButton))
+        {
+            ToggleSettings();
+            return;
+        }
         // 원정 탭: 큰 책을 원정 쪽으로 연다 (이미 원정 쪽이 열려 있으면 닫는다)
         if (IsOverExpeditionTab(point))
         {
@@ -580,6 +610,11 @@ namespace vc::app
                 presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(hit.adventurerIndex));
                 m_audio.Play("note", PanForScreenX(point.x));
             }
+        }
+        else if (hit.kind == StripHit::Kind::RelicShelf)
+        {
+            presentation::ToggleNote(m_panelState, presentation::kRelicShelfNoteId);   // 진열대 = 유물 도감 쪽지
+            m_audio.Play("note", PanForScreenX(point.x));
         }
         else if (hit.kind == StripHit::Kind::Building)
         {
@@ -713,6 +748,7 @@ namespace vc::app
             m_scene.DrawOverlay(ImGui::GetForegroundDrawList(), appTime);
             if (m_panelOpen) DrawPanel(layout, nowSec);
             if (m_journalOpen) DrawJournal(layout);
+            if (m_settingsOpen) DrawSettings(layout);
             for (const presentation::PanelAction& action :
                 presentation::DrawFacilityNotes(m_camp, m_panelState, m_noteFrames, nowSec))
             {
@@ -723,6 +759,7 @@ namespace vc::app
 
         // 메뉴 버튼: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
         DrawMenuButton(r, MenuButtonRect(layout), m_panelOpen, m_menuHover);
+        DrawMenuButton(r, SettingsButtonRect(layout), m_settingsOpen, m_settingsHover, ButtonIcon::Gear);
         presentation::DrawResourceTab(r, ResourceTabRect(layout), m_camp.GetInventory(), m_resourcesOpen, m_resourceHover);
         presentation::DrawJournalButton(r, JournalButtonRect(layout), m_journalUnread, m_journalOpen, m_journalHover);
         presentation::DrawExpeditionTab(r, ExpeditionTabRect(layout), m_camp.GetExpeditions(), nowSec, m_expeditionHover);
@@ -745,7 +782,7 @@ namespace vc::app
         {
             const presentation::PanelTab tabBefore = m_panelState.tab;
             const presentation::PanelAction action =
-                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour());
+                presentation::DrawCampPanel(m_camp, m_panelState, nowSec);
             if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
             if (action.closePanel)
@@ -792,9 +829,49 @@ namespace vc::app
 
     SDL_FRect Game::PanelRect(const StripLayout& layout) const
     {
-        // 오른쪽 끝에 붙인다 (메뉴 버튼이 그 왼쪽 위 모서리에 붙는다)
-        return SDL_FRect{ layout.width - kPanelWidth - kPanelRightMargin, 0.0f,
+        // 오른쪽부터 설정 · 큰 책 · 일지 순으로 열린 것끼리 나란히 (설정이 닫혀 있으면 큰 책이 오른쪽 끝)
+        float right = layout.width - kPanelRightMargin;
+        if (m_settingsOpen) right = SettingsRect(layout).x - kJournalGap;
+        return SDL_FRect{ right - kPanelWidth, 0.0f,
                           kPanelWidth, static_cast<float>(m_strip.GetPanelHeight()) };
+    }
+
+    SDL_FRect Game::SettingsRect(const StripLayout& layout) const
+    {
+        return SDL_FRect{ layout.width - kPanelRightMargin - kSettingsWidth, 0.0f,
+                          kSettingsWidth, static_cast<float>(kPanelHeight) - 4.0f };
+    }
+
+    SDL_FRect Game::SettingsButtonRect(const StripLayout& layout) const
+    {
+        // 머리 공간이 있으면 그 오른쪽 끝 가운데 (건물 · 모험가와 안 겹치게), 없으면 띠 오른쪽 위
+        const float headroom = layout.stripTop - layout.skyTop;
+        const float y = (headroom >= kMenuButtonSize)
+            ? layout.skyTop + (headroom - kMenuButtonSize) * 0.5f
+            : layout.stripTop + kMenuButtonMargin;
+        return SDL_FRect{ layout.width - kMenuButtonSize - kMenuButtonMargin, y,
+                          kMenuButtonSize, kMenuButtonSize };
+    }
+
+    void Game::ToggleSettings()
+    {
+        m_settingsOpen = !m_settingsOpen;
+        m_audio.Play(m_settingsOpen ? "book_open" : "book_close");
+    }
+
+    void Game::DrawSettings(const StripLayout& layout)
+    {
+        const SDL_FRect rect = SettingsRect(layout);
+        ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
+        ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h));
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
+        if (ImGui::Begin("설정##settings", nullptr, flags))
+        {
+            if (presentation::DrawSettingsWindow(m_display, m_background.GetHour())) ToggleSettings();
+        }
+        ImGui::End();
     }
 
     SDL_FRect Game::MenuButtonRect(const StripLayout& layout) const
@@ -805,13 +882,10 @@ namespace vc::app
 
     SDL_FRect Game::MenuButtonHomeRect(const StripLayout& layout) const
     {
-        // 머리 공간이 있으면 그 오른쪽 끝 가운데 (건물 · 모험가와 안 겹치게), 없으면 띠 오른쪽 위
-        const float headroom = layout.stripTop - layout.skyTop;
-        const float y = (headroom >= kMenuButtonSize)
-            ? layout.skyTop + (headroom - kMenuButtonSize) * 0.5f
-            : layout.stripTop + kMenuButtonMargin;
-        return SDL_FRect{ layout.width - kMenuButtonSize - kMenuButtonMargin, y,
-                          kMenuButtonSize, kMenuButtonSize };
+        // 톱니바퀴(설정) 버튼 왼쪽
+        SDL_FRect rect = SettingsButtonRect(layout);
+        rect.x -= kMenuButtonSize + kMenuButtonGap;
+        return rect;
     }
 
     SDL_FRect Game::ResourceTabRect(const StripLayout& layout) const
@@ -846,13 +920,12 @@ namespace vc::app
 
     SDL_FRect Game::JournalRect(const StripLayout& layout) const
     {
+        // 열린 창들(설정 · 큰 책)의 왼쪽
         const float height = static_cast<float>(kPanelHeight) - 4.0f;
-        if (m_panelOpen)
-        {
-            const SDL_FRect panel = PanelRect(layout);
-            return SDL_FRect{ panel.x - kJournalGap - kJournalWidth, 0.0f, kJournalWidth, height };
-        }
-        return SDL_FRect{ layout.width - kPanelRightMargin - kJournalWidth, 0.0f, kJournalWidth, height };
+        float right = layout.width - kPanelRightMargin;
+        if (m_panelOpen) right = PanelRect(layout).x - kJournalGap;
+        else if (m_settingsOpen) right = SettingsRect(layout).x - kJournalGap;
+        return SDL_FRect{ right - kJournalWidth, 0.0f, kJournalWidth, height };
     }
 
     void Game::ToggleJournal()
@@ -891,7 +964,8 @@ namespace vc::app
             {
                 float x = 0.0f;
                 // 대상이 없으면 닫는다: 안 지어진 건물 · 원정을 떠나 화면 밖으로 나간(또는 없는) 모험가
-                const bool found = presentation::IsAdventurerNote(noteId)
+                const bool found = presentation::IsRelicShelfNote(noteId) ? m_scene.GetRelicShelfScreenX(x)
+                    : presentation::IsAdventurerNote(noteId)
                     ? m_scene.GetAdventurerScreenX(presentation::NoteAdventurer(noteId), x)
                     : m_scene.GetBuildingScreenX(noteId, x);
                 if (!found) return true;
@@ -913,6 +987,11 @@ namespace vc::app
         {
             const SDL_FRect journalRect = JournalRect(layout);
             if (SDL_PointInRectFloat(&mouse, &journalRect)) return true;
+        }
+        if (m_settingsOpen)
+        {
+            const SDL_FRect settingsRect = SettingsRect(layout);
+            if (SDL_PointInRectFloat(&mouse, &settingsRect)) return true;
         }
         for (const auto& [fi, frame] : m_noteFrames)
         {

@@ -16,7 +16,7 @@
 namespace vc::presentation
 {
     // 책갈피 (순서 = 그리는 순서)
-    enum class PanelTab { Expedition, Companions, Build, Records, Legend, Display, Count };
+    enum class PanelTab { Expedition, Companions, Build, Records, Legend, Count };   // 설정은 따로 창 (DrawSettingsWindow)
 
     // 이번 프레임에 패널에서 누른 버튼
     struct PanelAction
@@ -79,7 +79,6 @@ namespace vc::presentation
 
         PanelTab tab = PanelTab::Expedition;
         int companionsPage = 0;   // 동료: 0 장비 · 1 모집
-        int recordsPage = 0;      // 기록: 0 인벤토리 · 1 유물 도감 (모험 일지는 따로 창)
 
         std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)
         int focusNote = -1;           // 다음 프레임에 맨 앞으로 올릴 쪽지
@@ -87,19 +86,24 @@ namespace vc::presentation
     };
 
     // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출
-    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
-        DisplaySettings& display, float currentHour);
+    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now);
+
+    // ── 설정 창 (톱니바퀴 버튼). ImGui::Begin() ~ ImGui::End() 사이에서. 바꾸면 바로 적용 · 저장. [접기]를 누르면 true ──
+    bool DrawSettingsWindow(DisplaySettings& display, float currentHour);
 
     // ── 모험 일지 창 (큰 책과 따로). ImGui::Begin() ~ ImGui::End() 사이에서. [접기]를 누르면 true ──
     bool DrawJournalWindow(const vc::sim::Camp& camp, CampPanelState& state);
     // seenTotal 뒤로 새로 쓴 소식 수 (들여 쓴 세부 줄은 세지 않는다)
     int CountUnreadJournal(const vc::sim::Camp& camp, std::uint64_t seenTotal);
 
-    // ── 쪽지 (건물 · 모험가) ──
-    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지
+    // ── 쪽지 (건물 · 모험가 · 유물 진열대) ──
+    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지, kRelicShelfNoteId = 유물 진열대
     constexpr int kAdventurerNoteBase = 100000;
     inline int AdventurerNoteId(int adventurerIndex) { return kAdventurerNoteBase + adventurerIndex; }
-    inline bool IsAdventurerNote(int noteId) { return noteId >= kAdventurerNoteBase; }
+    // 유물 진열대 쪽지 (유물 도감). 모험가 번호 칸보다 뒤
+    constexpr int kRelicShelfNoteId = 200000;
+    inline bool IsAdventurerNote(int noteId) { return noteId >= kAdventurerNoteBase && noteId < kRelicShelfNoteId; }
+    inline bool IsRelicShelfNote(int noteId) { return noteId == kRelicShelfNoteId; }
     inline int NoteAdventurer(int noteId) { return noteId - kAdventurerNoteBase; }
 
     struct NoteFrame

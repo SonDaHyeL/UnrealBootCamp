@@ -24,16 +24,13 @@ namespace vc::app
         try
         {
             // 배경
+            // (예전 파일의 ground · skyBodies · birds · stars는 이제 설정이 아니라 늘 켜짐 → 읽지 않는다)
             s.lighting    = j.value("lighting", s.lighting);
-            s.ground      = j.value("ground", s.ground);
             s.sky         = j.value("sky", s.sky);
             s.farView     = j.value("farView", s.farView);
             s.headroom    = j.value("headroom", s.headroom);
             s.useRealTime = j.value("useRealTime", s.useRealTime);
             s.previewHour = j.value("previewHour", s.previewHour);
-            s.skyBodies   = j.value("skyBodies", s.skyBodies);
-            s.birds       = j.value("birds", s.birds);
-            s.stars       = j.value("stars", s.stars);
             // 창
             s.alwaysOnTop        = j.value("alwaysOnTop", s.alwaysOnTop);
             s.clickThrough       = j.value("clickThrough", s.clickThrough);
@@ -68,15 +65,11 @@ namespace vc::app
         j["version"] = kSettingsVersion;
 
         j["lighting"] = s.lighting;
-        j["ground"] = s.ground;
         j["sky"] = s.sky;
         j["farView"] = s.farView;
         j["headroom"] = s.headroom;
         j["useRealTime"] = s.useRealTime;
         j["previewHour"] = s.previewHour;
-        j["skyBodies"] = s.skyBodies;
-        j["birds"] = s.birds;
-        j["stars"] = s.stars;
 
         j["alwaysOnTop"] = s.alwaysOnTop;
         j["clickThrough"] = s.clickThrough;
