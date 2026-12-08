@@ -439,11 +439,12 @@ namespace vc::app
             const SDL_FPoint mouse = GetMouseInWindow();
             const SDL_FRect journalButton = JournalButtonRect(layout);
             m_journalHover = SDL_PointInRectFloat(&mouse, &journalButton);
+            m_expeditionHover = IsOverExpeditionTab(mouse);
             const SDL_FRect menuButton = MenuButtonRect(layout);
             m_menuHover = SDL_PointInRectFloat(&mouse, &menuButton);
             const SDL_FRect resourceTab = ResourceTabRect(layout);
             m_resourceHover = SDL_PointInRectFloat(&mouse, &resourceTab);
-            const bool overHud = m_menuHover || m_resourceHover || m_journalHover;   // 메뉴 버튼 · 재화 탭 · 일지 버튼
+            const bool overHud = m_menuHover || m_resourceHover || m_journalHover || m_expeditionHover;   // 오른쪽 위 버튼 · 탭들
             const bool overPanel = IsOverUi(layout, mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
@@ -525,6 +526,21 @@ namespace vc::app
         if (SDL_PointInRectFloat(&point, &menuButton))
         {
             TogglePanel();
+            return;
+        }
+        // 원정 탭: 큰 책을 원정 쪽으로 연다 (이미 원정 쪽이 열려 있으면 닫는다)
+        if (IsOverExpeditionTab(point))
+        {
+            if (m_panelOpen && m_panelState.tab == presentation::PanelTab::Expedition)
+            {
+                TogglePanel();
+            }
+            else
+            {
+                m_panelState.tab = presentation::PanelTab::Expedition;
+                if (!m_panelOpen) TogglePanel();
+                else m_audio.Play("note");   // 열린 책에서 책갈피만 넘긴다
+            }
             return;
         }
         const SDL_FRect journalButton = JournalButtonRect(m_layout);
@@ -709,6 +725,7 @@ namespace vc::app
         DrawMenuButton(r, MenuButtonRect(layout), m_panelOpen, m_menuHover);
         presentation::DrawResourceTab(r, ResourceTabRect(layout), m_camp.GetInventory(), m_resourcesOpen, m_resourceHover);
         presentation::DrawJournalButton(r, JournalButtonRect(layout), m_journalUnread, m_journalOpen, m_journalHover);
+        presentation::DrawExpeditionTab(r, ExpeditionTabRect(layout), m_camp.GetExpeditions(), nowSec, m_expeditionHover);
 
         SDL_RenderPresent(r);
     }
@@ -811,6 +828,20 @@ namespace vc::app
         const SDL_FRect home = MenuButtonHomeRect(layout);
         const SDL_FRect tab = ResourceTabRect(layout);
         return presentation::JournalButtonRect(tab.x - kMenuButtonGap, home.y + home.h * 0.5f, m_journalUnread);
+    }
+
+    SDL_FRect Game::ExpeditionTabRect(const StripLayout& layout) const
+    {
+        const SDL_FRect home = MenuButtonHomeRect(layout);
+        const SDL_FRect journal = JournalButtonRect(layout);
+        return presentation::ExpeditionTabRect(journal.x - kMenuButtonGap, home.y + home.h * 0.5f);
+    }
+
+    bool Game::IsOverExpeditionTab(SDL_FPoint point) const
+    {
+        if (m_camp.GetExpeditions().empty()) return false;
+        const SDL_FRect rect = ExpeditionTabRect(m_layout);
+        return SDL_PointInRectFloat(&point, &rect);
     }
 
     SDL_FRect Game::JournalRect(const StripLayout& layout) const

@@ -5,6 +5,9 @@
 
 #include <SDL3/SDL.h>
 
+#include <vector>
+
+#include "Simulation/Expedition.h"
 #include "Simulation/Inventory.h"
 
 namespace vc::presentation
@@ -22,4 +25,10 @@ namespace vc::presentation
     // ── 일지 버튼: 재화 탭 왼쪽의 같은 양피지 탭. 두루마리 아이콘 + 안 읽은 줄 수(빨간 숫자, 0이면 안 보임) ──
     SDL_FRect JournalButtonRect(float right, float centerY, int unread);
     void DrawJournalButton(SDL_Renderer* r, const SDL_FRect& rect, int unread, bool open, bool hover);
+
+    // ── 원정 탭: 일지 버튼 왼쪽. 깃발 + 원정마다 작은 진행 막대(최대 3개, 귀환이 빠른 순) + 다음 귀환까지 남은 시간 ──
+    // 원정이 없으면 그리지 않는다 (Game이 가린다). 너비는 고정 (시간이 바뀌어도 흔들리지 않게)
+    SDL_FRect ExpeditionTabRect(float right, float centerY);
+    void DrawExpeditionTab(SDL_Renderer* r, const SDL_FRect& rect,
+        const std::vector<vc::sim::Expedition>& expeditions, vc::sim::TimeSec now, bool hover);
 }

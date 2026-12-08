@@ -103,6 +103,7 @@ namespace vc::presentation
             case 'h': return { 208, 148, 88, 255 };   // 가죽 밝은 면
             case 'C': return { 80, 190, 226, 255 };   // 마나 조각
             case 'c': return { 200, 244, 255, 255 };  // 마나 빛
+            case 'F': return { 176, 48, 40, 255 };    // 원정 깃발
             case 'W': return { 252, 244, 222, 255 };  // 두루마리 종이
             case 'k': return { 66, 44, 26, 255 };     // 두루마리 글씨
             default:  return { 0, 0, 0, 0 };
@@ -163,6 +164,69 @@ namespace vc::presentation
 
         constexpr int kMaxBadge = 99;   // 안 읽은 줄이 이보다 많아도 99로
         constexpr SDL_Color kBadgeInk{ 176, 48, 40, 255 };
+
+        // ── 시간 글자: 숫자 + ':' + 'h' (3x5, ':'만 1x5) ──
+        constexpr unsigned char kGlyphH[5] = { 4, 4, 7, 5, 5 };
+        int GlyphDots(char ch) { return ch == ':' ? 1 : kDigitDots; }
+
+        int TextDots(const std::string& text)
+        {
+            int dots = 0;
+            for (char ch : text) dots += GlyphDots(ch) + 1;
+            return text.empty() ? 0 : dots - 1;
+        }
+
+        // 오른쪽 끝(right, px)에 맞춰 쓴다
+        void DrawGlyphText(SDL_Renderer* r, float right, float y, const std::string& text, SDL_Color ink)
+        {
+            float x = right - static_cast<float>(TextDots(text)) * kDot;
+            SetColor(r, ink);
+            for (char ch : text)
+            {
+                if (ch == ':')
+                {
+                    Dot(r, x, y, 0, 1);
+                    Dot(r, x, y, 0, 3);
+                }
+                else if (ch == 'h')
+                {
+                    for (int row = 0; row < 5; ++row)
+                        for (int col = 0; col < 3; ++col)
+                            if (kGlyphH[row] & (4 >> col)) Dot(r, x, y, col, row);
+                }
+                else if (ch >= '0' && ch <= '9')
+                {
+                    DrawDigit(r, x, y, ch - '0');
+                }
+                x += static_cast<float>(GlyphDots(ch) + 1) * kDot;
+            }
+        }
+
+        // 남은 초 → "4:05" (1시간 미만) / "1h05" (1시간 이상, 최대 99h59)
+        std::string RemainingText(vc::sim::TimeSec seconds)
+        {
+            const long long s = std::max<long long>(0, seconds);
+            char buf[16];
+            if (s < 3600)
+            {
+                SDL_snprintf(buf, sizeof(buf), "%lld:%02lld", s / 60, s % 60);
+            }
+            else
+            {
+                const long long hours = std::min<long long>(99, s / 3600);
+                const long long minutes = hours == 99 ? 59 : (s % 3600) / 60;
+                SDL_snprintf(buf, sizeof(buf), "%lldh%02lld", hours, minutes);
+            }
+            return buf;
+        }
+
+        // 원정 탭 배치 (도트)
+        constexpr int kFlagDots = 5;
+        constexpr int kBarDots = 8;          // 진행 막대 길이
+        constexpr int kMaxBars = 3;          // 5도트 높이에 1도트 막대 3개 (사이 1도트)
+        constexpr int kTimeDots = 19;        // "99h59"가 들어갈 자리 (가장 긴 경우로 고정)
+        constexpr SDL_Color kBarBack{ 150, 118, 76, 150 };
+        constexpr SDL_Color kBarFill{ 196, 132, 36, 255 };
 
         // ▲(펼치기) / ▼(접기). 3x2 도트
         void DrawArrow(SDL_Renderer* r, float x, float y, bool up)
@@ -227,6 +291,50 @@ namespace vc::presentation
             DrawResourceIcon(r, left + static_cast<float>(kArrowDots + 1) * kDot, contentY, resource);
             DrawNumber(r, numberRight, contentY, inventory[resource]);
         }
+    }
+
+    // ───────── 원정 탭 ─────────
+
+    SDL_FRect ExpeditionTabRect(float right, float centerY)
+    {
+        const int widthDots = kBorder + kPad + kFlagDots + 2 + kBarDots + 2 + kTimeDots + kPad + kBorder;
+        const float width = static_cast<float>(widthDots) * kDot;
+        const float height = static_cast<float>(kBorder * 2 + kRowDots) * kDot;
+        return SDL_FRect{ right - width, centerY - height * 0.5f, width, height };
+    }
+
+    void DrawExpeditionTab(SDL_Renderer* r, const SDL_FRect& rect,
+        const std::vector<vc::sim::Expedition>& expeditions, vc::sim::TimeSec now, bool hover)
+    {
+        if (expeditions.empty()) return;
+        DrawTabBackground(r, rect, hover);
+
+        const float left = rect.x + static_cast<float>(kBorder + kPad) * kDot;
+        const float contentY = rect.y + static_cast<float>(kBorder + 1) * kDot;
+
+        // 깃발
+        static const char* const flag[5] = { "BFFF.", "BFFFF", "BFF..", "B....", "B...." };
+        DrawIcon(r, left, contentY, flag);
+
+        // 진행 막대: 원정마다 한 줄 (귀환이 빠른 순 = Camp가 정렬해 둔 순서). 개수에 따라 세로 가운데로
+        const int bars = std::min(static_cast<int>(expeditions.size()), kMaxBars);
+        const int firstRow = (5 - (bars * 2 - 1)) / 2;
+        const float barX = left + static_cast<float>(kFlagDots + 2) * kDot;
+        for (int i = 0; i < bars; ++i)
+        {
+            const float y = contentY + static_cast<float>(firstRow + i * 2) * kDot;
+            const float full = static_cast<float>(kBarDots) * kDot;
+            SetColor(r, kBarBack);
+            const SDL_FRect back{ barX, y, full, kDot };
+            SDL_RenderFillRect(r, &back);
+            SetColor(r, kBarFill);
+            const SDL_FRect fill{ barX, y, full * expeditions[i].GetProgress(now), kDot };
+            SDL_RenderFillRect(r, &fill);
+        }
+
+        // 가장 먼저 돌아오는 원정까지 남은 시간
+        const float right = rect.x + rect.w - static_cast<float>(kBorder + kPad) * kDot;
+        DrawGlyphText(r, right, contentY, RemainingText(expeditions.front().returnAt - now), kInk);
     }
 
     // ───────── 일지 버튼 ─────────

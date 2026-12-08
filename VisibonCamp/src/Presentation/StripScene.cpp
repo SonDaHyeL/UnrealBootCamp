@@ -1114,27 +1114,7 @@ namespace vc::presentation
                 static_cast<float>(kPixelScale), leaving.walker.IsFacingLeft());
         }
 
-        // 원정 진행 바: 원정 수만큼 모닥불 위에 나란히 (귀환이 빠른 순)
-        const std::vector<vc::sim::Expedition>& expeditions = camp.GetExpeditions();
-        if (!expeditions.empty())
-        {
-            const float barW = 32.0f * kPixelScale;
-            const float gap = 6.0f;
-            const float count = static_cast<float>(expeditions.size());
-            const float totalW = count * barW + (count - 1.0f) * gap;
-
-            for (size_t k = 0; k < expeditions.size(); ++k)
-            {
-                const float x = l.fireCenterX - totalW * 0.5f + static_cast<float>(k) * (barW + gap);
-                const SDL_FRect back{ x, l.stripTop + 4.0f, barW, 6.0f };
-                const SDL_FRect fill{ x, back.y, barW * expeditions[k].GetProgress(nowSec), back.h };
-                SDL_SetRenderDrawColor(r, 40, 30, 20, 180);
-                SDL_RenderFillRect(r, &back);
-                SDL_SetRenderDrawColor(r, 240, 190, 80, 255);
-                SDL_RenderFillRect(r, &fill);
-            }
-        }
-        // (보유 재화는 오른쪽 위 재화 탭이 보여 준다 → Game)
+        // (원정 진행 · 보유 재화는 오른쪽 위 원정 탭 · 재화 탭이 보여 준다 → Game)
     }
 
     // ───────── 마우스 말풍선 ─────────

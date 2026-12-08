@@ -78,6 +78,11 @@ namespace vc::app
         bool m_journalHover = false;
         int m_journalUnread = 0;                // 안 읽은 소식 수 (버튼의 빨간 숫자)
 
+        // ── 원정 탭 (일지 버튼 왼쪽, 원정 중일 때만): 진행 막대 + 다음 귀환까지 남은 시간. 누르면 큰 책의 원정 쪽 ──
+        SDL_FRect ExpeditionTabRect(const presentation::StripLayout& layout) const;
+        bool IsOverExpeditionTab(SDL_FPoint point) const;   // 원정이 없으면 늘 false
+        bool m_expeditionHover = false;
+
         presentation::StripLayout m_layout;     // 마지막 프레임의 배치 (클릭 처리가 쓴다)
         bool m_menuHover = false;               // 마우스가 메뉴 버튼 위에 있나
 
