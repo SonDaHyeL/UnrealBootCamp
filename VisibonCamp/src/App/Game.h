@@ -61,6 +61,11 @@ namespace vc::app
         float PanForScreenX(float screenX) const;   // 화면 x → 효과음 좌우 (-1 ~ +1)
 
         SDL_FRect PanelRect(const presentation::StripLayout& layout) const;
+        SDL_FRect MenuButtonRect(const presentation::StripLayout& layout) const;   // 큰 책 열기/닫기 버튼 (열렸나에 따라 자리가 바뀐다)
+        void TogglePanel();                     // 큰 책 열기/닫기 + 소리
+
+        presentation::StripLayout m_layout;     // 마지막 프레임의 배치 (클릭 처리가 쓴다)
+        bool m_menuHover = false;               // 마우스가 메뉴 버튼 위에 있나
 
         // ※ 정리 순서는 Shutdown에서 직접 정한다 (멤버 소멸 순서에 기대지 않음)
         platform::StripWindow m_strip;

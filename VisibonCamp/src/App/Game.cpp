@@ -1,6 +1,7 @@
 ﻿#include "App/Game.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <string>
 
 #include <imgui.h>
@@ -27,6 +28,65 @@ namespace vc::app
         constexpr float kWheelStepPx = 120.0f;   // 휠 한 칸에 움직이는 거리
         constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
         constexpr Uint64 kFullscreenCheckNs = 2 * SDL_NS_PER_SECOND;   // 전체화면 앱 검사 간격 (저전력)
+
+        // ── 메뉴 버튼: 오른쪽 위의 둥근 버튼으로 큰 책(패널)을 연다 · 닫는다 ──
+        // 도트 원 (지름 13도트 × kPixelScale). 닫혀 있으면 띠 오른쪽 위, 열리면 패널 왼쪽 위 모서리에 붙는다
+        constexpr int kMenuButtonDots = 13;
+        constexpr float kMenuButtonSize = static_cast<float>(kMenuButtonDots * presentation::kPixelScale);
+        constexpr float kMenuButtonMargin = 8.0f;   // 창 오른쪽 끝 · 띠 윗변에서 띄우는 거리
+        constexpr float kPanelRightMargin = 8.0f;   // 패널과 창 오른쪽 끝 사이
+        constexpr float kMenuButtonGap = 4.0f;      // 열렸을 때 버튼과 패널 사이
+
+        // 도트 하나 (버튼 중심 기준 dx, dy 도트)
+        void FillDot(SDL_Renderer* r, const SDL_FRect& button, int dx, int dy)
+        {
+            const float s = static_cast<float>(presentation::kPixelScale);
+            const float cx = button.x + button.w * 0.5f;
+            const float cy = button.y + button.h * 0.5f;
+            const SDL_FRect dot{ cx + (static_cast<float>(dx) - 0.5f) * s, cy + (static_cast<float>(dy) - 0.5f) * s, s, s };
+            SDL_RenderFillRect(r, &dot);
+        }
+
+        // 도트 원: 중심에서 radius 도트 안쪽을 채운다
+        void FillDotDisc(SDL_Renderer* r, const SDL_FRect& button, float radius)
+        {
+            const int half = kMenuButtonDots / 2;
+            for (int dy = -half; dy <= half; ++dy)
+            {
+                for (int dx = -half; dx <= half; ++dx)
+                {
+                    if (static_cast<float>(dx * dx + dy * dy) <= radius * radius) FillDot(r, button, dx, dy);
+                }
+            }
+        }
+
+        void DrawMenuButton(SDL_Renderer* r, const SDL_FRect& button, bool open, bool hover)
+        {
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 235);                    // 테두리 (짙은 가죽)
+            FillDotDisc(r, button, 6.5f);
+            if (hover) SDL_SetRenderDrawColor(r, 124, 82, 50, 245);        // 마우스를 올리면 조금 밝게
+            else       SDL_SetRenderDrawColor(r, 96, 62, 38, 235);         // 가죽
+            FillDotDisc(r, button, 5.5f);
+
+            SDL_SetRenderDrawColor(r, 240, 220, 170, 255);                 // 아이콘 (양피지 색)
+            if (!open)
+            {
+                // ≡ : 열기
+                for (int dy : { -2, 0, 2 })
+                    for (int dx = -3; dx <= 3; ++dx) FillDot(r, button, dx, dy);
+            }
+            else
+            {
+                // > : 오른쪽으로 접기 (두 도트 굵기)
+                for (int i = -3; i <= 3; ++i)
+                {
+                    const int x = 1 - std::abs(i);   // i=0에서 가장 오른쪽
+                    FillDot(r, button, x, i);
+                    FillDot(r, button, x - 1, i);
+                }
+            }
+        }
 
 
         // 게임 데이터 읽기. 실패하면 에러 창 (데이터 없이는 게임을 돌릴 수 없다)
@@ -365,11 +425,14 @@ namespace vc::app
             PlaceNotes(layout);
 
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
+            m_layout = layout;   // 다음 프레임의 클릭 처리가 쓴다 (지금 화면에 그려진 배치)
             const SDL_FPoint mouse = GetMouseInWindow();
+            const SDL_FRect menuButton = MenuButtonRect(layout);
+            m_menuHover = SDL_PointInRectFloat(&mouse, &menuButton);
             const bool overPanel = IsOverUi(layout, mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
-            m_scene.UpdateHover(m_camp, mouse, !overPanel, appTime);
-            UpdateClickThrough(overPanel, mouse);
+            m_scene.UpdateHover(m_camp, mouse, !overPanel && !m_menuHover, appTime);
+            UpdateClickThrough(overPanel || m_menuHover, mouse);   // 버튼 위에선 클릭을 받는다
 
             Render(layout, appTime, nowSec);
 
@@ -442,6 +505,14 @@ namespace vc::app
 
     void Game::HandleClick(SDL_FPoint point)
     {
+        // 메뉴 버튼이 가장 먼저 (모험가 · 쪽지가 겹쳐 있어도 버튼이 이긴다)
+        const SDL_FRect menuButton = MenuButtonRect(m_layout);
+        if (SDL_PointInRectFloat(&point, &menuButton))
+        {
+            TogglePanel();
+            return;
+        }
+
         if (m_overUi) return;   // 패널 · 쪽지 위의 클릭은 ImGui 몫
 
         const StripHit hit = m_scene.HitTest(point);
@@ -449,8 +520,7 @@ namespace vc::app
 
         if (hit.kind == StripHit::Kind::Campfire)
         {
-            m_panelOpen = !m_panelOpen;   // 모닥불 클릭 = 패널 열기/닫기
-            m_audio.Play(m_panelOpen ? "book_open" : "book_close");
+            TogglePanel();   // 모닥불 클릭도 그대로 (두 번째 입구)
         }
         else if (hit.kind == StripHit::Kind::Adventurer && hit.canInteract)
         {
@@ -602,6 +672,9 @@ namespace vc::app
             m_imgui.EndFrame(r);
         }
 
+        // 메뉴 버튼: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
+        DrawMenuButton(r, MenuButtonRect(layout), m_panelOpen, m_menuHover);
+
         SDL_RenderPresent(r);
     }
 
@@ -667,8 +740,33 @@ namespace vc::app
 
     SDL_FRect Game::PanelRect(const StripLayout& layout) const
     {
-        return SDL_FRect{ layout.fireCenterX - kPanelWidth * 0.5f, 0.0f,
+        // 오른쪽 끝에 붙인다 (메뉴 버튼이 그 왼쪽 위 모서리에 붙는다)
+        return SDL_FRect{ layout.width - kPanelWidth - kPanelRightMargin, 0.0f,
                           kPanelWidth, static_cast<float>(m_strip.GetPanelHeight()) };
+    }
+
+    SDL_FRect Game::MenuButtonRect(const StripLayout& layout) const
+    {
+        if (m_panelOpen)
+        {
+            // 패널 왼쪽 위 모서리 바깥 (책에 붙은 손잡이처럼)
+            const SDL_FRect panel = PanelRect(layout);
+            return SDL_FRect{ panel.x - kMenuButtonSize - kMenuButtonGap, kMenuButtonMargin,
+                              kMenuButtonSize, kMenuButtonSize };
+        }
+        // 머리 공간이 있으면 그 오른쪽 끝 가운데 (건물 · 모험가와 안 겹치게), 없으면 띠 오른쪽 위
+        const float headroom = layout.stripTop - layout.skyTop;
+        const float y = (headroom >= kMenuButtonSize)
+            ? layout.skyTop + (headroom - kMenuButtonSize) * 0.5f
+            : layout.stripTop + kMenuButtonMargin;
+        return SDL_FRect{ layout.width - kMenuButtonSize - kMenuButtonMargin, y,
+                          kMenuButtonSize, kMenuButtonSize };
+    }
+
+    void Game::TogglePanel()
+    {
+        m_panelOpen = !m_panelOpen;
+        m_audio.Play(m_panelOpen ? "book_open" : "book_close");
     }
 
 
