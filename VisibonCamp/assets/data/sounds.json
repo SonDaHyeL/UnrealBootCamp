@@ -1,4 +1,4 @@
-{
+﻿{
   "$comment": "효과음 목록. file은 assets 기준 경로(.ogg 또는 .wav). 파일이 없으면 그 소리만 안 난다. volume = 기본 크기(0~1), minGapSec = 같은 소리를 다시 낼 수 있는 최소 간격",
   "sfx": [
     { "id": "return",       "file": "sounds/sfx/return.ogg",       "volume": 0.8, "minGapSec": 1.0 },
@@ -21,9 +21,25 @@
     { "id": "campfire",        "file": "sounds/ambient/campfire.ogg", "volume": 0.6,  "anchor": "campfire",   "radius": 1400, "time": "always", "flareBoost": 1.6 },
     { "id": "crickets_left",   "file": "sounds/ambient/crickets.ogg", "volume": 0.5,  "anchor": "left_edge",  "offset": -150, "radius": 1800, "time": "night" },
     { "id": "crickets_right",  "file": "sounds/ambient/crickets.ogg", "volume": 0.5,  "anchor": "right_edge", "offset": 150,  "radius": 1800, "time": "night" },
-    { "id": "birds",           "files": [ "sounds/ambient/birds.ogg", "sounds/ambient/birds2.ogg" ], "gapSec": [ 1.0, 2.0 ],
+    { "id": "birds",           "files": [ "sounds/ambient/birds_1.ogg", "sounds/ambient/birds_2.ogg" ], "gapSec": [ 1.0, 2.0 ],
                                "volume": 0.4,  "anchor": "birds",      "radius": 1600, "time": "always" },
     { "id": "dragon",          "file": "sounds/ambient/dragon.ogg",   "volume": 0.5,  "anchor": "dragon",     "radius": 1600, "time": "always" },
-    { "id": "wind",            "file": "sounds/ambient/wind.ogg",     "volume": 0.2,  "anchor": "global",     "time": "always" }
-  ]
+    { "id": "wind",            "file": "sounds/ambient/wind.ogg",     "volume": 0.2,  "anchor": "global",     "time": "day" },
+    { "id": "night",            "file": "sounds/ambient/NightAmbient.ogg",     "volume": 0.2,  "anchor": "global",     "time": "night" }
+  ],
+
+  "$musicComment": "배경음악. tracks의 time = always | day | night (지금 시간대에 맞는 곡 중 무작위, 바로 전 곡은 피함), volume = 곡마다 크기 맞추기. gapSec = 곡이 끝나고 다음 곡까지 조용히 쉬는 [최소, 최대] 초, firstDelaySec = 켜고 첫 곡까지, fadeSec = 들어올 때 · 낮밤이 바뀌어 곡을 겹쳐 바꿀 때의 시간",
+  "music": {
+    "gapSec": [ 60, 180 ],
+    "firstDelaySec": 8,
+    "fadeSec": 4,
+    "tracks": [
+      { "file": "sounds/music/day_1.ogg",   "time": "day",   "volume": 0.8 },
+      { "file": "sounds/music/day_2.ogg",   "time": "day",   "volume": 0.8 },
+      { "file": "sounds/music/day_3.ogg",   "time": "day",   "volume": 0.8 },
+      { "file": "sounds/music/night_1.ogg", "time": "night", "volume": 0.8 },
+      { "file": "sounds/music/night_2.ogg", "time": "night", "volume": 0.8 },
+      { "file": "sounds/music/night_3.ogg", "time": "night", "volume": 0.8 }
+    ]
+  }
 }

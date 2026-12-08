@@ -32,6 +32,7 @@ namespace vc::presentation {
 		float masterVolume = 0.6f;
 		float sfxVolume = 0.7f;
 		float ambientVolume = 0.6f;
+		float musicVolume = 0.4f;
 
 		bool operator==(const DisplaySettings&) const = default;   // 바뀌었는지 비교 (저장할 때)
 	};

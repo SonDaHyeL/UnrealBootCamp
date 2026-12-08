@@ -15,6 +15,7 @@ namespace vc::platform
         constexpr int kSfxTrackCount = 8;          // 동시에 날 수 있는 효과음 수
         constexpr const char* kSfxTag = "sfx";     // 효과음 트랙에 붙이는 이름표 (버스 볼륨을 한 번에)
         constexpr const char* kAmbientTag = "ambient";
+        constexpr const char* kMusicTag = "music";
         constexpr float kSilentGain = 0.002f;      // 이보다 작으면 안 들린다고 보고 루프를 잠시 멈춘다 (CPU 절약)
     }
 
@@ -75,6 +76,11 @@ namespace vc::platform
             MIX_TagTrack(track, kSfxTag);
             m_sfxTracks.push_back(track);
         }
+        for (MIX_Track*& deck : m_musicDecks)
+        {
+            deck = MIX_CreateTrack(m_mixer);
+            if (deck) MIX_TagTrack(deck, kMusicTag);
+        }
         return true;
     }
 
@@ -87,6 +93,17 @@ namespace vc::platform
         }
         m_sfxTracks.clear();
         m_loops.clear();
+        for (int i = 0; i < kMusicDeckCount; ++i)
+        {
+            m_musicDecks[i] = nullptr;   // 믹서와 함께 지워졌다
+            m_musicDeckGain[i] = -1.0f;
+        }
+        for (MIX_Audio* music : m_music)
+        {
+            if (music) MIX_DestroyAudio(music);
+        }
+        m_music.clear();
+        m_musicVolume = -1.0f;
         for (auto& [id, sound] : m_sounds)
         {
             if (sound.audio) MIX_DestroyAudio(sound.audio);
@@ -325,6 +342,70 @@ namespace vc::platform
         {
             if (loop.repeat && loop.paused) MIX_PauseTrack(loop.track);
         }
+    }
+
+    int Audio::LoadMusic(const std::string& path)
+    {
+        if (!m_mixer) return -1;
+        if (!std::filesystem::exists(core::PathFromUtf8(path)))
+        {
+            SDL_Log("[audio] missing music file: %s", path.c_str());
+            return -1;
+        }
+        MIX_Audio* music = MIX_LoadAudio(m_mixer, path.c_str(), false);   // 곡은 길어서 재생하면서 푼다
+        if (!music)
+        {
+            SDL_Log("[audio] failed to load music %s: %s", path.c_str(), SDL_GetError());
+            return -1;
+        }
+        m_music.push_back(music);
+        return static_cast<int>(m_music.size()) - 1;
+    }
+
+    bool Audio::PlayMusic(int deck, int music)
+    {
+        if (!m_mixer || m_allPaused || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return false;
+        if (music < 0 || music >= static_cast<int>(m_music.size())) return false;
+
+        MIX_Track* track = m_musicDecks[deck];
+        MIX_SetTrackAudio(track, m_music[music]);
+        MIX_SetTrackGain(track, 0.0f);   // 크기는 MusicPlayer가 서서히 올린다
+        m_musicDeckGain[deck] = 0.0f;
+        if (!MIX_PlayTrack(track, 0))
+        {
+            SDL_Log("[audio] music play failed: %s", SDL_GetError());
+            return false;
+        }
+        return true;
+    }
+
+    void Audio::SetMusicGain(int deck, float gain)
+    {
+        if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return;
+        gain = std::max(0.0f, gain);
+        if (std::abs(gain - m_musicDeckGain[deck]) < 0.001f) return;
+        MIX_SetTrackGain(m_musicDecks[deck], gain);
+        m_musicDeckGain[deck] = gain;
+    }
+
+    void Audio::StopMusic(int deck)
+    {
+        if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return;
+        MIX_StopTrack(m_musicDecks[deck], 0);
+    }
+
+    bool Audio::IsMusicBusy(int deck) const
+    {
+        if (deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return false;
+        return MIX_TrackPlaying(m_musicDecks[deck]) || MIX_TrackPaused(m_musicDecks[deck]);
+    }
+
+    void Audio::SetMusicVolume(float volume)
+    {
+        volume = std::clamp(volume, 0.0f, 1.0f);
+        if (!m_mixer || volume == m_musicVolume) return;
+        MIX_SetTagGain(m_mixer, kMusicTag, volume);
+        m_musicVolume = volume;
     }
 
     void Audio::SetAmbientVolume(float volume)

@@ -20,6 +20,7 @@
 #include "Presentation/DisplaySettings.h"
 #include "Presentation/SkyLayer.h"
 #include "Presentation/SoundScape.h"
+#include "Presentation/MusicPlayer.h"
 
 #include "Simulation/Camp.h"
 
@@ -66,6 +67,7 @@ namespace vc::app
         platform::TrayIcon m_tray;
         platform::Audio m_audio;   // 못 열면 조용히 (게임은 계속)
         presentation::SoundScape m_soundscape;   // 앰비언트: 화면 가운데 기준 거리 · 좌우 · 밤낮
+        presentation::MusicPlayer m_music;       // 배경음악: 시간대별 곡, 곡 사이 쉬기, 겹쳐 바꾸기
         presentation::ImGuiLayer m_imgui;
         presentation::StripScene m_scene;
         presentation::BackgroundLayer m_background;   // 배경

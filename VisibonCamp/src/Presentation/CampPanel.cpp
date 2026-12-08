@@ -1106,6 +1106,7 @@ namespace vc::presentation
                 if (ImGui::SliderInt(label, &percent, 0, 100, "%d%%")) value = static_cast<float>(percent) / 100.0f;
             };
             volumeSlider("전체 볼륨", display.masterVolume);
+            volumeSlider("음악", display.musicVolume);
             volumeSlider("효과음", display.sfxVolume);
             volumeSlider("주변 소리 (모닥불 · 풀벌레)", display.ambientVolume);
             ImGui::EndDisabled();

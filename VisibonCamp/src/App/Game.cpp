@@ -89,11 +89,54 @@ namespace vc::app
         }
 
         // 소리 목록(assets/data/sounds.json)을 읽어 효과음 등록 + 앰비언트 루프 만들기. 없거나 깨졌으면 소리 없이 계속
-        void LoadSounds(platform::Audio& audio, presentation::SoundScape& soundscape)
+        // "gapSec": [최소, 최대] 또는 숫자 하나 → lo, hi (없으면 그대로)
+        void ReadRange(const nlohmann::json& j, const char* key, float& lo, float& hi)
+        {
+            const auto it = j.find(key);
+            if (it == j.end()) return;
+            if (it->is_array() && it->size() == 2)
+            {
+                lo = std::max(0.0f, (*it)[0].get<float>());
+                hi = std::max(0.0f, (*it)[1].get<float>());
+            }
+            else
+            {
+                lo = hi = std::max(0.0f, it->get<float>());
+            }
+        }
+
+        // 배경음악 목록 ("music")
+        presentation::MusicDef ReadMusic(const nlohmann::json& root)
+        {
+            presentation::MusicDef def;
+            const auto it = root.find("music");
+            if (it == root.end() || !it->is_object()) return def;
+            const nlohmann::json& m = *it;
+
+            ReadRange(m, "gapSec", def.gapMinSec, def.gapMaxSec);
+            def.firstDelaySec = std::max(0.0f, m.value("firstDelaySec", def.firstDelaySec));
+            def.fadeSec = std::max(0.1f, m.value("fadeSec", def.fadeSec));
+            for (const nlohmann::json& t : m.value("tracks", nlohmann::json::array()))
+            {
+                presentation::MusicTrackDef track;
+                track.file = t.at("file").get<std::string>();
+                track.time = ParseSoundTime(t.value("time", std::string("always")));
+                track.volume = std::clamp(t.value("volume", track.volume), 0.0f, 1.0f);
+                def.tracks.push_back(std::move(track));
+            }
+            return def;
+        }
+
+        void LoadSounds(platform::Audio& audio, presentation::SoundScape& soundscape, presentation::MusicPlayer& music)
         {
             if (!audio.IsReady()) return;
             const auto json = core::ReadJson(core::PathFromUtf8(core::AssetPath("data/sounds.json")));
-            if (!json) return;
+            if (!json)
+            {
+                // 파일이 없거나 JSON 문법이 깨졌다 (쉼표 하나만 빠져도 소리가 전부 안 난다)
+                SDL_Log("[audio] sounds.json missing or invalid JSON -> no sound");
+                return;
+            }
 
             int loaded = 0;
             std::vector<presentation::AmbientDef> ambient;
@@ -114,19 +157,7 @@ namespace vc::app
                     // "file": 하나 / "files": 여럿 (한 번씩 골라서 튼다)
                     if (a.contains("files")) def.files = a.at("files").get<std::vector<std::string>>();
                     else                     def.files.push_back(a.at("file").get<std::string>());
-                    // "gapSec": [최소, 최대] 또는 숫자 하나 — 한 번 튼 뒤 다음까지 쉬는 시간
-                    if (const auto gap = a.find("gapSec"); gap != a.end())
-                    {
-                        if (gap->is_array() && gap->size() == 2)
-                        {
-                            def.gapMinSec = std::max(0.0f, (*gap)[0].get<float>());
-                            def.gapMaxSec = std::max(0.0f, (*gap)[1].get<float>());
-                        }
-                        else
-                        {
-                            def.gapMinSec = def.gapMaxSec = std::max(0.0f, gap->get<float>());
-                        }
-                    }
+                    ReadRange(a, "gapSec", def.gapMinSec, def.gapMaxSec);   // 한 번 튼 뒤 다음까지 쉬는 시간
                     def.volume = std::clamp(a.value("volume", def.volume), 0.0f, 1.0f);
                     def.anchor = ParseAnchor(a.value("anchor", std::string("global")));
                     def.offset = a.value("offset", def.offset);
@@ -141,6 +172,17 @@ namespace vc::app
                 SDL_Log("[audio] sounds.json error: %s", e.what());
             }
             soundscape.Init(audio, std::move(ambient));   // 파일이 있는 것만 루프가 된다
+
+            presentation::MusicDef musicDef;
+            try
+            {
+                musicDef = ReadMusic(*json);
+            }
+            catch (const nlohmann::json::exception& e)
+            {
+                SDL_Log("[audio] sounds.json music error: %s", e.what());
+            }
+            music.Init(audio, std::move(musicDef));        // 파일이 있는 곡만 남는다
             SDL_Log("[audio] %d sound(s) loaded", loaded);
         }
 
@@ -200,7 +242,7 @@ namespace vc::app
         LoadCampOrBackup(m_camp, m_savePath);
 
         m_tray.Create();   // 실패해도 게임은 계속 (로그만)
-        if (m_audio.Init()) LoadSounds(m_audio, m_soundscape);   // 실패해도 게임은 계속 (소리만 안 난다)
+        if (m_audio.Init()) LoadSounds(m_audio, m_soundscape, m_music);   // 실패해도 게임은 계속 (소리만 안 난다)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()));
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
@@ -305,6 +347,7 @@ namespace vc::app
                 listener.dragonX = m_scene.GetCameraX() + flyerX;
                 m_soundscape.Update(m_audio, listener, dt);
             }
+            m_music.Update(m_audio, m_background.GetHour(), dt);   // 배경음악: 시간대에 맞는 곡 · 곡 사이 쉬기
             UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
             UpdateMonologue(appTime);      // 쉬는 한 사람의 혼잣말
             PlaceNotes(layout);
@@ -470,6 +513,7 @@ namespace vc::app
         m_audio.SetMasterVolume(m_display.muted ? 0.0f : m_display.masterVolume);
         m_audio.SetSfxVolume(m_display.sfxVolume);
         m_audio.SetAmbientVolume(m_display.ambientVolume);
+        m_audio.SetMusicVolume(m_display.musicVolume);
     }
 
     float Game::PanForScreenX(float screenX) const

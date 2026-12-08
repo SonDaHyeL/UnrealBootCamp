@@ -44,6 +44,7 @@ namespace vc::app
             s.masterVolume = j.value("masterVolume", s.masterVolume);
             s.sfxVolume    = j.value("sfxVolume", s.sfxVolume);
             s.ambientVolume = j.value("ambientVolume", s.ambientVolume);
+            s.musicVolume  = j.value("musicVolume", s.musicVolume);
         }
         catch (const nlohmann::json::exception& e)   // 값의 타입이 틀림 (손으로 고친 파일 등)
         {
@@ -57,6 +58,7 @@ namespace vc::app
         s.masterVolume = std::clamp(s.masterVolume, 0.0f, 1.0f);
         s.sfxVolume = std::clamp(s.sfxVolume, 0.0f, 1.0f);
         s.ambientVolume = std::clamp(s.ambientVolume, 0.0f, 1.0f);
+        s.musicVolume = std::clamp(s.musicVolume, 0.0f, 1.0f);
         return s;
     }
 
@@ -85,6 +87,7 @@ namespace vc::app
         j["masterVolume"] = s.masterVolume;
         j["sfxVolume"] = s.sfxVolume;
         j["ambientVolume"] = s.ambientVolume;
+        j["musicVolume"] = s.musicVolume;
 
         return core::WriteJsonAtomic(path, j);
     }

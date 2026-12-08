@@ -50,10 +50,19 @@ namespace vc::platform
         bool PlayOnce(int loop, int variant);    // repeat = false 트랙에서 variant번 파일을 처음부터 한 번
         bool IsBusy(int loop) const;             // 아직 소리가 나는 중 (또는 창이 숨어 멈춘 중)
 
+        // ── 배경음악: 덱(deck) 두 개로 곡을 겹쳐 바꾼다 (크로스페이드). 언제 무엇을 틀지는 MusicPlayer가 정한다 ──
+        static constexpr int kMusicDeckCount = 2;
+        int LoadMusic(const std::string& path);              // 반환 = 곡 번호, 파일이 없거나 실패하면 -1
+        bool PlayMusic(int deck, int music);                 // 그 덱에서 곡을 처음부터 한 번 (크기 0에서 시작)
+        void SetMusicGain(int deck, float gain);             // 0~1, 매 프레임 불러도 됨
+        void StopMusic(int deck);
+        bool IsMusicBusy(int deck) const;                    // 아직 곡이 끝나지 않음 (창이 숨어 멈춘 중 포함)
+
         // 버스 볼륨 (0~1). 값이 바뀔 때만 실제로 적용 → 매 프레임 불러도 됨
         void SetMasterVolume(float volume);
         void SetSfxVolume(float volume);
         void SetAmbientVolume(float volume);
+        void SetMusicVolume(float volume);
 
         // 창이 숨겨졌을 때 (전체화면 앱 · 트레이) 모든 소리를 멈추고, 다시 보이면 잇는다
         void PauseAll();
@@ -73,6 +82,11 @@ namespace vc::platform
         std::unordered_map<std::string, MIX_Audio*> m_loopAudio;   // 파일 경로 → 소리 데이터 (루프끼리 나눠 쓴다)
         bool m_allPaused = false;
         float m_ambientVolume = -1.0f;
+
+        std::vector<MIX_Audio*> m_music;                        // 곡들 (LoadMusic 순서)
+        MIX_Track* m_musicDecks[kMusicDeckCount] = {};
+        float m_musicDeckGain[kMusicDeckCount] = { -1.0f, -1.0f };
+        float m_musicVolume = -1.0f;
 
         static void ApplyPan(MIX_Track* track, float pan);
         MIX_Audio* LoadLoopAudio(const std::string& path);   // 이미 읽었으면 그것을, 없으면 nullptr
