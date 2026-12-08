@@ -140,23 +140,33 @@ namespace vc::app
 
             int loaded = 0;
             std::vector<presentation::AmbientDef> ambient;
-            try
+            // 항목마다 따로 읽는다: 한 항목이 틀려도 (그 소리만 빠지고) 뒤 항목들은 그대로 읽히게
+            for (const nlohmann::json& s : json->value("sfx", nlohmann::json::array()))
             {
-                for (const nlohmann::json& s : json->value("sfx", nlohmann::json::array()))
+                try
                 {
                     if (audio.LoadSound(s.at("id").get<std::string>(), core::AssetPath(s.at("file").get<std::string>()),
-                            s.value("volume", 1.0f), s.value("minGapSec", 0.1)))
+                            s.value("volume", 1.0f), s.value("minGapSec", 0.1),
+                            s.value("then", std::string{}), s.value("thenDelaySec", 0.0)))   // 끝나면 이어서 낼 소리
                     {
                         ++loaded;
                     }
                 }
-                for (const nlohmann::json& a : json->value("ambient", nlohmann::json::array()))
+                catch (const nlohmann::json::exception& e)
+                {
+                    SDL_Log("[audio] sounds.json sfx entry skipped: %s", e.what());
+                }
+            }
+            for (const nlohmann::json& a : json->value("ambient", nlohmann::json::array()))
+            {
+                try
                 {
                     presentation::AmbientDef def;
                     def.id = a.value("id", std::string{});
-                    // "file": 하나 / "files": 여럿 (한 번씩 골라서 튼다)
-                    if (a.contains("files")) def.files = a.at("files").get<std::vector<std::string>>();
-                    else                     def.files.push_back(a.at("file").get<std::string>());
+                    // "file": 하나 / "files": 여럿 (한 번씩 골라서 튼다). "file"에 목록을 써도 받아 준다
+                    const nlohmann::json& files = a.contains("files") ? a.at("files") : a.at("file");
+                    if (files.is_array()) def.files = files.get<std::vector<std::string>>();
+                    else                  def.files.push_back(files.get<std::string>());
                     ReadRange(a, "gapSec", def.gapMinSec, def.gapMaxSec);   // 한 번 튼 뒤 다음까지 쉬는 시간
                     def.volume = std::clamp(a.value("volume", def.volume), 0.0f, 1.0f);
                     def.anchor = ParseAnchor(a.value("anchor", std::string("global")));
@@ -166,10 +176,11 @@ namespace vc::app
                     def.flareBoost = std::max(0.0f, a.value("flareBoost", def.flareBoost));
                     ambient.push_back(std::move(def));
                 }
-            }
-            catch (const nlohmann::json::exception& e)
-            {
-                SDL_Log("[audio] sounds.json error: %s", e.what());
+                catch (const nlohmann::json::exception& e)
+                {
+                    SDL_Log("[audio] sounds.json ambient entry '%s' skipped: %s",
+                        a.value("id", std::string("?")).c_str(), e.what());
+                }
             }
             soundscape.Init(audio, std::move(ambient));   // 파일이 있는 것만 루프가 된다
 
@@ -348,6 +359,7 @@ namespace vc::app
                 m_soundscape.Update(m_audio, listener, dt);
             }
             m_music.Update(m_audio, m_background.GetHour(), dt);   // 배경음악: 시간대에 맞는 곡 · 곡 사이 쉬기
+            m_audio.Update();                                       // 효과음 이어 내기 (build → complete)
             UpdateCampfireTalk(appTime);   // 쉬는 두 사람의 모닥불 대화
             UpdateMonologue(appTime);      // 쉬는 한 사람의 혼잣말
             PlaceNotes(layout);
@@ -606,8 +618,10 @@ namespace vc::app
         // 제목줄 대신 가죽 띠 + 책갈피. 닫기는 책갈피 줄의 [접기]
         if (ImGui::Begin("모닥불 캠프", nullptr, flags))
         {
+            const presentation::PanelTab tabBefore = m_panelState.tab;
             const presentation::PanelAction action =
                 presentation::DrawCampPanel(m_camp, m_panelState, nowSec, m_display, m_background.GetHour());
+            if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
             if (action.closePanel)
             {

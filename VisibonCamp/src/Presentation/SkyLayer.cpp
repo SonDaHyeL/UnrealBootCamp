@@ -70,6 +70,11 @@ namespace vc::presentation
             "......ww........",
         };
         constexpr float kDragonChance = 0.1f;   // 새 떼 대신 용이 나올 확률 (10번에 한 번쯤)
+        // 밤의 용: 새가 없는 밤엔 용만, 낮보다 드물게 (초)
+        constexpr float kNightDragonFirstMin = 60.0f;    // 밤에 켜거나 밤이 된 뒤 첫 용까지
+        constexpr float kNightDragonFirstMax = 180.0f;
+        constexpr float kNightDragonGapMin = 180.0f;     // 그다음부터 3~8분에 한 번
+        constexpr float kNightDragonGapMax = 480.0f;
         constexpr float kDragonScale = 4.0f;    // 용 도트 크기 (새의 2배) → 64 × 36 px
         constexpr float kDragonWidth = 16.0f * kDragonScale;
         constexpr float kDragonHeight = 9.0f * kDragonScale;
@@ -168,11 +173,35 @@ namespace vc::presentation
         if (m_nextFlockTime < 0.0) m_nextFlockTime = appTime + Random(8.0f, 20.0f);   // 켜고 나서 금방 한 번
         const bool headroom = layout.stripTop - layout.skyTop >= kMinHeadroom;
         const bool daytime = hour >= 6.5f && hour <= 18.5f;
+        // 밤의 용 시계: 낮엔 비워 두고, 밤이 되면(또는 밤에 켜면) 그때부터 첫 용까지 잰다
+        if (daytime) m_nextNightDragonTime = -1.0;
+        else if (m_nextNightDragonTime < 0.0) m_nextNightDragonTime = appTime + Random(kNightDragonFirstMin, kNightDragonFirstMax);
         if (settings.birds && headroom && daytime && m_birds.empty() && appTime >= m_nextFlockTime)
         {
             SpawnFlock(layout, appTime);
             m_nextFlockTime = appTime + Random(45.0f, 150.0f);
         }
+        // 밤: 새는 자고, 이따금 용만 날아간다 (낮보다 드물게)
+        else if (settings.birds && headroom && !daytime && m_birds.empty() && appTime >= m_nextNightDragonTime)
+        {
+            SpawnDragon(layout, appTime, Random(0.0f, 1.0f) < 0.5f);
+            m_nextNightDragonTime = appTime + Random(kNightDragonGapMin, kNightDragonGapMax);
+        }
+    }
+
+    void SkyLayer::SpawnDragon(const StripLayout& layout, double appTime, bool toRight)
+    {
+        // 용 한 마리: 새보다 크고, 더 느긋하게, 머리 공간 높이 날아간다
+        const float dir = toRight ? 1.0f : -1.0f;
+        const float headroom = layout.stripTop - layout.skyTop;
+        m_flockSpeed = dir * Random(25.0f, 35.0f);
+        Bird dragon;
+        dragon.dragon = true;
+        dragon.x = toRight ? -kDragonWidth - 8.0f : layout.width + 8.0f;   // 화면 밖에서 완전히 숨은 채로 시작
+        dragon.height = std::clamp(Random(kDragonHeight + 4.0f, headroom - 2.0f), kDragonHeight, headroom);
+        dragon.phase = Random(0.0f, 2.0f * kPi);
+        dragon.nextBreath = appTime + Random(1.5f, 4.0f);   // 화면에 들어온 뒤 첫 불
+        m_birds.push_back(dragon);
     }
 
     void SkyLayer::SpawnFlock(const StripLayout& layout, double appTime)
@@ -181,17 +210,10 @@ namespace vc::presentation
         const float dir = toRight ? 1.0f : -1.0f;
         const float headroom = layout.stripTop - layout.skyTop;
 
-        // 가끔은 새 떼 대신 용 한 마리: 더 크고, 더 느긋하게, 머리 공간 높이 날아간다
+        // 가끔은 새 떼 대신 용 한 마리
         if (Random(0.0f, 1.0f) < kDragonChance)
         {
-            m_flockSpeed = dir * Random(25.0f, 35.0f);
-            Bird dragon;
-            dragon.dragon = true;
-            dragon.x = toRight ? -kDragonWidth - 8.0f : layout.width + 8.0f;   // 화면 밖에서 완전히 숨은 채로 시작
-            dragon.height = std::clamp(Random(kDragonHeight + 4.0f, headroom - 2.0f), kDragonHeight, headroom);
-            dragon.phase = Random(0.0f, 2.0f * kPi);
-            dragon.nextBreath = appTime + Random(1.5f, 4.0f);   // 화면에 들어온 뒤 첫 불
-            m_birds.push_back(dragon);
+            SpawnDragon(layout, appTime, toRight);
             return;
         }
 

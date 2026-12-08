@@ -43,9 +43,17 @@ namespace vc::presentation
         constexpr float kEdgeMargin = 40.0f;      // 캠프 양 끝 여백
 
         // 시설 · 장식 배치 (Update와 Draw가 같은 값을 쓰도록 한 곳에)
-        constexpr float kFirstBuildingOffset = 300.0f;   // 모닥불 → 첫 건물 (왼쪽)
+        // 모닥불 → 첫 건물 (왼쪽). 유물 진열대(-235)와 첫 건물 사이가 붙어 보이지 않게 300에서 조금 더 뗐다
+        // (진열대를 모닥불 쪽으로 옮기면 앉을 자리(-170)와 겹쳐서, 건물 쪽을 민다)
+        constexpr float kFirstBuildingOffset = 355.0f;
         constexpr float kBuildingOverlap = 6.0f;   // 이웃 건물과 겹치는 폭 (32도트 건물끼리면 간격 90 = 예전과 같다)
-        constexpr float kRelicShelfOffset = -235.0f;   // 유물 진열대: 모닥불 왼쪽, 첫 건물(-300) 앞
+        // 왼쪽 건물 사이 틈 (px): 2~5 사이에서 건물마다 조금씩 다르게 (너무 붙어 보이지 않게, 줄 맞춘 듯 딱딱하지 않게)
+        // 시설 번호로 정해서 매 프레임 · 껐다 켜도 같은 자리
+        float LeftBuildingGap(int facilityIndex)
+        {
+            return 2.0f + static_cast<float>((facilityIndex * 3) % 4);   // 2, 5, 4, 3, 2, 5, ...
+        }
+        constexpr float kRelicShelfOffset = -235.0f;   // 유물 진열대: 모닥불 왼쪽, 첫 건물(-310) 앞
         constexpr float kTentOffsets[] = { 280.0f, 380.0f };   // 캠프 단계: 천막 (오른쪽)
         constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
         // 변두리 성: 성벽 3칸 + 망루 (목책 오른쪽)
@@ -53,10 +61,19 @@ namespace vc::presentation
         constexpr float kWallSpacing = 90.0f;
         constexpr int kWallCount = 3;
 
-        constexpr float kFenceSpacing = 70.0f;
+        constexpr float kFenceSpacing = 78.0f;
         constexpr int kFenceCount = 6;
+        // 왼쪽 끝 목책: 오른쪽의 절반 길이. 마지막 왼쪽 건물 바깥에 좌우반전해서 세운다
+        constexpr int kLeftFenceCount = kFenceCount / 2;
+        constexpr float kLeftFenceGap = 12.0f;   // 마지막 왼쪽 건물과 목책 사이 틈 (px)
         // 오른쪽 건물: 마지막 목책(32도트 = 폭 96)의 오른쪽 끝부터
         constexpr float kRightBuildingStart = kFenceStart + kFenceSpacing * (kFenceCount - 1) + 48.0f;
+        // 작은 마을: 횃불 (장식, 클릭 투과). 오른쪽은 목책 0 · 4번 자리, 왼쪽은 왼쪽 목책 양 끝 + 건물 사이
+        // 앉는 자리(±110, ±170)는 피한다
+        constexpr float kTorchOffsets[] = {
+            kFenceStart, kFenceStart + kFenceSpacing * 4,
+        };
+        constexpr size_t kTorchEveryBuildings = 3;   // 왼쪽 건물 사이: 건물 3개마다 하나
 
         // 쉬는 모험가: 돌아다니기 <-> 앉아 쉬기 (초, 무작위 범위)
         constexpr double kWalkActivityMin = 15.0;
@@ -102,7 +119,7 @@ namespace vc::presentation
         // 장식 그림 파일 (assets/sprites/decor/). StripScene::DecorArt와 같은 순서
         constexpr const char* kDecorFiles[] = {
             "campfire.png", "tent.png", "fence.png", "wall.png", "wall_gate.png",
-            "tower.png", "tower_flag.png", "relic_shelf.png",
+            "tower.png", "tower_flag.png", "relic_shelf.png", "torch.png",
         };
         constexpr double kArtFps = 6.0;   // 여러 프레임인 건물 · 장식 그림의 애니메이션 빠르기
 
@@ -717,6 +734,7 @@ namespace vc::presentation
             sheet = object.variant ? decor(DecorArt::TowerFlag, DecorArt::Tower) : decor(DecorArt::Tower, DecorArt::Tower);
             break;
         case SceneObject::Kind::RelicShelf: sheet = decor(DecorArt::RelicShelf, DecorArt::RelicShelf); break;
+        case SceneObject::Kind::Torch:      sheet = decor(DecorArt::Torch, DecorArt::Torch); break;
         }
         return (sheet && sheet->IsLoaded()) ? sheet : nullptr;
     }
@@ -729,13 +747,18 @@ namespace vc::presentation
         const float x = screenX - static_cast<float>(sheet.GetFrameWidth()) * s * 0.5f;
         const float y = m_layout.fireBottomY - static_cast<float>(sheet.GetFrameHeight()) * s;   // 바닥 맞춤
 
-        // 모닥불은 스스로 빛나니 조명을 받지 않는다. 나머지는 시간대 + 모닥불 빛
-        const SDL_Color lit = (object.kind == SceneObject::Kind::Campfire)
+        // 모닥불 · 횃불은 스스로 빛나니 조명을 받지 않는다. 나머지는 시간대 + 모닥불 · 횃불 빛
+        const bool selfLit = object.kind == SceneObject::Kind::Campfire || object.kind == SceneObject::Kind::Torch;
+        const SDL_Color lit = selfLit
             ? SDL_Color{ 255, 255, 255, 255 }
             : LitColor({ 255, 255, 255, 255 }, light, screenX, fireX);
         sheet.SetTint(lit.r, lit.g, lit.b);
 
-        const int frame = static_cast<int>(appTime * kArtFps);   // 1프레임 그림이면 Draw가 항상 0번으로
+        int frame = static_cast<int>(appTime * kArtFps);   // 1프레임 그림이면 Draw가 항상 0번으로
+        if (object.kind == SceneObject::Kind::Torch)
+        {
+            frame += static_cast<int>(std::abs(object.centerX) / 7.0f);   // 횃불마다 박자를 어긋나게 (한꺼번에 깜빡이지 않게)
+        }
         sheet.Draw(r, frame, x, y, s, object.flip);   // 좌우반전 (성벽 창고 등)
     }
 
@@ -772,8 +795,9 @@ namespace vc::presentation
                 m_objects.push_back(object);
             };
 
-        float edge = fire - kFirstBuildingOffset + 16.0f * scale;   // 다음 건물의 오른쪽 끝 (32도트 건물이면 중심이 -300)
+        float edge = fire - kFirstBuildingOffset + 16.0f * scale;   // 다음 건물의 오른쪽 끝 (32도트 건물이면 중심이 -310)
         std::vector<int> rightBuildings;
+        std::vector<float> leftBoundaries;   // 왼쪽 건물 사이의 경계 (세계 x). 작은 마을 단계의 횃불 자리
         for (int i = 0; i < static_cast<int>(facilities.size()); ++i)
         {
             if (!camp.IsBuilt(i)) continue;
@@ -781,8 +805,11 @@ namespace vc::presentation
 
             const float width = static_cast<float>(facilities[i].artWidth) * scale;
             addBuilding(i, edge - width * 0.5f);
-            edge -= width - kBuildingOverlap;   // 그림 양옆의 빈 여백만큼 살짝 겹쳐 세운다
+            const float leftEnd = edge - width;                       // 방금 놓은 건물의 왼쪽 끝
+            edge -= width - kBuildingOverlap + LeftBuildingGap(i);   // 그림 양옆 여백만큼 겹친 뒤, 2~5px 띄운다
+            leftBoundaries.push_back((leftEnd + edge) * 0.5f);       // 이 건물과 다음 건물 사이 (틈의 가운데)
         }
+        if (!leftBoundaries.empty()) leftBoundaries.pop_back();      // 마지막은 바깥 끝 → 목책 쪽 횃불이 맡는다
 
         // 캠프 단계 장식: 모닥불 오른쪽 (모두 장식)
         namespace Stage = vc::sim::CampStage;
@@ -795,13 +822,37 @@ namespace vc::presentation
                                       ArtRect(fire + offset, bottom, 5, 12, 27) });
             }
         }
-        if (stage >= Stage::Village)   // 작은 마을: 목책
+        if (stage >= Stage::Village)   // 작은 마을: 목책 (오른쪽 + 왼쪽 끝)
         {
             for (int k = 0; k < kFenceCount; ++k)
             {
                 const float x = fire + kFenceStart + kFenceSpacing * k;
-                m_objects.push_back({ Kind::Fence, Interaction::Scroll, x, ArtRect(x, bottom, 4, 20, 28) });
+                // 목책은 클릭 · 휠 모두 투과 (Interaction::None → HitTest가 건너뛴다)
+                m_objects.push_back({ Kind::Fence, Interaction::None, x, ArtRect(x, bottom, 4, 20, 28) });
             }
+
+            // 왼쪽 끝: 마지막 왼쪽 건물(edge) 바깥에서 왼쪽으로. 오른쪽 목책의 거울 모양
+            // 가까운 것부터 넣어서 먼 조각이 위에 덮인다 (오른쪽과 대칭)
+            const float leftFirst = edge - kLeftFenceGap - 16.0f * scale;   // 첫 목책 중심 (32도트 = 폭 96의 절반)
+            for (int k = 0; k < kLeftFenceCount; ++k)
+            {
+                const float x = leftFirst - kFenceSpacing * k;
+                SceneObject fence{ Kind::Fence, Interaction::None, x, ArtRect(x, bottom, 4, 20, 28) };   // 투과
+                fence.flip = true;
+                m_objects.push_back(fence);
+            }
+
+            // 횃불: 목책 다음에 넣어서 목책 앞에 그려진다. 클릭 · 휠 투과
+            auto addTorch = [&](float x)
+                {
+                    m_objects.push_back({ Kind::Torch, Interaction::None, x, ArtRect(x, bottom, 14, 2, 18) });
+                };
+            for (float offset : kTorchOffsets) addTorch(fire + offset);
+            addTorch(leftFirst);                                                   // 왼쪽 목책 안쪽 끝
+            addTorch(leftFirst - kFenceSpacing * static_cast<float>(kLeftFenceCount - 1));   // 왼쪽 목책 바깥 끝
+
+            // 왼쪽 건물 사이: 건물 3개마다 하나 (1-2번 사이, 4-5번 사이, ...). 건물보다 나중에 넣어서 건물 앞에 그려진다
+            for (size_t k = 0; k < leftBoundaries.size(); k += kTorchEveryBuildings) addTorch(leftBoundaries[k]);
         }
         // 오른쪽 시설: 목책 끝 → 성벽 앞, 왼쪽에서 오른쪽으로.
         // 데이터 순서를 "거꾸로" 놓는다 → 데이터에서 앞선 시설(성벽 창고)이 성벽에 가장 가깝다
@@ -928,10 +979,18 @@ namespace vc::presentation
     // ───────── 그리기 ─────────
 
     void StripScene::Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,
-        const Lighting& light) const
+        const Lighting& baseLight) const
     {
         const StripLayout& l = m_layout;
         const float fireX = ToScreenX(l.fireCenterX);   // 카메라가 적용된 모닥불 위치
+
+        // 시간대 조명 + 이번 프레임의 횃불 위치 (화면 x). 아래는 모두 이 light로 칠한다
+        Lighting light = baseLight;
+        for (const SceneObject& object : m_objects)
+        {
+            if (object.kind != SceneObject::Kind::Torch || light.lampCount >= Lighting::kMaxLamps) continue;
+            light.lampX[light.lampCount++] = ToScreenX(object.centerX);
+        }
 
         // 모닥불 (귀환 직후엔 크게 타오름)
         const float flare = (m_flareUntil > appTime) ? static_cast<float>((m_flareUntil - appTime) / kFlareSec) : 0.0f;
@@ -953,6 +1012,7 @@ namespace vc::presentation
             if (const SpriteSheet* sheet = ArtFor(object))
             {
                 if (object.kind == SceneObject::Kind::Campfire) DrawCampfireGlow(r, x, l.fireBottomY, flare);
+                if (object.kind == SceneObject::Kind::Torch) DrawTorchGlow(r, x, l.fireBottomY, light.glow);   // 빛 번짐은 그림 뒤에
                 DrawArt(r, *sheet, object, appTime, light, fireX);
                 if (object.kind == SceneObject::Kind::RelicShelf)
                 {
@@ -972,6 +1032,10 @@ namespace vc::presentation
             case SceneObject::Kind::Tower:    DrawPlaceholderTower(r, x, l.fireBottomY, object.variant, light, fireX); break;
             case SceneObject::Kind::RelicShelf:
                 DrawPlaceholderRelicShelf(r, x, l.fireBottomY, relicFound(), appTime, light, fireX);
+                break;
+            case SceneObject::Kind::Torch:
+                DrawTorchGlow(r, x, l.fireBottomY, light.glow);
+                DrawPlaceholderTorch(r, x, l.fireBottomY, appTime, object.centerX * 0.37f);   // 횃불마다 박자를 어긋나게
                 break;
             }
         }

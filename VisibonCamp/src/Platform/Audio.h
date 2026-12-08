@@ -33,10 +33,15 @@ namespace vc::platform
 
         // 효과음 등록. path = UTF-8. 파일이 없으면 false (로그만)
         // volume: 이 소리의 기본 크기 / minGapSec: 같은 소리가 이 간격보다 자주 나면 무시 (겹쳐서 시끄럽지 않게)
-        bool LoadSound(const std::string& id, const std::string& path, float volume, double minGapSec);
+        // then: 이 소리가 끝나면 이어서 낼 소리 id (예: build → complete), thenDelaySec만큼 쉬었다가
+        bool LoadSound(const std::string& id, const std::string& path, float volume, double minGapSec,
+            const std::string& then = {}, double thenDelaySec = 0.0);
 
         // 효과음 재생. pan: -1(왼쪽) ~ 0(가운데) ~ +1(오른쪽). 등록 안 된 id면 조용히 무시
         void Play(std::string_view id, float pan = 0.0f);
+
+        // 매 프레임: 끝난 소리의 "이어서 낼 소리"를 튼다
+        void Update();
 
         // 앰비언트 트랙 하나 만들기 (크기 0으로 시작). 반환 = 번호, 실패하면 -1
         // repeat = true: paths[0]을 끝없이 돈다 (모닥불 · 풀벌레)
@@ -97,7 +102,20 @@ namespace vc::platform
             float volume = 1.0f;
             double minGapSec = 0.0;
             double lastPlayed = -1.0e9;   // 마지막으로 낸 시각 (초, SDL_GetTicks 기준)
+            std::string then;             // 끝나면 이어서 낼 소리 (비어 있으면 없음)
+            double thenDelaySec = 0.0;
         };
+
+        // 이어서 낼 소리를 기다리는 중 (앞 소리가 나는 트랙이 끝나기를)
+        struct Chain
+        {
+            MIX_Track* track = nullptr;   // 앞 소리가 나는 트랙 (다른 소리가 이 트랙을 쓰면 Play가 이 이음을 지운다)
+            std::string next;
+            float pan = 0.0f;
+            double delaySec = 0.0;
+            double readyAt = -1.0;        // 앞 소리가 끝난 뒤 낼 시각 (-1 = 아직 나는 중)
+        };
+        std::vector<Chain> m_chains;
 
         MIX_Track* PickSfxTrack();   // 쉬고 있는 효과음 트랙 (다 바쁘면 가장 오래된 것을 끊고 쓴다)
 

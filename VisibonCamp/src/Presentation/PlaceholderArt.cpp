@@ -64,6 +64,38 @@ namespace vc::presentation
         FillPixels(r, originX, originY, 14, 22 + flicker1 - boost / 2, 4, 5 - flicker1 + boost / 2);
     }
 
+    void DrawTorchGlow(SDL_Renderer* r, float centerX, float bottomY, float glow)
+    {
+        if (glow <= 0.0f) return;
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+        // 바깥 (넓고 옅게) + 안쪽 (좁고 조금 진하게) → 불꽃 둘레가 둥글게 밝아 보인다
+        SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(30.0f * glow));
+        FillPixels(r, originX, originY, 8, 0, 16, 16);
+        SDL_SetRenderDrawColor(r, 255, 170, 60, static_cast<Uint8>(35.0f * glow));
+        FillPixels(r, originX, originY, 11, 1, 10, 9);
+    }
+
+    void DrawPlaceholderTorch(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float phase)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        // 기둥 (어두운 나무: 조명을 안 받아도 밤에 혼자 밝아 보이지 않게)
+        SDL_SetRenderDrawColor(r, 70, 48, 32, 255);
+        FillPixels(r, originX, originY, 15, 9, 2, 21);
+        // 횃대 머리 (쇠)
+        SDL_SetRenderDrawColor(r, 60, 60, 68, 255);
+        FillPixels(r, originX, originY, 14, 7, 4, 2);
+
+        // 불꽃: 바깥(빨강) → 안쪽(노랑). 모닥불과 같은 색
+        const int flicker = static_cast<int>(std::round(std::sin(timeSec * 9.0 + phase) * 1.2));
+        SDL_SetRenderDrawColor(r, 214, 72, 32, 255);
+        FillPixels(r, originX, originY, 14, 2 + flicker, 4, 5 - flicker);
+        SDL_SetRenderDrawColor(r, 255, 226, 120, 255);
+        FillPixels(r, originX, originY, 15, 4 + flicker, 2, 3 - flicker);
+    }
+
     void DrawPlaceholderBuilding(SDL_Renderer* r, float centerX, float bottomY, int variant, const Lighting& light, float fireX)
     {
         const float originX = centerX - 16.0f * kPixelScale;

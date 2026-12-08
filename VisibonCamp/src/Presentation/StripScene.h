@@ -136,7 +136,7 @@ namespace vc::presentation
         // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)
         struct SceneObject
         {
-            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower, RelicShelf };
+            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower, RelicShelf, Torch };
             Kind kind = Kind::Campfire;
             Interaction interaction = Interaction::Scroll;
             float centerX = 0.0f;       // 세계 좌표 (그리기용)
@@ -150,7 +150,7 @@ namespace vc::presentation
         void BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout);
 
         // ── 건물 · 장식 그림 (파일이 없으면 임시 그림) ──
-        enum class DecorArt { Campfire, Tent, Fence, Wall, WallGate, Tower, TowerFlag, RelicShelf, Count };
+        enum class DecorArt { Campfire, Tent, Fence, Wall, WallGate, Tower, TowerFlag, RelicShelf, Torch, Count };
         static constexpr int kDecorArtCount = static_cast<int>(DecorArt::Count);
 
         std::array<SpriteSheet, kDecorArtCount> m_decorSheets;

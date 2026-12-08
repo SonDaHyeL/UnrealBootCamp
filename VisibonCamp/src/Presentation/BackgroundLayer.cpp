@@ -57,10 +57,13 @@ namespace vc::presentation
         // 예) 작은 마을 단계부터 왼쪽 멀리 마을:
         //     { "village.png", vc::sim::CampStage::Village, kAnyStage, -650.0f, 0.3f, 2.0f, 130, 0, FarFallback::None },
         constexpr FarArt kFarArts[] = {
+            { "village.png", vc::sim::CampStage::Village, kAnyStage,
+            0.0f, 0.3f, 5.0f, 200, 128, FarFallback::None },   // 작은 마을: 모닥불 뒤 가운데 (128×24도트 × 3)
             { "outer_castle.png", vc::sim::CampStage::OuterCastle, vc::sim::CampStage::OuterCastle,
-              756.0f, 0.4f, 2.0f, 150, 0, FarFallback::OuterCastle },   // 변두리 성: 성의 일부
+              756.0f, 0.4f, 4.75f, 150, 0, FarFallback::OuterCastle },   // 변두리 성: 성의 일부 (32도트 × 3 = 96px)
+            // 3배율: 45도트 × 3 = 135px → 띠(90px) 위 머리 공간(48px)까지 솟는다. 머리 공간을 끄면 위가 잘린다
             { "great_castle.png", vc::sim::CampStage::GreatCastle, kAnyStage,
-              790.0f, 0.4f, 2.0f, 150, 0, FarFallback::GreatCastle },   // 거대한 성: 완성
+              790.0f, 0.4f, 3.0f, 150, 128, FarFallback::GreatCastle },   // 거대한 성: 완성 (128폭 4프레임, 깃발)
         };
 
         // ── 대체 실루엣 성 (그림이 없을 때) ──

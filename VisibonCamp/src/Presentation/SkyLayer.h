@@ -40,6 +40,7 @@ namespace vc::presentation
         };
 
         void SpawnFlock(const StripLayout& layout, double appTime);
+        void SpawnDragon(const StripLayout& layout, double appTime, bool toRight);
         void DrawSunOrMoon(SDL_Renderer* r, const StripLayout& layout, float cameraX) const;
         void DrawBirds(SDL_Renderer* r, const StripLayout& layout, double appTime) const;
 
@@ -47,6 +48,7 @@ namespace vc::presentation
         float m_flockSpeed = 0.0f;      // 픽셀/초. 부호 = 방향 (+ 오른쪽으로)
         float m_hour = 12.0f;
         double m_nextFlockTime = -1.0;  // 다음 새 떼가 나올 수 있는 시각 (-1 = 아직 안 정함)
+        double m_nextNightDragonTime = -1.0;   // 밤에 다음 용이 나올 수 있는 시각
 
         std::mt19937 m_rng{ std::random_device{}() };   // 연출용 (저장 안 함)
         float Random(float lo, float hi) { return std::uniform_real_distribution<float>(lo, hi)(m_rng); }

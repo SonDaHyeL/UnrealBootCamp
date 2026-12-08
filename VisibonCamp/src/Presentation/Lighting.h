@@ -11,7 +11,12 @@ namespace vc::presentation {
 		SDL_Color tint{ 255,255,255,255 }; //물체에 곱할 빛의 색상. 낮은 기본 흰색(본래 색상)
 		float glow = 0.0f; //모닥불 빛의 세기. 기본 0.0f ~ 1.0f까지 변화(밤)
 		SDL_Color sky{ 0,0,0,255 }; //하늘의 색상
-		float skyAlpha = 0.0f;                  // 하늘의 진하기 0~1 
+		float skyAlpha = 0.0f;                  // 하늘의 진하기 0~1
+
+		// 횃불 같은 작은 빛 (화면 x). StripScene::Draw가 매 프레임 채운다. 세기는 glow를 따른다 (밤에만)
+		static constexpr int kMaxLamps = 12;
+		float lampX[kMaxLamps]{};
+		int lampCount = 0;
 	};
 
 	// a → b 사이를 t(0~1)만큼 섞은 색 (알파도 함께)
@@ -36,8 +41,17 @@ namespace vc::presentation {
         float g = mul(base.g, light.tint.g);
         float b = mul(base.b, light.tint.b);
 
-        // 2) 모닥불 가까이면 따뜻한 빛 (255, 190, 140)을 받은 색 쪽으로
-        const float closeness = SDL_max(0.0f, 1.0f - SDL_fabsf(x - fireX) / kGlowRadius);
+        constexpr float kLampRadius = 110.0f;   // 횃불 빛이 닿는 거리 (모닥불보다 좁게)
+        constexpr float kLampStrength = 0.55f;  // 횃불 빛의 세기 (모닥불 대비)
+
+        // 2) 모닥불 · 횃불 가까이면 따뜻한 빛 (255, 190, 140)을 받은 색 쪽으로.
+        //    빛끼리 더하지 않고 가장 가까운(센) 빛만 쓴다 → 여러 개가 겹쳐도 모닥불보다 밝아지지 않는다
+        float closeness = SDL_max(0.0f, 1.0f - SDL_fabsf(x - fireX) / kGlowRadius);
+        for (int i = 0; i < light.lampCount; ++i)
+        {
+            const float lamp = SDL_max(0.0f, 1.0f - SDL_fabsf(x - light.lampX[i]) / kLampRadius) * kLampStrength;
+            closeness = SDL_max(closeness, lamp);
+        }
         const float t = closeness * light.glow * kGlowStrength;
         r += (mul(base.r, 255) - r) * t;
         g += (mul(base.g, 190) - g) * t;

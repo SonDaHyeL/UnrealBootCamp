@@ -40,6 +40,11 @@ namespace vc::presentation
     // 모닥불 뒤 은은한 빛 (귀환 알림). 임시 그림 · 스프라이트 둘 다 쓴다
     void DrawCampfireGlow(SDL_Renderer* r, float centerX, float bottomY, float flare);
 
+    // 횃불 (작은 마을 단계부터). 스스로 빛나서 조명을 받지 않는다. phase: 횃불마다 깜빡임 박자를 어긋나게
+    void DrawPlaceholderTorch(SDL_Renderer* r, float centerX, float bottomY, double timeSec, float phase);
+    // 횃불 불꽃 둘레의 은은한 빛. glow(0~1) = 밤의 정도 (낮엔 안 그림). 임시 그림 · 스프라이트 둘 다 쓴다
+    void DrawTorchGlow(SDL_Renderer* r, float centerX, float bottomY, float glow);
+
     // 진열대 위의 유물 칸만 (진열대 그림 위에 얹는다). 칸 위치: 32x32 기준 x = 8 + 3k, y = 18 / 25
     void DrawRelicGems(SDL_Renderer* r, float centerX, float bottomY,
         const std::vector<bool>& found, double timeSec, const Lighting& light, float fireX);

@@ -92,6 +92,7 @@ namespace vc::platform
             m_mixer = nullptr;
         }
         m_sfxTracks.clear();
+        m_chains.clear();
         m_loops.clear();
         for (int i = 0; i < kMusicDeckCount; ++i)
         {
@@ -131,7 +132,8 @@ namespace vc::platform
         m_sfxVolume = -1.0f;
     }
 
-    bool Audio::LoadSound(const std::string& id, const std::string& path, float volume, double minGapSec)
+    bool Audio::LoadSound(const std::string& id, const std::string& path, float volume, double minGapSec,
+        const std::string& then, double thenDelaySec)
     {
         if (!m_mixer) return false;
         if (!std::filesystem::exists(core::PathFromUtf8(path)))   // 아직 소리 파일을 안 넣었으면 조용히 건너뛴다
@@ -152,6 +154,8 @@ namespace vc::platform
         sound.audio = audio;
         sound.volume = std::clamp(volume, 0.0f, 2.0f);
         sound.minGapSec = std::max(0.0, minGapSec);
+        sound.then = (then == id) ? std::string{} : then;   // 자기 자신을 이으면 끝없이 돌아서 막는다
+        sound.thenDelaySec = std::max(0.0, thenDelaySec);
         return true;
     }
 
@@ -193,7 +197,36 @@ namespace vc::platform
         if (!MIX_PlayTrack(track, 0))
         {
             SDL_Log("[audio] play failed '%s': %s", it->first.c_str(), SDL_GetError());
+            return;
         }
+
+        std::erase_if(m_chains, [track](const Chain& c) { return c.track == track; });   // 이 트랙을 기다리던 옛 이음은 무효
+        if (!sound.then.empty())
+        {
+            m_chains.push_back(Chain{ track, sound.then, pan, sound.thenDelaySec, -1.0 });
+        }
+    }
+
+    void Audio::Update()
+    {
+        if (!m_mixer || m_allPaused || m_chains.empty()) return;
+        const double now = static_cast<double>(SDL_GetTicks()) / 1000.0;
+
+        std::vector<std::pair<std::string, float>> ready;   // Play가 m_chains를 바꾸므로 모아 두었다가 튼다
+        for (Chain& chain : m_chains)
+        {
+            if (chain.readyAt < 0.0 && !MIX_TrackPlaying(chain.track) && !MIX_TrackPaused(chain.track))
+            {
+                chain.readyAt = now + chain.delaySec;   // 앞 소리가 끝났다
+            }
+            if (chain.readyAt >= 0.0 && now >= chain.readyAt)
+            {
+                ready.emplace_back(chain.next, chain.pan);
+                chain.track = nullptr;   // 지울 표시
+            }
+        }
+        std::erase_if(m_chains, [](const Chain& c) { return c.track == nullptr; });
+        for (const auto& [id, pan] : ready) Play(id, pan);
     }
 
     MIX_Audio* Audio::LoadLoopAudio(const std::string& path)
