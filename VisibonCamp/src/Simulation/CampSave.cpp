@@ -81,26 +81,28 @@ namespace vc::sim
         }
 
         // 칸 목록 ↔ [ ["iron_sword", 2], null, ... ] (null = 빈 칸). 칸 순서를 그대로 지킨다
-        json SlotsToJson(const ItemStack* stacks, size_t count, const std::vector<EquipmentDef>& defs)
+        // 장비 · 전리품 모두 id로 (전리품 번호가 바뀌어도 저장은 그대로 읽힌다)
+        json SlotsToJson(const ItemStack* stacks, size_t count, const GameData& data)
         {
             json j = json::array();
             for (size_t i = 0; i < count; ++i)
             {
                 const ItemStack& s = stacks[i];
-                if (s.IsEmpty()) j.push_back(nullptr);
-                else             j.push_back(json::array({ defs[s.item].id, s.count }));
+                const std::string id = s.IsEmpty() ? std::string{} : data.ItemId(s.item);
+                if (id.empty()) j.push_back(nullptr);
+                else            j.push_back(json::array({ id, s.count }));
             }
             return j;
         }
 
         // 데이터에서 사라진 아이템 · 이상한 개수는 빈 칸으로. 저장된 칸이 더 많으면 뒤는 버린다
-        void SlotsFromJson(const json& j, ItemStack* stacks, size_t count, const std::vector<EquipmentDef>& defs)
+        void SlotsFromJson(const json& j, ItemStack* stacks, size_t count, const GameData& data)
         {
             for (size_t i = 0; i < count && i < j.size(); ++i)
             {
                 const json& sj = j.at(i);
                 if (!sj.is_array() || sj.size() < 2) continue;
-                const int item = FindIndexById(defs, sj.at(0).get<std::string>());
+                const int item = data.FindItem(sj.at(0).get<std::string>());
                 const int n = std::clamp(sj.at(1).get<int>(), 0, kMaxStack);
                 if (item >= 0 && n > 0) stacks[i] = ItemStack{ item, n };
             }
@@ -176,7 +178,7 @@ namespace vc::sim
                 equipment.push_back(index >= 0 ? m_data.equipment[index].id : std::string{});
             }
             aj["equipment"] = equipment;
-            aj["bag"] = SlotsToJson(a.bag.data(), a.bag.size(), m_data.equipment);
+            aj["bag"] = SlotsToJson(a.bag.data(), a.bag.size(), m_data);
             json traits = json::array();   // id로 저장 (데이터 순서가 바뀌어도 안전)
             for (int t : a.traits) traits.push_back(m_data.traits[t].id);
             aj["traits"] = traits;
@@ -225,7 +227,7 @@ namespace vc::sim
         j["facilityUpgrades"] = CountsToJson(m_upgrades, m_data.facilities);   // 업그레이드한 것만 {id: 횟수}
 
         j["campStage"] = m_data.campStages[m_stage].id;
-        j["storage"] = SlotsToJson(m_storage.data(), m_storage.size(), m_data.equipment);   // 칸 순서 그대로
+        j["storage"] = SlotsToJson(m_storage.data(), m_storage.size(), m_data);   // 칸 순서 그대로
 
         // 친밀도: 0보다 큰 쌍만 [a, b, 값]으로
         json affinity = json::array();
@@ -308,7 +310,7 @@ namespace vc::sim
                         }
                     }
                 }
-                if (aj.contains("bag")) SlotsFromJson(aj.at("bag"), a.bag.data(), a.bag.size(), m_data.equipment);   // v4엔 없음 → 빈 가방
+                if (aj.contains("bag")) SlotsFromJson(aj.at("bag"), a.bag.data(), a.bag.size(), m_data);   // v4엔 없음 → 빈 가방
                 if (aj.contains("traits"))
                 {
                     for (const std::string& id : aj.at("traits").get<std::vector<std::string>>())
@@ -406,7 +408,7 @@ namespace vc::sim
             std::vector<ItemStack> storage(kStorageSlotCount);
             if (j.contains("storage"))
             {
-                SlotsFromJson(j.at("storage"), storage.data(), storage.size(), m_data.equipment);
+                SlotsFromJson(j.at("storage"), storage.data(), storage.size(), m_data);
             }
             else
             {

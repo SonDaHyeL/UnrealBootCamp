@@ -41,10 +41,16 @@ namespace vc::presentation
         vc::sim::SlotRef moveTo;
         int moveCount = 0;          // 0 = 전부
 
+        // 전리품 팔기 (팔기 자리에 끌어 놓기)
+        bool sellItem = false;
+        vc::sim::SlotRef sellFrom;
+        int sellCount = 0;          // 0 = 칸 전부
+
         bool upgradeCamp = false;   // 캠프 성장 버튼
         bool sortStorage = false;   // 창고 [정리]
         int stashBag = -1;          // 이 모험가의 가방 칸 stashBagSlot을 창고로 (가방 칸 오른쪽 클릭)
         int stashBagSlot = -1;
+        unsigned stashBagMask = 0;  // 0이 아니면 stashBagSlot 대신 이 칸들 (비트 i = 가방 i번 칸) — Ctrl+클릭 다중 선택
 
         int hireCandidate = -1;         // 고용할 모집 후보 번호
         bool rerollCandidates = false;  // 금화를 내고 새 후보 찾기
@@ -82,6 +88,8 @@ namespace vc::presentation
         int selectedRegion = 0;
         int equipFilter = -1;      // 장비 목록: -1 = 전체, 아니면 EquipSlot 번호
         int craftSelected = 0;     // 제작 탭에서 고른 장비 (오른쪽 상세)
+        int bagSelectOwner = -1;   // 가방 다중 선택 (Ctrl+클릭): 누구의 가방인가
+        unsigned bagSelectMask = 0;     // 고른 가방 칸 (비트 i = i번 칸)
         double craftSelectedAt = 0.0;   // 고른 시각 (ImGui 시간) → 설명 흐르기를 처음부터
         int storageFilter = -1;    // 창고 고르기: -1 = 전체, 아니면 EquipSlot 번호 (나머지는 흐리게)
         int hoverEquipment = -1;   // 지난 프레임에 마우스가 올라가 있던 장비 카드 (능력치 미리보기)

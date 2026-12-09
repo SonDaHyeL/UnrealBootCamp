@@ -264,16 +264,60 @@ namespace vc::presentation
             return text.substr(0, std::min(len, text.size()));
         }
 
-        std::unordered_map<std::string, Portrait> g_equipmentIcons;   // SetEquipmentIcons로 받은 장비 그림
+        std::unordered_map<std::string, Portrait> g_equipmentIcons;   // SetEquipmentIcons로 받은 장비 · 전리품 그림
 
-        // 장비 그림: 그림이 있으면 옅은 바탕 + 등급 색 테두리 위에 도트 그대로 (정수 배로 키워 가운데),
-        // 없으면 등급 색 네모 + 가운데 첫 글자
-        void DrawItemIcon(ImDrawList* dl, const EquipmentDef& def, ImVec2 p0, ImVec2 p1)
+        constexpr int kLootFilter = kEquipSlotCount;   // 창고 고르기에서 "전리품" (장비 칸 번호 다음)
+
+        // 칸에 든 아이템의 겉모습: 장비든 전리품이든 이름 · 색 등급 · 종류
+        struct ItemLook
         {
-            if (const auto it = g_equipmentIcons.find(def.id); it != g_equipmentIcons.end() && it->second.texture)
+            std::string id;
+            std::string name;
+            int tier = 1;            // 색 (전리품은 흔함 1 · 드묾 2 · 귀함 3을 등급 색으로)
+            bool loot = false;
+            int slot = -1;           // 장비 칸 (전리품은 -1)
+        };
+        ItemLook LookOf(const GameData& data, int item)
+        {
+            ItemLook look;
+            if (data.IsEquipmentItem(item))
+            {
+                const EquipmentDef& def = data.equipment[item];
+                look = { def.id, def.name, def.tier, false, static_cast<int>(def.slot) };
+            }
+            else if (data.IsLootItem(item))
+            {
+                const LootItemDef& def = data.GetLootItem(item);
+                look = { def.id, def.name, def.rarity, true, -1 };
+            }
+            else look.name = "?";
+            return look;
+        }
+        const char* RarityName(int rarity)
+        {
+            switch (rarity)
+            {
+            case 2: return "드묾";
+            case 3: return "귀함";
+            }
+            return "흔함";
+        }
+        // 창고 고르기 (filterSlot: -1 전체, 장비 칸 번호, kLootFilter 전리품)에 맞는가
+        bool MatchesFilter(const ItemLook& look, int filterSlot)
+        {
+            if (filterSlot < 0) return true;
+            if (filterSlot == kLootFilter) return look.loot;
+            return !look.loot && look.slot == filterSlot;
+        }
+
+        // 아이템 그림: 그림이 있으면 옅은 바탕 + 등급 색 테두리 위에 도트 그대로 (정수 배로 키워 가운데),
+        // 없으면 등급 색 네모 + 가운데 첫 글자
+        void DrawItemIcon(ImDrawList* dl, const ItemLook& look, ImVec2 p0, ImVec2 p1)
+        {
+            if (const auto it = g_equipmentIcons.find(look.id); it != g_equipmentIcons.end() && it->second.texture)
             {
                 const Portrait& icon = it->second;
-                const ImU32 tier = TierColor(def.tier);
+                const ImU32 tier = TierColor(look.tier);
                 dl->AddRectFilled(p0, p1, IM_COL32(236, 224, 196, 255), 2.0f);
                 dl->AddRect(p0, p1, tier, 2.0f, 0, 1.5f);
 
@@ -296,11 +340,15 @@ namespace vc::presentation
                 if (io.DrawCallback_SetSamplerLinear) dl->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
                 return;
             }
-            dl->AddRectFilled(p0, p1, TierColor(def.tier), 2.0f);
-            const std::string glyph = FirstGlyph(def.name);
+            dl->AddRectFilled(p0, p1, TierColor(look.tier), 2.0f);
+            const std::string glyph = FirstGlyph(look.name);
             const ImVec2 gs = ImGui::CalcTextSize(glyph.c_str());
             dl->AddText(ImVec2(std::floor((p0.x + p1.x - gs.x) * 0.5f), std::floor((p0.y + p1.y - gs.y) * 0.5f)),
                 IM_COL32(250, 240, 220, 255), glyph.c_str());
+        }
+        void DrawItemIcon(ImDrawList* dl, const EquipmentDef& def, ImVec2 p0, ImVec2 p1)
+        {
+            DrawItemIcon(dl, ItemLook{ def.id, def.name, def.tier, false, static_cast<int>(def.slot) }, p0, p1);
         }
 
         // 지금 끌고 있는 아이템의 출발 칸 (없으면 nullptr)
@@ -333,13 +381,15 @@ namespace vc::presentation
             bool hovered = false;         // 아이템이 든 칸에 마우스가 올라가 있다
             bool doubleClicked = false;   // 아이템이 든 칸을 두 번 눌렀다
             bool rightClicked = false;    // 아이템이 든 칸을 오른쪽 클릭했다
+            bool ctrlClicked = false;     // 아이템이 든 칸을 Ctrl을 누른 채 눌렀다 (다중 선택)
         };
 
         // 칸 하나. emptyLabel: 빈 칸에 흐리게 쓸 글 (장착 칸의 "무기" 등)
         // filterSlot >= 0: 그 장비 칸(EquipSlot)이 아닌 아이템은 흐리게 (창고 고르기)
         // compareWith >= 0: 설명에 그 모험가가 지금 낀 것과의 비교를 넣는다
+        // selected: 다중 선택된 칸 (금색 굵은 테두리)
         SlotEvents ItemSlot(const Camp& camp, const SlotRef& ref, PanelAction& action, const char* emptyLabel = nullptr,
-            int filterSlot = -1, int compareWith = -1)
+            int filterSlot = -1, int compareWith = -1, bool selected = false)
         {
             SlotEvents events;
             const ItemStack stack = camp.GetSlot(ref);
@@ -366,8 +416,8 @@ namespace vc::presentation
 
             if (!stack.IsEmpty())
             {
-                const EquipmentDef& def = camp.GetData().equipment[stack.item];
-                DrawItemIcon(dl, def, ImVec2(p0.x + 4.0f, p0.y + 4.0f), ImVec2(p1.x - 4.0f, p1.y - 4.0f));
+                const ItemLook look = LookOf(camp.GetData(), stack.item);
+                DrawItemIcon(dl, look, ImVec2(p0.x + 4.0f, p0.y + 4.0f), ImVec2(p1.x - 4.0f, p1.y - 4.0f));
                 if (stack.count > 1)   // 개수: 오른쪽 아래 (그림자를 깔아 어느 등급 색 위에서도 읽히게)
                 {
                     const std::string n = std::to_string(stack.count);
@@ -376,8 +426,14 @@ namespace vc::presentation
                     dl->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(40, 28, 16, 200), n.c_str());
                     dl->AddText(at, IM_COL32(255, 255, 255, 255), n.c_str());
                 }
-                if (filterSlot >= 0 && static_cast<int>(def.slot) != filterSlot)   // 고르지 않은 종류 → 흐리게
+                if (!MatchesFilter(look, filterSlot))   // 고르지 않은 종류 → 흐리게
                     dl->AddRectFilled(p0, p1, IM_COL32(214, 194, 152, 190), 3.0f);
+                if (selected)   // 다중 선택: 금색 굵은 테두리 + 살짝 밝게
+                {
+                    dl->AddRectFilled(p0, p1, IM_COL32(255, 230, 150, 60), 3.0f);
+                    dl->AddRect(ImVec2(p0.x - 1.0f, p0.y - 1.0f), ImVec2(p1.x + 1.0f, p1.y + 1.0f), ImGui::GetColorU32(kGold), 4.0f, 0, 3.0f);
+                }
+                if (!locked && ImGui::IsItemClicked(ImGuiMouseButton_Left) && ImGui::GetIO().KeyCtrl) events.ctrlClicked = true;
 
                 // 마우스를 올리면 설명 카드
                 if (ImGui::IsItemHovered() && !DraggedSlot())
@@ -394,7 +450,7 @@ namespace vc::presentation
                 if (!locked && ImGui::BeginDragDropSource())
                 {
                     ImGui::SetDragDropPayload(kItemPayload, &ref, sizeof(SlotRef));
-                    ImGui::Text("%s%s", def.name.c_str(), stack.count > 1 ? (" ×" + std::to_string(stack.count)).c_str() : "");
+                    ImGui::Text("%s%s", look.name.c_str(), stack.count > 1 ? (" " + std::to_string(stack.count) + "개").c_str() : "");
                     ImGui::TextDisabled("Shift를 누르고 놓으면 1개만");
                     ImGui::EndDragDropSource();
                 }
@@ -429,22 +485,26 @@ namespace vc::presentation
             int hovered = -1;
             int doubleClicked = -1;
             int rightClicked = -1;
+            int ctrlClicked = -1;
         };
 
         // 칸 count개를 columns칸씩 줄지어 (columns <= 0이면 kGridColumns). refAt(i) = i번째 칸 주소
+        // selectedMask: 다중 선택된 칸 (비트 i = i번 칸)
         template <typename RefAt>
         GridEvents ItemGrid(const Camp& camp, int count, RefAt refAt, PanelAction& action, int columns = 0,
-            int filterSlot = -1, int compareWith = -1)
+            int filterSlot = -1, int compareWith = -1, unsigned selectedMask = 0)
         {
             GridEvents events;
             if (columns <= 0) columns = kGridColumns;
             for (int i = 0; i < count; ++i)
             {
                 if (i % columns != 0) ImGui::SameLine(0.0f, kSlotGap);
-                const SlotEvents slot = ItemSlot(camp, refAt(i), action, nullptr, filterSlot, compareWith);
+                const bool selected = i < 32 && (selectedMask & (1u << i)) != 0;
+                const SlotEvents slot = ItemSlot(camp, refAt(i), action, nullptr, filterSlot, compareWith, selected);
                 if (slot.hovered) events.hovered = i;
                 if (slot.doubleClicked) events.doubleClicked = i;
                 if (slot.rightClicked) events.rightClicked = i;
+                if (slot.ctrlClicked) events.ctrlClicked = i;
             }
             return events;
         }
@@ -458,6 +518,10 @@ namespace vc::presentation
             action.stashBagSlot = bag.rightClicked;
         }
 
+        // 가방 칸 + 머리줄 [창고로] (Ctrl+클릭 다중 선택). 아래 "모험가 쪽지" 쪽에 있다
+        GridEvents DrawBagSection(const Camp& camp, CampPanelState& state, int index, PanelAction& action,
+            int columns = 0, int filterSlot = -1);
+
         // 두 번 눌러 바로 장착: 창고 → Camp::Equip (끼던 것은 창고로), 가방 → 장착 칸으로 1개 옮김 (끼던 것과 바꿈)
         void QuickEquip(const Camp& camp, const SlotRef& from, int adventurer, PanelAction& action)
         {
@@ -465,7 +529,7 @@ namespace vc::presentation
             const Adventurer& a = camp.GetAdventurer(adventurer);
             if (a.mercenary || a.state == AdventurerState::OnExpedition) return;
             const ItemStack stack = camp.GetSlot(from);
-            if (stack.IsEmpty()) return;
+            if (stack.IsEmpty() || !camp.GetData().IsEquipmentItem(stack.item)) return;   // 전리품은 끼울 수 없다
             const SlotRef to = SlotRef::Equip(adventurer, static_cast<int>(camp.GetData().equipment[stack.item].slot));
             if (from.area == SlotArea::Storage)
             {
@@ -497,6 +561,49 @@ namespace vc::presentation
                 if (there.IsEmpty() && target < 0) target = i;
             }
             if (target >= 0) DropInto(camp, SlotRef::Bag(adventurer, target), action);
+        }
+
+        // 팔기 자리 (창고 아래, 폭 가득 height 높이): 창고 · 가방의 장비 · 전리품을 끌어 놓으면 금화로. Shift를 누르고 놓으면 1개만
+        // 팔 수 있는 것을 끄는 중이면 초록 테두리 + 받을 금화를 미리 보여 준다 (낀 장비는 먼저 벗어야)
+        void DrawSellZone(const Camp& camp, PanelAction& action, float height)
+        {
+            const GameData& data = camp.GetData();
+            const SlotRef* from = DraggedSlot();
+            ItemStack moving;
+            if (from) moving = camp.GetSlot(*from);
+            const bool sellable = from && !moving.IsEmpty() && (data.IsLootItem(moving.item) || data.IsEquipmentItem(moving.item)) &&
+                from->area != SlotArea::Equip &&   // 낀 장비는 먼저 벗어야 판다
+                (from->area == SlotArea::Storage || camp.GetAdventurer(from->owner).state != AdventurerState::OnExpedition);
+            const int n = ImGui::GetIO().KeyShift ? 1 : moving.count;
+            const std::string label = sellable
+                ? "팔기  금화 +" + std::to_string(data.ItemPrice(moving.item) * n)
+                : std::string("팔기");
+
+            const ImVec2 size(std::max(56.0f, ImGui::GetContentRegionAvail().x), height);
+            ImGui::InvisibleButton("sellZone", size);
+            const ImVec2 p0 = ImGui::GetItemRectMin();
+            const ImVec2 p1 = ImGui::GetItemRectMax();
+            const bool over = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddRectFilled(p0, p1, sellable ? (over ? IM_COL32(200, 222, 170, 255) : IM_COL32(222, 214, 172, 255))
+                                               : IM_COL32(214, 194, 152, 255), 4.0f);
+            dl->AddRect(p0, p1, sellable ? IM_COL32(40, 130, 40, 255) : IM_COL32(140, 104, 64, 255), 4.0f, 0,
+                sellable ? 2.0f : 1.0f);
+            const ImVec2 ts = ImGui::CalcTextSize(label.c_str());
+            dl->AddText(ImVec2(std::floor((p0.x + p1.x - ts.x) * 0.5f), std::floor((p0.y + p1.y - ts.y) * 0.5f)),
+                sellable ? ImGui::GetColorU32(kGold) : ImGui::GetColorU32(ImGuiCol_TextDisabled), label.c_str());
+            if (!from && ImGui::IsItemHovered()) ImGui::SetTooltip("창고 · 가방의 아이템을 여기에 끌어 놓으면 팔아요");
+
+            if (sellable && ImGui::BeginDragDropTarget())
+            {
+                if (ImGui::AcceptDragDropPayload(kItemPayload))
+                {
+                    action.sellItem = true;
+                    action.sellFrom = *from;
+                    action.sellCount = ImGui::GetIO().KeyShift ? 1 : 0;
+                }
+                ImGui::EndDragDropTarget();
+            }
         }
 
         // 한 모험가의 장착 칸 3 + 가방 6 (모험가 쪽지 · 큰 책이 같이 쓴다)
@@ -1689,10 +1796,51 @@ namespace vc::presentation
         // compareWith: "{이름}에게 끼우면" 바뀔 능력치 꼬리표 + 지금 낀 것
         void ItemTooltipBody(const Camp& camp, int item, int count, int compareWith)
         {
-            const std::vector<EquipmentDef>& defs = camp.GetData().equipment;
+            const GameData& data = camp.GetData();
+            const std::vector<EquipmentDef>& defs = data.equipment;
+            constexpr float kTipWidth = 220.0f;
+
+            // 전리품: 이름 · 귀한 정도 / 설명 / 팔면 금화 / 재료로 쓰는 장비
+            if (data.IsLootItem(item))
+            {
+                const LootItemDef& loot = data.GetLootItem(item);
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(TierColor(loot.rarity)));
+                ImGui::TextUnformatted(loot.name.c_str());
+                ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (count > 1) ImGui::TextDisabled("%s · 전리품 · %d개", RarityName(loot.rarity), count);
+                else ImGui::TextDisabled("%s · 전리품", RarityName(loot.rarity));
+                if (!loot.description.empty())
+                {
+                    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + kTipWidth);
+                    ImGui::TextUnformatted(loot.description.c_str());
+                    ImGui::PopTextWrapPos();
+                }
+                {
+                    ChipFlow flow(ImGui::GetCursorScreenPos().x + kTipWidth);
+                    flow.Add("판매가 금화 " + std::to_string(loot.price), InkChip(kGold));
+                    if (count > 1) flow.Add(std::to_string(count) + "개 금화 " + std::to_string(loot.price * count), PlainChip());
+                }
+                std::string uses;
+                const int lootIndex = item - kLootItemBase;
+                for (const EquipmentDef& e : defs)
+                {
+                    for (const auto& [l, n] : e.itemCost)
+                    {
+                        if (l == lootIndex) { uses += (uses.empty() ? "" : ", ") + e.name; break; }
+                    }
+                }
+                if (!uses.empty())
+                {
+                    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + kTipWidth);
+                    ImGui::TextDisabled("재료: %s", uses.c_str());
+                    ImGui::PopTextWrapPos();
+                }
+                return;
+            }
+
             if (item < 0 || item >= static_cast<int>(defs.size())) return;
             const EquipmentDef& def = defs[item];
-            constexpr float kTipWidth = 220.0f;
 
             ImGui::PushStyleColor(ImGuiCol_Text, ImGui::ColorConvertU32ToFloat4(TierColor(def.tier)));
             ImGui::TextUnformatted(def.name.c_str());
@@ -1703,6 +1851,11 @@ namespace vc::presentation
             {
                 ChipFlow flow(ImGui::GetCursorScreenPos().x + kTipWidth);
                 BonusChips(flow, def.bonus);
+            }
+            {
+                ChipFlow flow(ImGui::GetCursorScreenPos().x + kTipWidth);
+                flow.Add("판매가 금화 " + std::to_string(def.sellPrice), InkChip(kGold));
+                if (count > 1) flow.Add(std::to_string(count) + "개 금화 " + std::to_string(def.sellPrice * count), PlainChip());
             }
 
             if (compareWith < 0 || compareWith >= camp.GetAdventurerCount()) return;
@@ -1846,8 +1999,9 @@ namespace vc::presentation
         const char* CraftBlockReason(const Camp& camp, int equipmentIndex)
         {
             if (camp.CanCraft(equipmentIndex)) return nullptr;
-            return camp.GetInventory().Covers(camp.GetData().equipment[equipmentIndex].cost)
-                ? "창고에 빈 칸이 없어요" : "자원이 모자라요";
+            if (!camp.GetInventory().Covers(camp.GetData().equipment[equipmentIndex].cost)) return "자원이 모자라요";
+            if (!camp.HasCraftItems(equipmentIndex)) return "창고에 재료 아이템이 모자라요";
+            return "창고에 빈 칸이 없어요";
         }
 
         // 제작 목록의 작은 카드 (폭 width): 그림 | 이름 · 등급 · 칸 / 보너스 · 보유 + [제작]
@@ -1988,6 +2142,13 @@ namespace vc::presentation
             {
                 ChipFlow flow(right);
                 CostChips(flow, def.cost, camp.GetInventory());
+                for (const auto& [loot, need] : def.itemCost)   // 전리품 재료 (창고에 있는 것만 센다)
+                {
+                    const LootItemDef& item = camp.GetData().lootItems[loot];
+                    const int have = camp.GetEquipmentStock(kLootItemBase + loot);
+                    if (flow.Add(item.name + " " + std::to_string(need), have < need ? InkChip(kRed) : InkChip(ImGui::ColorConvertU32ToFloat4(TierColor(item.rarity)))))
+                        ImGui::SetTooltip("%s: 창고에 %d / 필요 %d", item.name.c_str(), have, need);
+                }
             }
             const char* blocked = CraftBlockReason(camp, equipmentIndex);
             if (blocked) ImGui::TextColored(kRed, "%s", blocked);
@@ -2390,16 +2551,10 @@ namespace vc::presentation
                 DrawEquippedSection(camp, state, now, action, portraits);
                 ImGui::Spacing();
 
+                // 가방 n / 6칸 ...... [창고로 (n)] → 칸 (쪽지와 같은 다중 선택 · 오른쪽 클릭 · 두 번 클릭)
                 const int selected = state.selectedAdventurer;
-                int bagUsed = 0;
-                for (int i = 0; i < kBagSlotCount; ++i)
-                    if (!camp.GetSlot(SlotRef::Bag(selected, i)).IsEmpty()) ++bagUsed;
-                SectionTitle("가방", std::to_string(bagUsed) + " / " + std::to_string(kBagSlotCount) + "칸");
-                const GridEvents bag = ItemGrid(camp, kBagSlotCount, [&](int i) { return SlotRef::Bag(selected, i); }, action,
-                    FitColumns(), state.storageFilter, selected);
+                const GridEvents bag = DrawBagSection(camp, state, selected, action, FitColumns(), state.storageFilter);
                 if (bag.hovered >= 0) hoveredItem = camp.GetSlot(SlotRef::Bag(selected, bag.hovered)).item;
-                if (bag.doubleClicked >= 0) QuickEquip(camp, SlotRef::Bag(selected, bag.doubleClicked), selected, action);
-                StashOnRightClick(camp, selected, bag, action);
             }
             ImGui::EndChild();
             ImGui::EndChild();
@@ -2432,10 +2587,11 @@ namespace vc::presentation
             if (ImGui::SmallButton("정리")) action.sortStorage = true;
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("같은 장비끼리 합치고, 무기, 방어구, 장신구 순서로, 좋은 등급부터 앞으로");
+                ImGui::SetTooltip("같은 것끼리 합치고, 무기, 방어구, 장신구, 전리품 순서로, 좋은 것부터 앞으로");
 
-            // 고르기: 고른 종류만 또렷하게 (창고 · 가방 모두)
-            const char* filters[] = { "전체", "무기", "방어구", "장신구" };
+            // 고르기: 고른 종류만 또렷하게 (창고 · 가방 모두). 마지막 = 전리품 (kLootFilter)
+            static_assert(kLootFilter == 3, "고르기 버튼 순서와 맞출 것");
+            const char* filters[] = { "전체", "무기", "방어구", "장신구", "전리품" };
             for (int k = 0; k < static_cast<int>(std::size(filters)); ++k)
             {
                 if (k > 0) ImGui::SameLine(0.0f, 4.0f);
@@ -2445,14 +2601,19 @@ namespace vc::presentation
                 if (on) ImGui::PopStyleColor();
             }
 
-            ImGui::BeginChild("storageGrid", ImVec2(0.0f, 0.0f));
+            // 창고 칸 (남은 높이에서 아래 팔기 자리를 뺀 만큼, 따로 스크롤) → 아래에 폭 가득 팔기 자리
+            const float sellH = 40.0f;
+            const float gridH = std::max(kSlotSize, ImGui::GetContentRegionAvail().y - sellH - ImGui::GetStyle().ItemSpacing.y);
+            ImGui::BeginChild("storageGrid", ImVec2(0.0f, gridH));
             const GridEvents grid = ItemGrid(camp, static_cast<int>(storage.size()), [](int i) { return SlotRef::Storage(i); },
                 action, FitColumns(), state.storageFilter, compareWith);
             if (grid.hovered >= 0) hoveredItem = storage[grid.hovered].item;
             if (grid.doubleClicked >= 0) QuickEquip(camp, SlotRef::Storage(grid.doubleClicked), compareWith, action);
             ImGui::EndChild();
+            DrawSellZone(camp, action, sellH);
             ImGui::EndChild();
-            state.hoverEquipment = hoveredItem;   // 다음 프레임: 능력치 꼬리표에 바뀔 값 · 들어갈 장착 칸에 금테
+            // 다음 프레임: 능력치 꼬리표에 바뀔 값 · 들어갈 장착 칸에 금테 (장비만)
+            state.hoverEquipment = camp.GetData().IsEquipmentItem(hoveredItem) ? hoveredItem : -1;
         }
 
         void DrawRecruitPage(const Camp& camp, TimeSec now, PanelAction& action,
@@ -2977,7 +3138,7 @@ namespace vc::presentation
         }
 
         // 소지품 쪽: 장착 칸 3개 (가로) → 가방 n / 6칸 ... [창고로] → 가방 칸
-        void DrawAdventurerBelongings(const Camp& camp, int index, PanelAction& action)
+        void DrawAdventurerBelongings(const Camp& camp, CampPanelState& state, int index, PanelAction& action)
         {
             const Adventurer& adventurer = camp.GetAdventurer(index);
             if (adventurer.mercenary)
@@ -2989,17 +3150,60 @@ namespace vc::presentation
             if (away) TextDisabledWrapped("원정 중이라 가방과 장비가 잠겨 있어요.");
             DrawEquipSlotRow(camp, index, action);
             ImGui::Spacing();
+            DrawBagSection(camp, state, index, action);
+        }
 
+        // 가방: 가방 n / 6칸 ........ [창고로 (n)] → 칸 (모험가 쪽지 · 큰 책 창고 탭이 같이 쓴다)
+        // Ctrl+클릭 = 여러 칸 고르기 → [창고로]는 고른 칸만, 오른쪽 클릭 = 그 칸 바로 창고로, 두 번 클릭 = 장착
+        // columns · filterSlot은 ItemGrid 그대로. 이번 프레임의 칸 사건을 돌려준다 (미리보기용)
+        GridEvents DrawBagSection(const Camp& camp, CampPanelState& state, int index, PanelAction& action,
+            int columns, int filterSlot)
+        {
+            const bool away = camp.GetAdventurer(index).state == AdventurerState::OnExpedition;
+
+            // 다중 선택 (Ctrl+클릭): 이 사람 것만, 빈 칸이 된 곳은 빼고, 원정 중이면 풀린다
+            // (쪽지가 여러 장 열려 있어도 다른 사람의 선택은 건드리지 않는다: 이 사람 것일 때만 읽고 쓴다)
+            const bool mine = state.bagSelectOwner == index;
+            unsigned mask = (mine && !away) ? state.bagSelectMask : 0u;
             int bagUsed = 0;
             for (int i = 0; i < kBagSlotCount; ++i)
+            {
                 if (!camp.GetSlot(SlotRef::Bag(index, i)).IsEmpty()) ++bagUsed;
+                else mask &= ~(1u << i);
+            }
+            int picked = 0;
+            for (int i = 0; i < kBagSlotCount; ++i) picked += (mask >> i) & 1u;
+
             ImGui::TextColored(kGold, "가방");
             ImGui::SameLine();
             ImGui::TextDisabled("%d / %d칸", bagUsed, kBagSlotCount);
+            {
+                const std::string label = picked > 0 ? "창고로 (" + std::to_string(picked) + ")" : std::string("창고로");
+                SameLineRight(SmallButtonWidth(label.c_str()));
+                ImGui::BeginDisabled(picked == 0);
+                if (ImGui::SmallButton(label.c_str()))
+                {
+                    action.stashBag = index;
+                    action.stashBagMask = mask;
+                    mask = 0;
+                }
+                ImGui::EndDisabled();
+                if (picked == 0 && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                    ImGui::SetTooltip("Ctrl을 누른 채 가방 칸을 눌러 고르세요");
+            }
+
             const GridEvents bag = ItemGrid(camp, kBagSlotCount, [&](int i) { return SlotRef::Bag(index, i); }, action,
-                0, -1, index);
+                columns, filterSlot, index, mask);
+            if (bag.ctrlClicked >= 0) mask ^= 1u << bag.ctrlClicked;   // 고르기 / 빼기 (다른 사람 것을 고르던 중이면 그건 풀린다)
+            else if (bag.hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::GetIO().KeyCtrl)
+                mask = 0;   // Ctrl 없이 누르면 고른 것을 푼다
+
+            // 되돌려 적기: 고른 게 있으면 이 사람 것으로, 없으면 (이 사람 것이었을 때만) 비운다
+            if (mask != 0) { state.bagSelectOwner = index; state.bagSelectMask = mask; }
+            else if (state.bagSelectOwner == index) { state.bagSelectOwner = -1; state.bagSelectMask = 0; }
             if (bag.doubleClicked >= 0) QuickEquip(camp, SlotRef::Bag(index, bag.doubleClicked), index, action);
             StashOnRightClick(camp, index, bag, action);
+            return bag;
         }
 
         // 모험가 쪽지: 머리줄 (이름 · 직업) → [얼굴] | 상태 ... [작별] / 능력치 꼬리표 / 피로
@@ -3043,7 +3247,7 @@ namespace vc::presentation
             PageSelector(page, { "소지품", "관계" });
 
             ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
-            if (page == 0) DrawAdventurerBelongings(camp, adventurerIndex, action);
+            if (page == 0) DrawAdventurerBelongings(camp, state, adventurerIndex, action);
             else           DrawRelationCards(camp, adventurerIndex, portraits);
             ImGui::EndChild();
             return action;

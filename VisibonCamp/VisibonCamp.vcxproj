@@ -219,6 +219,7 @@
     <None Include="assets\data\camp_stages.json" />
     <None Include="assets\data\dialogues.json" />
     <None Include="assets\data\equipment.json" />
+    <None Include="assets\data\loot_items.json" />
     <None Include="assets\data\events.json" />
     <None Include="assets\data\facilities.json" />
     <None Include="assets\data\jobs.json" />

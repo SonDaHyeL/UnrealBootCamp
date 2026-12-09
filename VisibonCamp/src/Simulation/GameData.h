@@ -10,6 +10,7 @@
 #include "Adventurer.h"
 #include "Events.h"
 #include "Expedition.h"
+#include "Item.h"
 
 namespace vc::sim
 {
@@ -103,6 +104,34 @@ namespace vc::sim
         Stats bonus{ 0, 0, 0, 0 };    // Stats의 기본값은 1. 그러므로 0으로 명시해야 한다
         std::string description;      // 제작 탭 상세에 흘러가는 설명 (없으면 빈 글)
         std::string icon;             // 그림 파일 이름 (sprites/equips/{icon}.png). 없으면 id
+        // 자원 말고 더 드는 전리품 아이템 (전리품 번호, 개수). 창고에 있는 것만 쓴다
+        std::vector<std::pair<int, int>> itemCost;
+        int sellPrice = 0;            // 하나 팔 때 받는 금화 (equipment.json "sellPrice", 없으면 제작비 금화의 절반)
+    };
+
+    // 전리품 아이템: 원정에서 운 좋게 주워 오는 것. 창고 · 가방 칸에 장비와 함께 쌓이고, 팔거나 장비 재료로 쓴다
+    struct LootItemDef
+    {
+        std::string id;
+        std::string name;
+        std::string description;
+        std::string icon;    // 그림 파일 이름 (sprites/items/{icon}.png). 없으면 id
+        int rarity = 1;      // 1 흔함 · 2 드묾 · 3 귀함
+        int price = 1;       // 하나 팔 때 받는 금화
+    };
+
+    // 지역에서 주울 수 있는 것 하나 (weight = 뽑힐 비중)
+    struct LootDrop
+    {
+        int item = -1;       // 전리품 번호
+        int weight = 1;
+    };
+
+    // 주워 오기 규칙 (loot_items.json "rules")
+    struct LootRules
+    {
+        int findChancePercent = 45;   // 성공한 사건마다 무언가 주울 확률 (부분 성공은 절반)
+        int maxPerExpedition = 4;     // 원정 한 번에 최대 몇 번까지
     };
 
     // 캠프 단계 정의
@@ -240,6 +269,9 @@ namespace vc::sim
         std::vector<CampStageDef> campStages;
         std::vector<FacilityDef> facilities;
         std::vector<EquipmentDef> equipment;
+        std::vector<LootItemDef> lootItems;
+        std::vector<std::vector<LootDrop>> regionDrops;   // [지역 번호] 그 지역에서 주울 수 있는 것
+        LootRules lootRules;
 
         std::vector<RelationLevelDef> relationLevels;
         int affinityPerExpedition = 1;
@@ -282,6 +314,35 @@ namespace vc::sim
         int FindCampStageIndex(const std::string& id) const { return FindIndexById(campStages, id); }
         int FindFacilityIndex(const std::string& id) const { return FindIndexById(facilities, id); }
         int FindEquipmentIndex(const std::string& id) const { return FindIndexById(equipment, id); }
+        int FindLootIndex(const std::string& id) const { return FindIndexById(lootItems, id); }
+
+        // ── 칸의 아이템 번호 (ItemStack::item): 장비 = 장비 번호, 전리품 = kLootItemBase + 전리품 번호 ──
+        bool IsEquipmentItem(int item) const { return item >= 0 && item < static_cast<int>(equipment.size()); }
+        bool IsLootItem(int item) const
+        {
+            return item >= kLootItemBase && item < kLootItemBase + static_cast<int>(lootItems.size());
+        }
+        const LootItemDef& GetLootItem(int item) const { return lootItems[item - kLootItemBase]; }
+        // 아이템 번호 ↔ 저장용 id (장비 id · 전리품 id는 겹치지 않게 짓는다). 없으면 "" / -1
+        std::string ItemId(int item) const
+        {
+            if (IsEquipmentItem(item)) return equipment[item].id;
+            if (IsLootItem(item)) return GetLootItem(item).id;
+            return {};
+        }
+        // 하나 팔 때 받는 금화 (팔 수 없는 번호면 0)
+        int ItemPrice(int item) const
+        {
+            if (IsEquipmentItem(item)) return equipment[item].sellPrice;
+            if (IsLootItem(item)) return GetLootItem(item).price;
+            return 0;
+        }
+        int FindItem(const std::string& id) const
+        {
+            if (const int e = FindEquipmentIndex(id); e >= 0) return e;
+            if (const int l = FindLootIndex(id); l >= 0) return kLootItemBase + l;
+            return -1;
+        }
         int FindDialogueIndex(const std::string& id) const { return FindIndexById(dialogues, id); }
         int FindPerkIndex(const std::string& id) const { return FindIndexById(perks, id); }
         int FindTraitIndex(const std::string& id) const { return FindIndexById(traits, id); }

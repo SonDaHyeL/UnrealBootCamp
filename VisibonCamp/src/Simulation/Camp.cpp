@@ -1,6 +1,7 @@
 ﻿
 #include <random>
 #include <algorithm>
+#include <map>
 #include <cmath>
 #include <iterator>
 
@@ -304,6 +305,9 @@ namespace vc::sim
             m_inventory.Add(loot);
             AddJournal("  전리품은 캠프 사람들이 대신 정리했다: " + loot.Describe());
         }
+        // 전리품 아이템: 성공한 사건마다 운이 좋으면 하나씩 (주머니를 든 사람의 가방 → 넘치면 창고)
+        FindLootItems(expedition, results, carrier);
+
         // 유물: 희귀 사건에서 드물게. 도감은 전설에 들어 있어 회차가 바뀌어도 남는다
         for (int relic : RollRelics(results, m_data.relics, expedition.seed))
         {
@@ -375,6 +379,82 @@ namespace vc::sim
         }
     }
 
+
+    void Camp::FindLootItems(const Expedition& expedition, const std::vector<EventResult>& results, int carrier)
+    {
+        if (expedition.regionIndex < 0 || expedition.regionIndex >= static_cast<int>(m_data.regionDrops.size())) return;
+        const std::vector<LootDrop>& drops = m_data.regionDrops[expedition.regionIndex];
+        if (drops.empty()) return;
+        int totalWeight = 0;
+        for (const LootDrop& d : drops) totalWeight += d.weight;
+
+        // 원정마다 정해진 운 (출발 때 시드 그대로 → 불러와도 같은 결과)
+        std::mt19937_64 rng(expedition.seed ^ 0xC2B2AE3D27D4EB4Full);
+        std::uniform_int_distribution<int> percent(1, 100);
+        const int chance = m_data.lootRules.findChancePercent;
+        std::vector<int> found;   // 전리품 번호
+        for (const EventResult& r : results)
+        {
+            if (static_cast<int>(found.size()) >= m_data.lootRules.maxPerExpedition) break;
+            int roll = 0;
+            if (r.outcome == Outcome::Success) roll = chance;
+            else if (r.outcome == Outcome::Partial) roll = chance / 2;
+            if (roll <= 0 || percent(rng) > roll) continue;
+            int pick = std::uniform_int_distribution<int>(1, totalWeight)(rng);
+            for (const LootDrop& d : drops)
+            {
+                pick -= d.weight;
+                if (pick <= 0) { found.push_back(d.item); break; }
+            }
+        }
+        if (found.empty()) return;
+
+        // 넣기: 든 사람 가방 (같은 종류 → 빈 칸) → 창고 → 그래도 없으면 두고 온다
+        std::vector<std::string> names;
+        int lost = 0;
+        for (int loot : found)
+        {
+            const int item = kLootItemBase + loot;
+            bool placed = false;
+            if (carrier >= 0)
+            {
+                std::array<ItemStack, kBagSlotCount>& bag = m_adventurers[carrier].bag;
+                for (ItemStack& s : bag)
+                {
+                    if (!s.IsEmpty() && s.item == item && s.count < kMaxStack) { ++s.count; placed = true; break; }
+                }
+                if (!placed)
+                {
+                    for (ItemStack& s : bag)
+                    {
+                        if (s.IsEmpty()) { s = ItemStack{ item, 1 }; placed = true; break; }
+                    }
+                }
+            }
+            if (!placed)
+            {
+                if (const int slot = FindStorageSlotFor(item); slot >= 0)
+                {
+                    ItemStack& s = m_storage[slot];
+                    if (s.IsEmpty()) s = ItemStack{ item, 0 };
+                    ++s.count;
+                    placed = true;
+                }
+            }
+            if (placed) names.push_back(m_data.lootItems[loot].name);
+            else ++lost;
+        }
+        m_dirty = true;
+
+        if (!names.empty())
+        {
+            std::string list;
+            for (size_t i = 0; i < names.size(); ++i) list += (i ? ", " : "") + names[i];
+            const std::string who = carrier >= 0 ? m_adventurers[carrier].name : std::string("파티");
+            AddJournal("  " + FillToken("{이름이} 주워 왔다: ", "이름", who) + list);
+        }
+        if (lost > 0) AddJournal("  가방과 창고가 가득 차서 " + std::to_string(lost) + "개는 두고 왔다.");
+    }
 
     bool Camp::Collect(int adventurerIndex)
     {
@@ -1066,10 +1146,21 @@ namespace vc::sim
         return total;
     }
 
+    bool Camp::HasCraftItems(int equipmentIndex) const
+    {
+        if (!IsValidEquipment(equipmentIndex)) return false;
+        for (const auto& [loot, count] : m_data.equipment[equipmentIndex].itemCost)
+        {
+            if (GetEquipmentStock(kLootItemBase + loot) < count) return false;   // 창고에 있는 것만
+        }
+        return true;
+    }
+
     bool Camp::CanCraft(int equipmentIndex) const
     {
         return IsValidEquipment(equipmentIndex)
             && m_inventory.Covers(m_data.equipment[equipmentIndex].cost)
+            && HasCraftItems(equipmentIndex)
             && FindStorageSlotFor(equipmentIndex) >= 0;   // 창고가 꽉 차면 못 만든다
     }
     bool Camp::Craft(int equipmentIndex)
@@ -1078,12 +1169,60 @@ namespace vc::sim
 
         const EquipmentDef& def = m_data.equipment[equipmentIndex];
         m_inventory.Subtract(def.cost);
+        std::string used = def.cost.Describe();
+        for (const auto& [loot, count] : def.itemCost)   // 전리품 재료: 덜 찬 칸부터 꺼낸다
+        {
+            RemoveFromStorage(kLootItemBase + loot, count);
+            used += ", " + m_data.lootItems[loot].name + " " + std::to_string(count);
+        }
         ItemStack& slot = m_storage[FindStorageSlotFor(equipmentIndex)];
         slot.item = equipmentIndex;
         ++slot.count;
+        m_dirty = true;
 
         AddJournal(FillToken("캠프에서 {장비를} 만들었다.", "장비", def.name));
-        AddJournal("  사용: " + def.cost.Describe());
+        AddJournal("  사용: " + used);
+        return true;
+    }
+
+    void Camp::RemoveFromStorage(int item, int count)
+    {
+        while (count > 0)
+        {
+            int pick = -1;   // 가장 적게 든 칸부터 (칸을 빨리 비운다)
+            for (int i = 0; i < static_cast<int>(m_storage.size()); ++i)
+            {
+                const ItemStack& s = m_storage[i];
+                if (s.IsEmpty() || s.item != item) continue;
+                if (pick < 0 || s.count < m_storage[pick].count) pick = i;
+            }
+            if (pick < 0) return;
+            const int n = std::min(count, m_storage[pick].count);
+            m_storage[pick].count -= n;
+            if (m_storage[pick].count <= 0) m_storage[pick] = ItemStack{};
+            count -= n;
+        }
+    }
+
+    bool Camp::SellItem(const SlotRef& from, int count)
+    {
+        if (from.area == SlotArea::Equip) return false;
+        if (from.area == SlotArea::Bag)
+        {
+            if (!IsValidAdventurer(from.owner) || m_adventurers[from.owner].state == AdventurerState::OnExpedition) return false;
+        }
+        ItemStack stack = GetSlot(from);   // 장비 · 전리품 모두 (장착 칸에 낀 것은 위에서 막았다)
+        if (stack.IsEmpty() || !(m_data.IsLootItem(stack.item) || m_data.IsEquipmentItem(stack.item))) return false;
+        const int n = (count <= 0) ? stack.count : std::min(count, stack.count);
+        const std::string name = m_data.IsLootItem(stack.item) ? m_data.GetLootItem(stack.item).name
+                                                                : m_data.equipment[stack.item].name;
+        const int gold = m_data.ItemPrice(stack.item) * n;
+        m_inventory[Resource::Gold] += gold;
+        stack.count -= n;
+        SetSlot(from, stack.count > 0 ? stack : ItemStack{});
+        m_dirty = true;
+        AddJournal(FillToken("{아이템을} ", "아이템", name) + std::to_string(n) + "개 팔았다. (금화 +" +
+            std::to_string(gold) + ")");
         return true;
     }
 
@@ -1162,6 +1301,7 @@ namespace vc::sim
     bool Camp::FitsSlot(const SlotRef& ref, const ItemStack& stack) const
     {
         if (stack.IsEmpty()) return true;
+        if (m_data.IsLootItem(stack.item)) return ref.area != SlotArea::Equip && stack.count <= kMaxStack;   // 전리품: 창고 · 가방만
         if (!IsValidEquipment(stack.item)) return false;
         if (ref.area != SlotArea::Equip) return stack.count <= kMaxStack;
         // 장착 칸: 1개, 부위가 맞아야
@@ -1224,19 +1364,23 @@ namespace vc::sim
     void Camp::SortStorage()
     {
         // 장비별 총 개수 (합치기만 하니 칸 수는 늘지 않는다 → 넘칠 일이 없다)
-        std::vector<int> totals(m_data.equipment.size(), 0);
+        // 아이템 번호 → 총 개수 (장비 · 전리품 모두)
+        std::map<int, int> totals;
         for (const ItemStack& stack : m_storage)
         {
-            if (!stack.IsEmpty() && stack.item < static_cast<int>(totals.size())) totals[stack.item] += stack.count;
+            if (!stack.IsEmpty() && (m_data.IsEquipmentItem(stack.item) || m_data.IsLootItem(stack.item)))
+                totals[stack.item] += stack.count;
         }
 
+        // 장비 (무기 → 방어구 → 장신구, 좋은 등급부터) 다음에 전리품 (귀한 것부터)
         std::vector<int> order;
-        for (int i = 0; i < static_cast<int>(totals.size()); ++i)
-        {
-            if (totals[i] > 0) order.push_back(i);
-        }
+        for (const auto& [item, total] : totals) order.push_back(item);
         std::stable_sort(order.begin(), order.end(), [&](int a, int b)
             {
+                const bool la = m_data.IsLootItem(a);
+                const bool lb = m_data.IsLootItem(b);
+                if (la != lb) return lb;   // 장비가 앞
+                if (la) return m_data.GetLootItem(a).rarity > m_data.GetLootItem(b).rarity;
                 const EquipmentDef& x = m_data.equipment[a];
                 const EquipmentDef& y = m_data.equipment[b];
                 if (x.slot != y.slot) return static_cast<int>(x.slot) < static_cast<int>(y.slot);

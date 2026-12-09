@@ -69,6 +69,7 @@
     },
     {
       "id": "woodcutter_axe",
+      "items": { "flint": 2 },
       "icon": "axe",
       "name": "벌목 도끼",
       "description": "나무꾼이 쓰던 손도끼에 날을 새로 세웠다. 덤불을 헤치며 길을 내고, 여차하면 짐승도 쫓아낸다.",
@@ -83,6 +84,7 @@
     },
     {
       "id": "war_hammer",
+      "items": { "iron_ore": 1 },
       "icon": "hammer",
       "name": "전투 망치",
       "description": "대장간 망치를 무겁게 다시 벼린 것. 한 번 휘두를 때마다 팔이 저리지만, 버티는 힘도 함께 붙는다.",
@@ -151,6 +153,7 @@
     },
     {
       "id": "plate_armor",
+      "items": { "iron_ore": 3, "charcoal": 2 },
       "icon": "iron_armor",
       "name": "판금 갑옷",
       "description": "두들겨 편 철판을 몸에 맞춰 이은 갑옷. 혼자서는 입기도 힘들지만, 입고 나면 무엇도 두렵지 않다.",
@@ -221,6 +224,7 @@
     },
     {
       "id": "iron_helmet",
+      "items": { "iron_ore": 1 },
       "icon": "iron_helmet",
       "name": "철 투구",
       "description": "얼굴까지 덮는 묵직한 투구. 시야는 좁아지지만, 머리 위로 떨어지는 것쯤은 걱정하지 않아도 된다.",

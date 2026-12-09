@@ -100,7 +100,9 @@ namespace vc::sim {
 		bool UpgradeCamp();
 
 		// ── 장비 ──
-		bool CanCraft(int equipmentIndex) const;                 // 자원이 충분하고 창고에 자리가 있는가
+		bool CanCraft(int equipmentIndex) const;                 // 자원 · 전리품 재료가 충분하고 창고에 자리가 있는가
+		bool HasCraftItems(int equipmentIndex) const;            // 전리품 재료가 창고에 다 있는가
+		bool SellItem(const SlotRef& from, int count = 0);       // 창고 · 가방의 장비 · 전리품을 팔아 금화로 (count 0 = 칸 전부)
 		bool Craft(int equipmentIndex);                          // 만들어서 창고에
 		bool Equip(int adventurerIndex, int equipmentIndex);     // 창고 → 장착 (끼던 것은 창고로). 내부에서 MoveItem
 		bool Unequip(int adventurerIndex, int slotIndex);        // 장착 → 창고. 내부에서 MoveItem
@@ -234,6 +236,8 @@ namespace vc::sim {
 		// 이동 결과 계산 (바꾸지 않음). 가능하면 true + 두 칸의 새 내용
 		bool PlanMove(const SlotRef& from, const SlotRef& to, int count, ItemStack& outFrom, ItemStack& outTo) const;
 		int FindStorageSlotFor(int item) const;                        // 같은 종류의 덜 찬 칸 → 없으면 빈 칸 → 없으면 -1
+		void RemoveFromStorage(int item, int count);                   // 창고에서 count개를 꺼내 없앤다 (덜 찬 칸부터)
+		void FindLootItems(const Expedition& expedition, const std::vector<EventResult>& results, int carrier);
 
 		void ResetRun();                                       // 회차 데이터만 처음으로 (Init · BecomeLegend가 같이 쓴다)
 		void AddStarter();                                     // 새 게임: 시작 직업 중 하나로 한 명

@@ -296,8 +296,17 @@ namespace vc::app
             if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment)) audio.Play("equip");
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
+            if (action.sellItem && camp.SellItem(action.sellFrom, action.sellCount))   audio.Play("loot");
             if (action.sortStorage)         camp.SortStorage();
-            if (action.stashBag >= 0)       camp.StashBagSlot(action.stashBag, action.stashBagSlot);
+            if (action.stashBag >= 0)   // 가방 → 창고: 고른 칸들 (Ctrl+클릭) 또는 오른쪽 클릭한 한 칸
+            {
+                if (action.stashBagMask != 0)
+                {
+                    for (int s = 0; s < sim::kBagSlotCount; ++s)
+                        if (action.stashBagMask & (1u << s)) camp.StashBagSlot(action.stashBag, s);
+                }
+                else camp.StashBagSlot(action.stashBag, action.stashBagSlot);
+            }
             if (action.upgradeCamp && camp.UpgradeCamp())                       audio.Play("camp_upgrade");
             if (action.hireCandidate >= 0 && camp.Hire(action.hireCandidate))   audio.Play("recruit");   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
             if (action.rerollCandidates)    camp.RerollCandidates(now);
@@ -1062,11 +1071,15 @@ namespace vc::app
     {
         // 장비 그림을 패널에 (장비 id → 그림). 그림이 없는 장비는 넣지 않는다 → 글자 아이콘
         std::unordered_map<std::string, presentation::Portrait> icons;
-        const std::vector<sim::EquipmentDef>& defs = m_camp.GetData().equipment;
-        for (int i = 0; i < static_cast<int>(defs.size()); ++i)
+        // 장면의 그림 번호: [0, 장비 수) = 장비, 그 뒤 = 전리품
+        const sim::GameData& data = m_camp.GetData();
+        const int equipCount = static_cast<int>(data.equipment.size());
+        const int total = equipCount + static_cast<int>(data.lootItems.size());
+        for (int i = 0; i < total; ++i)
         {
             presentation::Portrait p;
-            if (m_scene.GetEquipmentIcon(i, p.texture, p.src)) icons.emplace(defs[i].id, p);
+            if (!m_scene.GetEquipmentIcon(i, p.texture, p.src)) continue;
+            icons.emplace(i < equipCount ? data.equipment[i].id : data.lootItems[i - equipCount].id, p);
         }
         presentation::SetEquipmentIcons(std::move(icons));
     }

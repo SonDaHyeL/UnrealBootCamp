@@ -1055,12 +1055,16 @@ namespace vc::presentation
             tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i], kSpriteSize);   // 장식은 32도트
         }
 
-        // 장비 그림: 16 · 32도트 등 크기가 섞여 있어도 같은 크기로 보이게, 투명하지 않은 부분만 잘라 쓴다
+        // 장비 · 전리품 그림: 16 · 32도트 등 크기가 섞여 있어도 같은 크기로 보이게, 투명하지 않은 부분만 잘라 쓴다
+        // [0, 장비 수) = 장비 (sprites/equips), 그 뒤 = 전리품 (sprites/items)
         DestroyEquipmentIcons();
-        m_equipmentIcons.resize(data.equipment.size());
-        for (size_t i = 0; i < data.equipment.size(); ++i)
+        const size_t equipCount = data.equipment.size();
+        m_equipmentIcons.resize(equipCount + data.lootItems.size());
+        for (size_t i = 0; i < m_equipmentIcons.size(); ++i)
         {
-            const std::string path = vc::core::AssetPath("sprites/equips/" + data.equipment[i].icon + ".png");
+            const std::string path = vc::core::AssetPath(i < equipCount
+                ? "sprites/equips/" + data.equipment[i].icon + ".png"
+                : "sprites/items/" + data.lootItems[i - equipCount].icon + ".png");
             if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) continue;
             SDL_Surface* loaded = IMG_Load(path.c_str());
             if (!loaded) continue;

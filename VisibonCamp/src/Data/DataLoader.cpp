@@ -282,6 +282,39 @@ namespace vc::data
             }
 
 
+            // ── 전리품 아이템 (장비 재료로 쓰이니 장비보다 먼저) ──
+            const json loot = ReadOrThrow(dataDir / "loot_items.json");
+            for (const json& lj : loot.at("items"))
+            {
+                LootItemDef def;
+                def.id = lj.at("id").get<std::string>();
+                def.name = lj.at("name").get<std::string>();
+                def.description = lj.value("description", std::string{});
+                def.icon = lj.value("icon", def.id);
+                def.rarity = std::clamp(lj.value("rarity", 1), 1, 3);
+                def.price = std::max(0, lj.value("price", 1));
+                data.lootItems.push_back(def);
+            }
+            if (const json rules = loot.value("rules", json::object()); !rules.empty())
+            {
+                data.lootRules.findChancePercent = std::clamp(rules.value("findChancePercent", 45), 0, 100);
+                data.lootRules.maxPerExpedition = std::max(0, rules.value("maxPerExpedition", 4));
+            }
+            data.regionDrops.assign(data.regions.size(), {});
+            // ※ value()가 돌려준 임시 json에 바로 items()를 걸면 반복 도중 임시값이 사라진다 → 변수에 담아 둔다
+            const json drops = loot.value("drops", json::object());
+            for (const auto& [regionId, list] : drops.items())
+            {
+                const int region = data.FindRegionIndex(regionId);
+                if (region < 0) throw std::runtime_error("전리품 drops의 지역을 찾을 수 없음: " + regionId);
+                for (const auto& [itemId, weight] : list.items())
+                {
+                    const int item = data.FindLootIndex(itemId);
+                    if (item < 0) throw std::runtime_error("전리품 drops의 아이템을 찾을 수 없음: " + itemId);
+                    data.regionDrops[region].push_back(LootDrop{ item, std::max(1, weight.get<int>()) });
+                }
+            }
+
             // ── 장비 ──
             const json equipment = ReadOrThrow(dataDir / "equipment.json");
             for (const json& qj : equipment.at("equipment"))
@@ -294,9 +327,17 @@ namespace vc::data
                 def.description = qj.value("description", std::string{});
                 def.icon = qj.value("icon", def.id);
                 def.cost = ParseBag(qj.at("cost"));
+                def.sellPrice = std::max(0, qj.value("sellPrice", def.cost[Resource::Gold] / 2));   // 기본: 제작비 금화의 절반
                 const json& b = qj.at("bonus");
                 def.bonus = Stats{ b.value("might", 0), b.value("cunning", 0),
                                    b.value("intellect", 0), b.value("vitality", 0) };
+                const json itemCost = qj.value("items", json::object());   // 임시값이 아니게 (위 drops와 같은 이유)
+                for (const auto& [itemId, count] : itemCost.items())   // 전리품 재료
+                {
+                    const int item = data.FindLootIndex(itemId);
+                    if (item < 0) throw std::runtime_error("장비 " + def.id + "의 재료 아이템을 찾을 수 없음: " + itemId);
+                    def.itemCost.emplace_back(item, std::max(1, count.get<int>()));
+                }
                 data.equipment.push_back(def);   // 다 채운 뒤에 마지막으로
             }
 

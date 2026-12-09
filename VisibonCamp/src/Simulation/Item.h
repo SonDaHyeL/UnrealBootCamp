@@ -1,12 +1,13 @@
 #pragma once
 // 아이템 칸: 캠프 창고 · 모험가 가방 · 장착 칸이 모두 "칸"이고, 칸 사이 이동은 Camp::MoveItem 하나로 한다.
-// 지금 아이템 = 장비 (item 번호 = GameData::equipment 번호). 나중에 소모품 등이 생기면 여기서 넓힌다
+// 아이템 번호: 장비 = GameData::equipment 번호, 전리품 = kLootItemBase + GameData::lootItems 번호
 
 namespace vc::sim
 {
 	constexpr int kStorageSlotCount = 24;   // 캠프 창고 칸 수
 	constexpr int kBagSlotCount = 6;        // 모험가 한 명의 가방 칸 수
 	constexpr int kMaxStack = 20;           // 창고 · 가방 한 칸에 겹쳐 담을 수 있는 최대 개수 (장착 칸은 1)
+	constexpr int kLootItemBase = 1000;     // 칸의 아이템 번호가 이 이상이면 전리품 (번호 - 1000 = 전리품 번호)
 
 	// 칸 하나의 내용: 아이템 종류 + 개수
 	struct ItemStack
