@@ -291,6 +291,7 @@ namespace vc::data
                 def.name = qj.at("name").get<std::string>();
                 def.slot = LookUp(kSlotTable, qj.at("slot").get<std::string>(), "장비 부위");
                 def.tier = qj.value("tier", 1);
+                def.description = qj.value("description", std::string{});
                 def.cost = ParseBag(qj.at("cost"));
                 const json& b = qj.at("bonus");
                 def.bonus = Stats{ b.value("might", 0), b.value("cunning", 0),

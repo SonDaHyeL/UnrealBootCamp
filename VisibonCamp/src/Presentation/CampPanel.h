@@ -40,6 +40,8 @@ namespace vc::presentation
         int moveCount = 0;          // 0 = 전부
 
         bool upgradeCamp = false;   // 캠프 성장 버튼
+        bool sortStorage = false;   // 창고 [정리]
+        int stashBag = -1;          // 이 모험가의 가방 짐을 전부 창고로 ([창고로])
 
         int hireCandidate = -1;         // 고용할 모집 후보 번호
         bool rerollCandidates = false;  // 금화를 내고 새 후보 찾기
@@ -76,6 +78,9 @@ namespace vc::presentation
         int hoverPartyMember = -1; // 지난 프레임에 마우스가 올라가 있던 파티 칸의 모험가 (목록에 관계 표시)
         int selectedRegion = 0;
         int equipFilter = -1;      // 장비 목록: -1 = 전체, 아니면 EquipSlot 번호
+        int craftSelected = 0;     // 제작 탭에서 고른 장비 (오른쪽 상세)
+        double craftSelectedAt = 0.0;   // 고른 시각 (ImGui 시간) → 설명 흐르기를 처음부터
+        int storageFilter = -1;    // 창고 고르기: -1 = 전체, 아니면 EquipSlot 번호 (나머지는 흐리게)
         int hoverEquipment = -1;   // 지난 프레임에 마우스가 올라가 있던 장비 카드 (능력치 미리보기)
         std::size_t lastJournalSize = 0;          // 일지 쪽지가 마지막으로 본 줄 수 (새 줄이 오면 맨 아래로)
         std::size_t journalWindowLastSize = 0;    // 일지 창이 마지막으로 본 줄 수 (0으로 두면 열 때 맨 아래로)

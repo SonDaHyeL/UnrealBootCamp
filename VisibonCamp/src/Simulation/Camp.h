@@ -119,6 +119,9 @@ namespace vc::sim {
 		bool CanMoveItem(const SlotRef& from, const SlotRef& to, int count = 0) const;   // 드래그 대상 표시용
 		ItemStack GetSlot(const SlotRef& ref) const;             // 칸 내용 (잘못된 주소면 빈 칸)
 		const std::vector<ItemStack>& GetStorage() const { return m_storage; }
+		// 창고 정리: 같은 장비끼리 합치고 (칸마다 kMaxStack까지) 앞 칸부터 무기 → 방어구 → 장신구, 등급 높은 순으로
+		void SortStorage();
+		int StashBag(int adventurerIndex);   // 가방 짐을 전부 창고로 (들어가는 만큼). 옮긴 개수
 
 		// ── 모집 ──
 		// 캠프를 찾아온 후보들 (Update가 refreshSec마다 새 얼굴로 바꾼다)
@@ -130,6 +133,9 @@ namespace vc::sim {
 		int GetHireCost() const;                    // 다음 한 명 고용 비용 (금화)
 		bool CanHire(int candidateIndex) const;     // 자리가 있고 금화가 충분한가
 		bool Hire(int candidateIndex);              // 후보 → 모험가 (목록 끝에 추가)
+		bool HasRecruitNews() const { return m_recruitNews; }   // 모집 목록이 저절로 바뀌었는데 아직 안 봤다 (게시판 느낌표)
+		void ClearRecruitNews() { if (m_recruitNews) { m_recruitNews = false; m_dirty = true; } }
+		int GetRerollCost() const;                  // 다시 찾기 금화 (누를 때마다 1.5배, 새 얼굴이 오면 처음 값)
 		bool CanRerollCandidates() const;
 		bool RerollCandidates(TimeSec now);         // 금화를 내고 지금 바로 새 후보
 
@@ -286,6 +292,8 @@ namespace vc::sim {
 		int m_stage = 0;                         // 캠프 단계
 		std::vector<Adventurer> m_candidates;    // 모집 후보
 		TimeSec m_candidatesRefreshAt = 0;       // 다음 후보 교체 시각 (0 = 아직 안 뽑음 → 다음 Update에서)
+		int m_rerollCount = 0;                   // 이번 교체 주기에 [다른 사람 찾기]를 누른 횟수
+		bool m_recruitNews = false;              // 새 얼굴 · 용병이 오가서 모집 목록이 바뀌었다 (모집 쪽지를 열면 꺼진다)
 		std::vector<Wanderer> m_wanderers;       // 원정에서 따라온 사람들
 		TimeSec m_nextMercenaryAt = 0;           // 다음 용병이 찾아오는 시각 (0 = 아직 안 정함)
 		std::vector<int> m_departures;           // 떠난 모험가 번호 (Game이 ConsumeDepartures로 가져간다)

@@ -1,8 +1,9 @@
-﻿{
+{
   "equipment": [
     {
       "id": "wooden_club",
       "name": "나무 몽둥이",
+      "description": "단단한 참나무 가지를 깎아 만든 몽둥이. 투박하지만 첫 원정에는 이만한 게 없다.",
       "slot": "weapon",
       "tier": 1,
       "cost": {
@@ -14,6 +15,7 @@
     {
       "id": "hunting_bow",
       "name": "사냥 활",
+      "description": "숲 사냥꾼들이 쓰던 짧은 활. 가볍고 다루기 쉬워 먼저 보고 먼저 쏘는 데 좋다.",
       "slot": "weapon",
       "tier": 1,
       "cost": {
@@ -26,6 +28,7 @@
     {
       "id": "apprentice_staff",
       "name": "견습 지팡이",
+      "description": "마석 하나를 박아 넣은 지팡이. 끝이 희미하게 빛나며 생각을 맑게 해 준다.",
       "slot": "weapon",
       "tier": 1,
       "cost": {
@@ -38,6 +41,7 @@
     {
       "id": "iron_sword",
       "name": "철검",
+      "description": "광석을 녹여 두드려 만든 곧은 검. 날이 잘 서 있어 웬만한 짐승 가죽은 단번에 벤다.",
       "slot": "weapon",
       "tier": 2,
       "cost": {
@@ -49,6 +53,7 @@
     {
       "id": "rune_staff",
       "name": "룬 지팡이",
+      "description": "룬을 새긴 마석 세 개가 서로 공명한다. 쥐고 있으면 오래된 주문이 귓가에 맴돈다.",
       "slot": "weapon",
       "tier": 2,
       "cost": {
@@ -61,6 +66,7 @@
     {
       "id": "leather_armor",
       "name": "가죽 갑옷",
+      "description": "무두질한 가죽을 겹겹이 꿰매 만든 갑옷. 움직이기 편하고 긁힌 상처쯤은 막아 준다.",
       "slot": "armor",
       "tier": 1,
       "cost": {
@@ -72,6 +78,7 @@
     {
       "id": "chain_mail",
       "name": "사슬 갑옷",
+      "description": "쇠고리 수천 개를 엮은 갑옷. 무겁지만 입고 있으면 쉽게 쓰러지지 않는다.",
       "slot": "armor",
       "tier": 2,
       "cost": {
@@ -84,6 +91,7 @@
     {
       "id": "lucky_charm",
       "name": "행운의 부적",
+      "description": "나무를 깎아 만든 작은 부적. 효험은 아무도 모르지만, 지니고 다니면 왠지 일이 잘 풀린다.",
       "slot": "accessory",
       "tier": 1,
       "cost": {
@@ -95,6 +103,7 @@
     {
       "id": "mana_ring",
       "name": "마나 반지",
+      "description": "마석을 갈아 박은 반지. 손가락이 따뜻해지며 머리와 몸이 함께 가벼워진다.",
       "slot": "accessory",
       "tier": 2,
       "cost": {

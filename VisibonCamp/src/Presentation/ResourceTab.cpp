@@ -101,7 +101,7 @@ namespace vc::presentation
             case 'b': return { 88, 168, 228, 255 };   // 광맥
             case 'L': return { 164, 104, 56, 255 };   // 가죽
             case 'h': return { 208, 148, 88, 255 };   // 가죽 밝은 면
-            case 'C': return { 80, 190, 226, 255 };   // 마나 조각
+            case 'C': return { 80, 190, 226, 255 };   // 마석
             case 'c': return { 200, 244, 255, 255 };  // 마나 빛
             case 'F': return { 176, 48, 40, 255 };    // 원정 깃발
             case 'W': return { 252, 244, 222, 255 };  // 두루마리 종이

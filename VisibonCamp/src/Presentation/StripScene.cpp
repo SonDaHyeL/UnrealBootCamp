@@ -1466,6 +1466,16 @@ namespace vc::presentation
             }
         }
 
+        // 모집 목록이 바뀌었는데 아직 안 봤으면 표지판 · 게시판 위에 느낌표
+        if (camp.HasRecruitNews())
+        {
+            for (const SceneObject& object : m_objects)
+            {
+                if (object.kind != SceneObject::Kind::NoticeBoard) continue;
+                DrawAlertMark(r, ToScreenX(object.centerX), object.hitRect.y - static_cast<float>(kPixelScale), appTime);
+            }
+        }
+
         // 내려놓으면 앉을 빈자리
         if (m_hasHighlight && m_highlight.kind == DropTarget::Kind::Seat &&
             m_highlight.index >= 0 && m_highlight.index < kSeatCount)

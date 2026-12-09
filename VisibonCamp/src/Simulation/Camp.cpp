@@ -52,6 +52,8 @@ namespace vc::sim
         m_regionClears.assign(m_data.regions.size(), 0);
         m_candidates.clear();
         m_candidatesRefreshAt = 0;   // 첫 Update에서 뽑는다
+        m_rerollCount = 0;
+        m_recruitNews = false;
         m_wanderers.clear();
         m_nextMercenaryAt = 0;       // 첫 Update에서 정한다
         m_departures.clear();
@@ -170,12 +172,19 @@ namespace vc::sim
         const TimeSec elapsed = (m_lastSeenTime > 0) ? now - m_lastSeenTime : 0;   // 지난번 이후 흐른 시간 (오프라인 포함)
         m_lastSeenTime = now;
         if (elapsed > 0) RecoverOverTime(now, elapsed);
-        if (now >= m_candidatesRefreshAt) RefreshCandidates(now);   // 모집 후보 교체 (처음 · 시간이 됐을 때)
+        if (now >= m_candidatesRefreshAt)                           // 모집 후보 교체 (처음 · 시간이 됐을 때)
+        {
+            if (m_candidatesRefreshAt != 0) m_recruitNews = true;   // 처음 뽑을 때는 소식이 아니다
+            RefreshCandidates(now);
+            m_rerollCount = 0;                                      // 다시 찾기 비용도 처음 값으로
+        }
         CheckDepartures(now);                                       // 시간이 다 된 용병 · 따라온 사람은 떠난다
         if (m_nextMercenaryAt == 0) ScheduleNextMercenary(now);
         else if (now >= m_nextMercenaryAt)                          // 용병이 찾아올 때
         {
+            const int before = GetAdventurerCount();
             SpawnMercenary(now);
+            if (GetAdventurerCount() > before) m_recruitNews = true;
             ScheduleNextMercenary(now);
         }
 
@@ -690,6 +699,7 @@ namespace vc::sim
             if (!a.mercenary || a.contracted || !atCamp || now < a.leaveAt) continue;
             AddJournal(FillToken("용병 {이름이} 짐을 챙겨 캠프를 떠났다.", "이름", a.name));
             RemoveAdventurer(i);
+            m_recruitNews = true;
         }
         // 따라온 사람: 기다리다 지쳐 떠난다
         for (size_t w = m_wanderers.size(); w-- > 0;)
@@ -817,16 +827,27 @@ namespace vc::sim
         return out;
     }
 
+    int Camp::GetRerollCost() const
+    {
+        // 누를 때마다 1.5배 (새 얼굴이 제때 오면 처음 값으로)
+        double cost = static_cast<double>(m_data.recruit.rerollGold);
+        for (int i = 0; i < m_rerollCount; ++i) cost *= 1.5;
+        return static_cast<int>(std::lround(std::min(cost, 1.0e9)));
+    }
+
     bool Camp::CanRerollCandidates() const
     {
-        return m_inventory[Resource::Gold] >= m_data.recruit.rerollGold;
+        return m_inventory[Resource::Gold] >= GetRerollCost();
     }
 
     bool Camp::RerollCandidates(TimeSec now)
     {
         if (!CanRerollCandidates()) return false;
-        m_inventory[Resource::Gold] -= m_data.recruit.rerollGold;
+        m_inventory[Resource::Gold] -= GetRerollCost();
+        const TimeSec refreshAt = m_candidatesRefreshAt;   // 다시 찾아도 다음 새 얼굴 시각은 그대로
         RefreshCandidates(now);
+        m_candidatesRefreshAt = refreshAt;
+        ++m_rerollCount;
         return true;
     }
 
@@ -1200,6 +1221,49 @@ namespace vc::sim
         return PlanMove(from, to, count, newFrom, newTo);
     }
 
+    void Camp::SortStorage()
+    {
+        // 장비별 총 개수 (합치기만 하니 칸 수는 늘지 않는다 → 넘칠 일이 없다)
+        std::vector<int> totals(m_data.equipment.size(), 0);
+        for (const ItemStack& stack : m_storage)
+        {
+            if (!stack.IsEmpty() && stack.item < static_cast<int>(totals.size())) totals[stack.item] += stack.count;
+        }
+
+        std::vector<int> order;
+        for (int i = 0; i < static_cast<int>(totals.size()); ++i)
+        {
+            if (totals[i] > 0) order.push_back(i);
+        }
+        std::stable_sort(order.begin(), order.end(), [&](int a, int b)
+            {
+                const EquipmentDef& x = m_data.equipment[a];
+                const EquipmentDef& y = m_data.equipment[b];
+                if (x.slot != y.slot) return static_cast<int>(x.slot) < static_cast<int>(y.slot);
+                return x.tier > y.tier;
+            });
+
+        std::vector<ItemStack> sorted(m_storage.size());
+        std::size_t slot = 0;
+        for (int item : order)
+        {
+            for (int left = totals[item]; left > 0 && slot < sorted.size(); ++slot)
+            {
+                const int n = std::min(left, kMaxStack);
+                sorted[slot] = ItemStack{ item, n };
+                left -= n;
+            }
+        }
+        const bool changed = !std::equal(sorted.begin(), sorted.end(), m_storage.begin(), m_storage.end(),
+            [](const ItemStack& a, const ItemStack& b)
+            { return a.IsEmpty() ? b.IsEmpty() : (a.item == b.item && a.count == b.count); });
+        if (changed)
+        {
+            m_storage = std::move(sorted);
+            m_dirty = true;
+        }
+    }
+
     bool Camp::MoveItem(const SlotRef& from, const SlotRef& to, int count)
     {
         ItemStack newFrom, newTo;
@@ -1227,6 +1291,35 @@ namespace vc::sim
             else                   logEquip(from.owner, newFrom.item, "{이름이} {장비를} 장착했다.");
         }
         return true;
+    }
+
+    int Camp::StashBag(int adventurerIndex)
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return 0;
+        Adventurer& a = m_adventurers[adventurerIndex];
+        if (a.mercenary || a.state == AdventurerState::OnExpedition) return 0;
+
+        int moved = 0;
+        for (int b = 0; b < kBagSlotCount; ++b)
+        {
+            const SlotRef bag = SlotRef::Bag(adventurerIndex, b);
+            ItemStack stack = GetSlot(bag);
+            // 같은 종류의 덜 찬 칸부터 채우고, 남으면 빈 칸으로 (창고가 차면 남은 만큼 가방에 그대로)
+            while (!stack.IsEmpty())
+            {
+                const int slot = FindStorageSlotFor(stack.item);
+                if (slot < 0) break;
+                ItemStack& dst = m_storage[slot];
+                if (dst.IsEmpty()) dst = ItemStack{ stack.item, 0 };
+                const int n = std::min(stack.count, kMaxStack - dst.count);
+                dst.count += n;
+                stack.count -= n;
+                moved += n;
+            }
+            SetSlot(bag, stack.count > 0 ? stack : ItemStack{});
+        }
+        if (moved > 0) m_dirty = true;
+        return moved;
     }
 
     int Camp::FindStorageSlotFor(int item) const

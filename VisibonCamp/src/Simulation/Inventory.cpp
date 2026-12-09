@@ -13,7 +13,7 @@ namespace vc::sim {
 		case vc::sim::Resource::Leather:
 			return "가죽";
 		case vc::sim::Resource::ManaShard:
-			return "마나 조각";
+			return "마석";
 		default:
 			return "?";
 		}

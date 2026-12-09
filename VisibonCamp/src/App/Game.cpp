@@ -296,6 +296,8 @@ namespace vc::app
             if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment)) audio.Play("equip");
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
+            if (action.sortStorage)         camp.SortStorage();
+            if (action.stashBag >= 0)       camp.StashBag(action.stashBag);
             if (action.upgradeCamp && camp.UpgradeCamp())                       audio.Play("camp_upgrade");
             if (action.hireCandidate >= 0 && camp.Hire(action.hireCandidate))   audio.Play("recruit");   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
             if (action.rerollCandidates)    camp.RerollCandidates(now);
@@ -1277,6 +1279,13 @@ namespace vc::app
                 presentation::AdventurerNoteId(followed)) == m_panelState.openNotes.end())
         {
             m_scene.StopFollowing();
+        }
+
+        // 모집 쪽지가 열려 있으면 새 소식을 본 것으로 (게시판 위 느낌표를 끈다)
+        if (std::find(m_panelState.openNotes.begin(), m_panelState.openNotes.end(), presentation::kNoticeBoardNoteId)
+            != m_panelState.openNotes.end())
+        {
+            m_camp.ClearRecruitNews();
         }
     }
 

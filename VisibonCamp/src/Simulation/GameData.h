@@ -101,6 +101,7 @@ namespace vc::sim
         int tier = 1;                 // 1 일반 · 2 고급 · 3 희귀 · 4 전설
         ResourceBag cost;
         Stats bonus{ 0, 0, 0, 0 };    // Stats의 기본값은 1. 그러므로 0으로 명시해야 한다
+        std::string description;      // 제작 탭 상세에 흘러가는 설명 (없으면 빈 글)
     };
 
     // 캠프 단계 정의

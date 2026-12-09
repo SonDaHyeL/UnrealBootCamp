@@ -40,7 +40,7 @@ namespace vc::sim
         constexpr int kMinSaveVersion = 4;           // 이보다 옛 세이브는 읽지 않는다
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
-        // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마나 조각] 배열
+        // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마석] 배열
         json BagToJson(const ResourceBag& bag)
         {
             return json(bag.amounts);   // std::array는 json 배열로 자동 변환
@@ -252,6 +252,8 @@ namespace vc::sim
         }
         j["candidates"] = candidates;
         j["candidatesRefreshAt"] = m_candidatesRefreshAt;
+        j["rerollCount"] = m_rerollCount;
+        j["recruitNews"] = m_recruitNews;
 
         json wanderers = json::array();
         for (const Wanderer& w : m_wanderers)
@@ -437,6 +439,8 @@ namespace vc::sim
             std::vector<Adventurer> candidates;
             for (const json& cj : j.value("candidates", json::array())) candidates.push_back(parsePerson(cj));
             const TimeSec candidatesRefreshAt = candidates.empty() ? 0 : j.value("candidatesRefreshAt", TimeSec{ 0 });
+            const int rerollCount = std::clamp(j.value("rerollCount", 0), 0, 50);
+            const bool recruitNews = j.value("recruitNews", false);
 
             std::vector<Wanderer> wanderers;   // v8 이전엔 없음
             for (const json& wj : j.value("wanderers", json::array()))
@@ -484,6 +488,8 @@ namespace vc::sim
             m_stage = stage;
             m_candidates = std::move(candidates);
             m_candidatesRefreshAt = candidatesRefreshAt;
+            m_rerollCount = rerollCount;
+            m_recruitNews = recruitNews;
             m_wanderers = std::move(wanderers);
             m_nextMercenaryAt = nextMercenaryAt;
             m_departures.clear();

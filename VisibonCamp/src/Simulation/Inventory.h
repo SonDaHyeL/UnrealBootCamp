@@ -6,7 +6,7 @@
 #include <string>
 
 namespace vc::sim {
-	//금화와 재료 4종(나무, 광석, 가죽, 마나 조각)
+	//금화와 재료 4종(나무, 광석, 가죽, 마석)
 	//추후 장비 및 우물 등의 아이템 추가 예정
 
 	enum class Resource { Gold, Wood, Ore, Leather, ManaShard, Count };
