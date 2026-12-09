@@ -2767,7 +2767,7 @@ namespace vc::presentation
             SanitizeExpeditionState(camp, state);
             if (camp.IsBossDefeated())
             {
-                ImGui::TextColored(kGold, "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
+                ImGui::TextColored(kGold, "◆ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
                 ImGui::Separator();
             }
 

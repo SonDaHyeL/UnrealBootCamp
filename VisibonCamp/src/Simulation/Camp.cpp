@@ -288,7 +288,7 @@ namespace vc::sim
         {
             const bool first = !m_bossDefeated;
             m_bossDefeated = true;
-            AddJournal("★★★ " + FillToken("{이름이} 마침내 용을 쓰러뜨렸다! ★★★", "이름", names));
+            AddJournal("◆◆◆ " + FillToken("{이름이} 마침내 용을 쓰러뜨렸다! ◆◆◆", "이름", names));
             if (first)
             {
                 AddJournal("  캠프에 전설이 시작된다. 이 이야기는 오래도록 전해질 것이다.");
@@ -365,11 +365,11 @@ namespace vc::sim
             const int count = ++m_legacy.relicCounts[relic];
             if (count == 1)
             {
-                AddJournal("  ★ " + FillToken("유물 발견! {유물을} 손에 넣었다. (도감 등록)", "유물", def.name));
+                AddJournal("  ◆ " + FillToken("유물 발견! {유물을} 손에 넣었다. (도감 등록)", "유물", def.name));
             }
             else
             {
-                AddJournal("  ★ " + FillToken("{유물을} 또 찾았다.", "유물", def.name) +
+                AddJournal("  ◆ " + FillToken("{유물을} 또 찾았다.", "유물", def.name) +
                     " (" + std::to_string(count) + "개째)");
             }
         }
@@ -413,7 +413,7 @@ namespace vc::sim
                 const JobDef* job = m_data.FindJob(wanderer.person.job);
                 const char* line = wanderer.asked ? "{지역}에서 만난 {이름이} 함께 가고 싶어 한다."
                                                   : "{지역}에서 {이름과} 마주쳤다.";
-                AddJournal("  ☆ " + FillToken(FillToken(line, "지역", region.name), "이름", wanderer.person.name) +
+                AddJournal("  ◇ " + FillToken(FillToken(line, "지역", region.name), "이름", wanderer.person.name) +
                     " (" + (job ? job->name : std::string("?")) + ")");
                 m_wanderers.push_back(std::move(wanderer));
             }
