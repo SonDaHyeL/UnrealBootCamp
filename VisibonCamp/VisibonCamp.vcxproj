@@ -162,6 +162,10 @@
     <ClCompile Include="src\Data\DataLoader.cpp" />
     <ClCompile Include="src\Presentation\Scene\BackgroundLayer.cpp" />
     <ClCompile Include="src\Presentation\Ui\Panel\CampPanel.cpp" />
+    <ClCompile Include="src\Presentation\Ui\Panel\PanelWidgets.cpp" />
+    <ClCompile Include="src\Presentation\Ui\Panel\BookPages.cpp" />
+    <ClCompile Include="src\Presentation\Ui\Panel\PanelNotes.cpp" />
+    <ClCompile Include="src\Presentation\Ui\Panel\PanelWindows.cpp" />
     <ClCompile Include="src\Presentation\Ui\ImGuiLayer.cpp" />
     <ClCompile Include="src\Presentation\Scene\SceneEffects.cpp" />
     <ClCompile Include="src\Presentation\Scene\SkyLayer.cpp" />
@@ -184,6 +188,7 @@
     <ClInclude Include="src\Data\DataLoader.h" />
     <ClInclude Include="src\Presentation\Scene\BackgroundLayer.h" />
     <ClInclude Include="src\Presentation\Ui\Panel\CampPanel.h" />
+    <ClInclude Include="src\Presentation\Ui\Panel\PanelCommon.h" />
     <ClInclude Include="src\Presentation\DisplaySettings.h" />
     <ClInclude Include="src\Presentation\Ui\ImGuiLayer.h" />
     <ClInclude Include="src\Presentation\Scene\Lighting.h" />
