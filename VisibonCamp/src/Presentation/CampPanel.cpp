@@ -9,6 +9,8 @@
 
 #include <imgui.h>
 
+#include "Simulation/KoreanText.h"   // 이름 뒤 조사 ({이름과} → 리나와)
+
 namespace vc::presentation
 {
     namespace
@@ -1931,6 +1933,57 @@ namespace vc::presentation
         }
 
         // 모험가 쪽지: 이름 · 직업 · 상태 + 장착 칸 + 가방
+        // [작별] 작은 버튼 → 확인 창 (되돌릴 수 없으니 한 번 더 묻는다). 못 하면 꺼 두고 까닭을 마우스에
+        void DrawFarewellButton(const Camp& camp, int adventurerIndex, PanelAction& action)
+        {
+            const Adventurer& a = camp.GetAdventurer(adventurerIndex);
+            const FarewellBlock block = camp.GetFarewellBlock(adventurerIndex);
+            const char* label = "작별";
+            SameLineRight(SmallButtonWidth(label));
+            ImGui::BeginDisabled(block != FarewellBlock::None);
+            if (ImGui::SmallButton(label)) ImGui::OpenPopup("farewell");
+            ImGui::EndDisabled();
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            {
+                const char* why = nullptr;
+                switch (block)
+                {
+                case FarewellBlock::None:         why = "캠프를 떠나보낸다"; break;
+                case FarewellBlock::Away:         why = "원정에서 돌아온 뒤에 할 수 있어요"; break;
+                case FarewellBlock::UnsortedLoot: why = "전리품 주머니부터 정리해 주세요"; break;
+                case FarewellBlock::Contracted:   why = "계약한 원정을 마친 뒤에 할 수 있어요"; break;
+                case FarewellBlock::LastMember:   why = "마지막 동료는 떠나보낼 수 없어요"; break;
+                case FarewellBlock::StorageFull:  why = "창고에 짐을 둘 자리가 없어요"; break;
+                }
+                if (why) ImGui::SetTooltip("%s", why);
+            }
+
+            if (ImGui::BeginPopup("farewell"))
+            {
+                ImGui::TextColored(kGold, "%s", FillToken("{이름과} 작별할까요?", "이름", a.name).c_str());
+                if (a.mercenary)
+                {
+                    ImGui::TextDisabled("용병은 자기 짐만 챙겨 떠나요.");
+                }
+                else
+                {
+                    ImGui::TextDisabled("장비와 가방의 짐은 창고에 두고 가요.");
+                    ImGui::TextDisabled("쌓아 온 관계도 사라지고, 되돌릴 수 없어요.");
+                }
+                ImGui::Spacing();
+                ImGui::PushStyleColor(ImGuiCol_Text, kRed);
+                if (ImGui::Button("떠나보내기"))
+                {
+                    action.farewellAdventurer = adventurerIndex;
+                    ImGui::CloseCurrentPopup();
+                }
+                ImGui::PopStyleColor();
+                ImGui::SameLine();
+                if (ImGui::Button("그만두기")) ImGui::CloseCurrentPopup();
+                ImGui::EndPopup();
+            }
+        }
+
         PanelAction DrawAdventurerNote(const Camp& camp, CampPanelState& state, int adventurerIndex, TimeSec now,
             const NoteFrame& frame)
         {
@@ -1942,6 +1995,7 @@ namespace vc::presentation
             DrawNoteHeader(state, AdventurerNoteId(adventurerIndex), frame, adventurer.name, subtitle.c_str(), action);
 
             ImGui::TextDisabled("%s", ShortStatus(camp, adventurerIndex, now).c_str());
+            DrawFarewellButton(camp, adventurerIndex, action);   // 같은 줄 오른쪽 끝
             DrawTraitTags(camp.GetData(), adventurer);   // 성격 (마우스를 올리면 효과)
             DrawMercenaryControls(camp, adventurerIndex, action);   // 용병이면 계약 · 정식 영입
 

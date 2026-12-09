@@ -700,6 +700,82 @@ namespace vc::sim
         }
     }
 
+    namespace
+    {
+        // 창고에 count개를 넣는다 (같은 종류의 덜 찬 칸 → 빈 칸 순). 다 못 넣으면 false (storage는 그만큼 바뀐 채)
+        bool PutIntoStorage(std::vector<ItemStack>& storage, int item, int count)
+        {
+            for (ItemStack& stack : storage)
+            {
+                if (count <= 0) break;
+                if (stack.IsEmpty() || stack.item != item || stack.count >= kMaxStack) continue;
+                const int moved = std::min(count, kMaxStack - stack.count);
+                stack.count += moved;
+                count -= moved;
+            }
+            for (ItemStack& stack : storage)
+            {
+                if (count <= 0) break;
+                if (!stack.IsEmpty()) continue;
+                const int moved = std::min(count, kMaxStack);
+                stack = ItemStack{ item, moved };
+                count -= moved;
+            }
+            return count <= 0;
+        }
+
+        // 그 사람의 장비 · 가방을 다 넣은 창고 (다 안 들어가면 false)
+        bool StorageWithBelongings(std::vector<ItemStack> storage, const Adventurer& a, std::vector<ItemStack>& out)
+        {
+            for (int item : a.equipment)
+            {
+                if (item >= 0 && !PutIntoStorage(storage, item, 1)) return false;
+            }
+            for (const ItemStack& stack : a.bag)
+            {
+                if (!stack.IsEmpty() && !PutIntoStorage(storage, stack.item, stack.count)) return false;
+            }
+            out = std::move(storage);
+            return true;
+        }
+    }
+
+    FarewellBlock Camp::GetFarewellBlock(int adventurerIndex) const
+    {
+        if (!IsValidAdventurer(adventurerIndex)) return FarewellBlock::Away;
+        const Adventurer& a = m_adventurers[adventurerIndex];
+        if (a.state == AdventurerState::OnExpedition) return FarewellBlock::Away;
+        if (a.state == AdventurerState::Returned) return FarewellBlock::UnsortedLoot;   // 전리품부터 정리
+        if (a.mercenary) return a.contracted ? FarewellBlock::Contracted : FarewellBlock::None;
+        if (GetMemberCount() <= 1) return FarewellBlock::LastMember;                   // 캠프를 비울 순 없다
+        std::vector<ItemStack> unused;
+        if (!StorageWithBelongings(m_storage, a, unused)) return FarewellBlock::StorageFull;
+        return FarewellBlock::None;
+    }
+
+    bool Camp::Farewell(int adventurerIndex)
+    {
+        if (GetFarewellBlock(adventurerIndex) != FarewellBlock::None) return false;
+        const Adventurer& a = m_adventurers[adventurerIndex];
+        if (a.mercenary)
+        {
+            AddJournal(FillToken("용병 {이름과} 작별했다. 다시 길에서 만날지도 모른다.", "이름", a.name));
+        }
+        else
+        {
+            bool hadItems = false;
+            for (int item : a.equipment) hadItems = hadItems || item >= 0;
+            for (const ItemStack& stack : a.bag) hadItems = hadItems || !stack.IsEmpty();
+            std::vector<ItemStack> storage;
+            StorageWithBelongings(m_storage, a, storage);   // GetFarewellBlock에서 들어가는 걸 확인했다
+            m_storage = std::move(storage);
+            AddJournal(FillToken("{이름이} 캠프를 떠났다. 그동안 고마웠어!", "이름", a.name) +
+                (hadItems ? " (짐은 창고에 두고 갔다)" : ""));
+        }
+        RemoveAdventurer(adventurerIndex);
+        return true;
+    }
+
     void Camp::RemoveAdventurer(int index)
     {
         if (!IsValidAdventurer(index)) return;

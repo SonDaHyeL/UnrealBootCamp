@@ -47,6 +47,7 @@ namespace vc::presentation
         int dismissWanderer = -1;       // 지나칠 만난 사람 번호
         int contractMercenary = -1;     // 원정 1회 계약할 용병 (모험가 번호)
         int enlistMercenary = -1;       // 정식 동료로 영입할 용병 (모험가 번호)
+        int farewellAdventurer = -1;    // 작별할 모험가 (쪽지에서 확인을 받은 뒤)
 
         bool continueAfterEnding = false;   // 엔딩: 계속 키우기
         bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)

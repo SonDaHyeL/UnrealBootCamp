@@ -176,5 +176,7 @@ namespace vc::app
 
         std::vector<presentation::PlacedNote> m_noteFrames;   // 매 프레임 다시 계산
         bool m_overUi = false;          // 마우스가 큰 책 · 쪽지 위에 있나 (지난 프레임, 전역 마우스 기준)
+        std::vector<SDL_FRect> m_popupRects;   // 지난 ImGui 프레임에 열려 있던 팝업 자리 (IsOverUi에 더한다)
+        void RememberPopupRects();
     };
 }

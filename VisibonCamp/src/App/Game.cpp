@@ -5,6 +5,7 @@
 #include <string>
 
 #include <imgui.h>
+#include <imgui_internal.h>   // 열린 팝업 창 목록 (RememberPopupRects)
 
 #include "Core/Paths.h"
 #include "Core/SaveFile.h"
@@ -305,6 +306,8 @@ namespace vc::app
                 else if (result == sim::InviteResult::Refused) audio.Play("note");
             }
             if (action.dismissWanderer >= 0) camp.DismissWanderer(action.dismissWanderer);
+            // 작별: 장면 · 쪽지 번호는 다음 프레임에 ConsumeDepartures로 맞춘다 (떠난 용병과 같은 길)
+            if (action.farewellAdventurer >= 0 && camp.Farewell(action.farewellAdventurer)) audio.Play("note");
             if (action.contractMercenary >= 0) camp.Contract(action.contractMercenary);
             if (action.enlistMercenary >= 0 && camp.Enlist(action.enlistMercenary)) audio.Play("recruit");
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
@@ -969,7 +972,12 @@ namespace vc::app
             {
                 ApplyPanelAction(m_camp, action, nowSec, m_audio);
             }
+            RememberPopupRects();
             m_imgui.EndFrame(r);
+        }
+        else
+        {
+            m_popupRects.clear();   // ImGui 프레임이 없으면 팝업도 없다
         }
 
         // 메뉴 버튼: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
@@ -1247,8 +1255,24 @@ namespace vc::app
         m_noteFrames = presentation::LayoutNotes(m_panelState, anchors, layout.width, layout.skyTop);
     }
 
+    void Game::RememberPopupRects()
+    {
+        // 열린 팝업 (확인 창 · 콤보 목록 등)은 쪽지 · 책 밖으로 삐져나올 수 있다 → 그 자리도 클릭을 받아야 한다
+        m_popupRects.clear();
+        for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+        {
+            if (!window->Active || window->Hidden) continue;
+            if ((window->Flags & ImGuiWindowFlags_Popup) == 0 || (window->Flags & ImGuiWindowFlags_Tooltip) != 0) continue;
+            m_popupRects.push_back(SDL_FRect{ window->Pos.x, window->Pos.y, window->Size.x, window->Size.y });
+        }
+    }
+
     bool Game::IsOverUi(const StripLayout& layout, SDL_FPoint mouse) const
     {
+        for (const SDL_FRect& rect : m_popupRects)
+        {
+            if (SDL_PointInRectFloat(&mouse, &rect)) return true;
+        }
         if (m_panelOpen)
         {
             const SDL_FRect panelRect = PanelRect(layout);

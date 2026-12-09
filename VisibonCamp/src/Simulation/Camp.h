@@ -43,6 +43,9 @@ namespace vc::sim {
 
 	enum class InviteResult { Joined, Refused, Failed };   // 합류 · 거절당함 · 할 수 없음 (자리 없음 등)
 
+	// 모험가와 작별할 수 없는 까닭 (None = 할 수 있다)
+	enum class FarewellBlock { None, Away, UnsortedLoot, Contracted, LastMember, StorageFull };
+
 	// 전설: 회차가 바뀌어도 남는 것
 	struct LegacyState
 	{
@@ -135,6 +138,10 @@ namespace vc::sim {
 		bool CanAcceptWanderer(int wandererIndex) const;
 		InviteResult AcceptWanderer(int wandererIndex);
 		bool DismissWanderer(int wandererIndex);        // 지나치기
+
+		// ── 작별 ── 캠프에 있는 모험가를 떠나보낸다. 장비 · 가방의 짐은 창고로, 관계는 사라진다
+		FarewellBlock GetFarewellBlock(int adventurerIndex) const;
+		bool Farewell(int adventurerIndex);
 
 		// ── 용병 ── (모험가 목록 안에 mercenary = true로 들어 있다)
 		int GetMercenaryFee() const;                    // 원정 1회 계약금
