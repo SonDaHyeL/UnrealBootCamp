@@ -276,6 +276,8 @@ namespace vc::sim {
 		void SortExpeditions();                                // 귀환 시각 순서로 정렬 (추가 · 불러오기 때만)
 		void FinishExpedition(const Expedition& expedition);   // 원정 한 건의 귀환 처리
 		void RecoverOverTime(TimeSec now, TimeSec elapsed);    // 피로 회복 · 부상 회복
+		// 저장된 모든 시각을 delta초만큼 옮긴다 (시계가 뒤로 갔을 때, delta < 0). 많이 갔으면 일지에 한 줄
+		void ShiftTimes(TimeSec delta);
 
 		std::vector<bool> UnlockSnapshot() const;                    // 지금 열린 지역들
 		void AnnounceNewUnlocks(const std::vector<bool>& before);    // 새로 열린 지역을 일지에

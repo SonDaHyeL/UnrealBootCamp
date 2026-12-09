@@ -176,7 +176,10 @@ namespace vc::sim
     std::vector<int> Camp::Update(TimeSec now)
     {
         std::vector<int> returned;
-        if (now < m_lastSeenTime) return returned;   // 시간 조작 방지
+        // 시계가 뒤로 갔다 (직접 바꿈 · 시계 동기화 · 잘못 맞춰져 있던 시계를 고침):
+        // 멈춰 있지 않고, 저장된 시각들을 그만큼 같이 당겨 "그동안 시간이 흐르지 않은 것"으로 이어 간다.
+        // 보상을 앞당기지도, 기다린 시간을 빼앗지도 않는다
+        if (m_lastSeenTime > 0 && now < m_lastSeenTime) ShiftTimes(now - m_lastSeenTime);
 
         const TimeSec elapsed = (m_lastSeenTime > 0) ? now - m_lastSeenTime : 0;   // 지난번 이후 흐른 시간 (오프라인 포함)
         m_lastSeenTime = now;
@@ -207,6 +210,42 @@ namespace vc::sim
         }
         return returned;
     }
+    void Camp::ShiftTimes(TimeSec delta)
+    {
+        if (delta == 0) return;
+        // 0은 "아직 없음 · 정하지 않음"이라 옮기지 않는다
+        const auto shift = [delta](TimeSec& t) { if (t != 0) t += delta; };
+
+        shift(m_lastSeenTime);
+        shift(m_nextRelationTickAt);
+        shift(m_candidatesRefreshAt);
+        shift(m_nextMercenaryAt);
+        for (Expedition& e : m_expeditions)
+        {
+            shift(e.departAt);
+            shift(e.returnAt);
+        }
+        for (Adventurer& a : m_adventurers)
+        {
+            shift(a.injuredUntil);
+            shift(a.leaveAt);
+        }
+        for (Wanderer& w : m_wanderers) shift(w.leaveAt);
+        for (PairRelation& r : m_affinity) shift(r.lastAt);
+
+        // 시계 동기화 같은 몇 초짜리는 조용히, 크게 바뀌었으면 일지에 남긴다
+        constexpr TimeSec kNoticeSec = 60;
+        if (-delta >= kNoticeSec)
+        {
+            const TimeSec minutes = -delta / 60;
+            const std::string amount = minutes >= 60
+                ? std::to_string(minutes / 60) + "시간 " + std::to_string(minutes % 60) + "분"
+                : std::to_string(minutes) + "분";
+            AddJournal("시계가 " + amount + " 뒤로 돌아갔다. 모닥불 곁의 시간은 그만큼 멈춰 있었던 것으로 한다.");
+        }
+        m_dirty = true;   // 옮긴 시각을 저장해야 다음에 켤 때도 이어진다
+    }
+
     void Camp::FinishExpedition(const Expedition& expedition)
     {
         const Region& region = m_data.regions[expedition.regionIndex];
