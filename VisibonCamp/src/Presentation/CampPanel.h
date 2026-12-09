@@ -74,6 +74,8 @@ namespace vc::presentation
         std::vector<int> party;    // 파티 칸에 넣은 모험가들 (칸 순서 = 첫 번째가 리더)
         int hoverPartyMember = -1; // 지난 프레임에 마우스가 올라가 있던 파티 칸의 모험가 (목록에 관계 표시)
         int selectedRegion = 0;
+        int equipFilter = -1;      // 장비 목록: -1 = 전체, 아니면 EquipSlot 번호
+        int hoverEquipment = -1;   // 지난 프레임에 마우스가 올라가 있던 장비 카드 (능력치 미리보기)
         std::size_t lastJournalSize = 0;          // 일지 쪽지가 마지막으로 본 줄 수 (새 줄이 오면 맨 아래로)
         std::size_t journalWindowLastSize = 0;    // 일지 창이 마지막으로 본 줄 수 (0으로 두면 열 때 맨 아래로)
         std::uint64_t journalSeenTotal = 0;       // 읽은 것으로 친 일지 줄 수 (Camp::GetJournalTotal 기준) → 뱃지
