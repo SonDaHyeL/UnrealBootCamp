@@ -72,6 +72,13 @@ namespace vc::sim {
 		std::vector<int> relicCounts;     // 유물별 찾은 개수 (m_data.relics와 같은 순서) — 도감
 	};
 
+	// 세이브 불러오기 결과
+	enum class SaveLoadResult {
+		Loaded,     // 읽었다
+		Outdated,   // 지원하지 않는 옛 형식 (옮겨 읽지 않는다 → 새 게임으로)
+		Failed,     // 깨졌거나 더 새로운 버전 (상태는 그대로)
+	};
+
 	class Camp {
 	public:
 		// 데이터로 초기화 (새 게임: 직업마다 시작 모험가 1명씩)
@@ -233,8 +240,8 @@ namespace vc::sim {
 		// 상태가 바뀌었는가 (저장이 필요한가). 확인하면서 표시를 지운다
 		bool ConsumeDirty() { const bool dirty = m_dirty; m_dirty = false; return dirty; }
 		nlohmann::json ToJson() const;
-		// 정의 데이터는 세이브에 없으므로 반드시 Init 뒤에 호출. 실패 시 상태를 바꾸지 않고 false
-		bool LoadFromJson(const nlohmann::json& j);
+		// 정의 데이터는 세이브에 없으므로 반드시 Init 뒤에 호출. Loaded가 아니면 상태를 바꾸지 않는다
+		SaveLoadResult LoadFromJson(const nlohmann::json& j);
 		TimeSec GetLastSeenTime() const { return m_lastSeenTime; }
 
 	private:

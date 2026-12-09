@@ -2,14 +2,13 @@
 // Camp의 세이브/로드 기능을 정의함.
 // 멤버 함수지만 파일을 분리해 Camp.cpp를 게임 규칙에만 집중하기 위해 분리됨.
 //
-// 세이브 형식이 바뀌면 kSaveVersion을 올리고, 로드에서 옛 형식을 변환(마이그레이션)한다.
-// v4 이전(1인 원정 시절)의 세이브는 더 이상 읽지 않는다 → 불러오기 실패 = .broken 보관 후 새 게임
+// 세이브 형식이 바뀌면 kSaveVersion을 올린다. 옛 형식은 옮겨 읽지 않는다 (kMinSaveVersion보다 옛 것 = Outdated →
+// Game이 지우고 새 게임으로 시작해 덮어쓴다). 형식이 굳어지면 그때부터 변환을 넣는다
 
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <algorithm>
 #include <array>
-#include <functional>   // std::hash (옛 세이브 특성 정하기)
 #include <iterator>     // std::size
 
 #include "Camp.h"
@@ -21,23 +20,15 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 9;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag) / v6: 특성 (traits) / v7: 직업을 id로 (job) / v8: 용병 · 따라온 사람 / v9: 음수 친밀도 · 관계 시각 (affinity [a, b, 값, lastAt])
+        constexpr int kSaveVersion = 9;      // v9: 음수 친밀도 · 관계 시각 (affinity [a, b, 값, lastAt])
+        constexpr int kMinSaveVersion = 9;   // 이보다 옛 세이브는 읽지 않는다 (Outdated)
 
-        // 직업: v7부터 id 문자열. v6 이하는 옛 enum 번호 (Warrior, Ranger, Mage, Cleric 순서)였다
+        // 직업 id → 직업 번호
         int JobFromJson(const json& j, const GameData& data)
         {
-            static constexpr const char* kLegacyJobIds[] = { "warrior", "ranger", "mage", "cleric" };
-            std::string id;
-            if (j.is_string()) id = j.get<std::string>();
-            else if (j.is_number_integer())
-            {
-                const int legacy = j.get<int>();
-                if (legacy >= 0 && legacy < static_cast<int>(std::size(kLegacyJobIds))) id = kLegacyJobIds[legacy];
-            }
-            const int index = data.FindJobIndex(id);
+            const int index = data.FindJobIndex(j.get<std::string>());
             return index >= 0 ? index : 0;   // 데이터에서 사라진 직업 → 첫 직업으로 (번호가 어긋나지 않게 사람은 남긴다)
         }
-        constexpr int kMinSaveVersion = 4;           // 이보다 옛 세이브는 읽지 않는다
         constexpr size_t kMaxSavedJournal = 100;     // 일지는 최근 100줄만 저장
 
         // ResourceBag ↔ [금화, 나무, 광석, 가죽, 마석] 배열
@@ -106,24 +97,6 @@ namespace vc::sim
                 const int n = std::clamp(sj.at(1).get<int>(), 0, kMaxStack);
                 if (item >= 0 && n > 0) stacks[i] = ItemStack{ item, n };
             }
-        }
-
-        // v4 이하: 장비별 개수 { "id": 개수 } → 앞쪽 칸부터 kMaxStack씩 나눠 담는다 (자리가 모자라면 버린다)
-        std::vector<ItemStack> StorageFromCounts(const std::vector<int>& counts)
-        {
-            std::vector<ItemStack> storage(kStorageSlotCount);
-            size_t next = 0;
-            for (int item = 0; item < static_cast<int>(counts.size()); ++item)
-            {
-                int left = counts[item];
-                while (left > 0 && next < storage.size())
-                {
-                    const int n = std::min(left, kMaxStack);
-                    storage[next++] = ItemStack{ item, n };
-                    left -= n;
-                }
-            }
-            return storage;
         }
 
         // 데이터 순서의 vector → { "id": 개수, ... } (0은 안 적는다)
@@ -276,12 +249,13 @@ namespace vc::sim
         return j;
     }
 
-    bool Camp::LoadFromJson(const json& j)
+    SaveLoadResult Camp::LoadFromJson(const json& j)
     {
         try
         {
             const int version = j.value("version", 0);
-            if (version < kMinSaveVersion || version > kSaveVersion) return false;
+            if (version < kMinSaveVersion) return SaveLoadResult::Outdated;
+            if (version > kSaveVersion) return SaveLoadResult::Failed;   // 더 새로운 버전에서 저장했다
 
             // ── 1) 전부 지역 변수로 읽는다 ──
             std::vector<Adventurer> adventurers;
@@ -312,26 +286,19 @@ namespace vc::sim
                         }
                     }
                 }
-                if (aj.contains("bag")) SlotsFromJson(aj.at("bag"), a.bag.data(), a.bag.size(), m_data);   // v4엔 없음 → 빈 가방
-                if (aj.contains("traits"))
+                if (aj.contains("bag")) SlotsFromJson(aj.at("bag"), a.bag.data(), a.bag.size(), m_data);
+                for (const std::string& id : aj.value("traits", std::vector<std::string>{}))
                 {
-                    for (const std::string& id : aj.at("traits").get<std::vector<std::string>>())
-                    {
-                        const int t = m_data.FindTraitIndex(id);   // 데이터에서 사라진 특성은 버린다
-                        const bool duplicate = std::find(a.traits.begin(), a.traits.end(), t) != a.traits.end();
-                        if (t >= 0 && !duplicate && static_cast<int>(a.traits.size()) < m_data.maxTraits) a.traits.push_back(t);
-                    }
-                }
-                else   // v5 이하: 특성이 없던 시절의 모험가 → 지금 성격을 정해 준다
-                {
-                    a.traits = RollTraits(std::hash<std::string>{}(a.name) ^ static_cast<std::uint64_t>(j.value("savedAt", TimeSec{ 0 })));
+                    const int t = m_data.FindTraitIndex(id);   // 데이터에서 사라진 특성은 버린다
+                    const bool duplicate = std::find(a.traits.begin(), a.traits.end(), t) != a.traits.end();
+                    if (t >= 0 && !duplicate && static_cast<int>(a.traits.size()) < m_data.maxTraits) a.traits.push_back(t);
                 }
                 a.mercenary = aj.value("mercenary", false);
                 a.contracted = a.mercenary && aj.value("contracted", false);
                 a.leaveAt = a.mercenary ? aj.value("leaveAt", TimeSec{ 0 }) : 0;
                 adventurers.push_back(a);
             }
-            if (adventurers.empty()) return false;
+            if (adventurers.empty()) return SaveLoadResult::Failed;
 
             std::vector<int> regionClears = CountsFromJson(j.value("regionClears", json::object()), m_data.regions);
 
@@ -391,7 +358,7 @@ namespace vc::sim
                 const int index = m_data.FindFacilityIndex(id);
                 if (index >= 0) built[index] = true;
             }
-            // 업그레이드 횟수 (예전 세이브엔 없음 → 모두 0). 안 지은 시설 · 데이터보다 많은 횟수는 바로잡는다
+            // 업그레이드 횟수 (없으면 모두 0). 안 지은 시설 · 데이터보다 많은 횟수는 바로잡는다
             std::vector<int> upgrades = CountsFromJson(j.value("facilityUpgrades", json::object()), m_data.facilities);
             for (int i = 0; i < static_cast<int>(upgrades.size()); ++i)
             {
@@ -406,35 +373,29 @@ namespace vc::sim
                 if (built[i]) stage = std::max(stage, m_data.facilities[i].requiredStage);
             }
 
-            // 창고: v5는 칸 그대로, v4는 장비별 개수를 칸에 나눠 담는다
+            // 창고: 칸 그대로.
             // 칸 수 = 저장된 칸 수 (창고 확장으로 늘었을 수 있다), 최소 기본 한 쪽. 아래에서 시설 단계에 맞춰 다시 늘린다
             std::vector<ItemStack> storage(kStorageSlotCount);
-            if (j.contains("storage"))
             {
                 const json& sj = j.at("storage");
                 if (sj.is_array() && sj.size() > storage.size())
                     storage.resize(std::min<size_t>(sj.size(), kStorageSlotCount * 10));
                 SlotsFromJson(sj, storage.data(), storage.size(), m_data);
             }
-            else
-            {
-                storage = StorageFromCounts(CountsFromJson(j.value("equipmentStock", json::object()), m_data.equipment));
-            }
 
             struct SavedPair { int a; int b; PairRelation relation; };
-            std::vector<SavedPair> affinity;   // [a, b, 값, lastAt] (v8 이하엔 lastAt이 없다 → 저장 시각)
-            const TimeSec affinitySavedAt = j.value("savedAt", TimeSec{ 0 });
+            std::vector<SavedPair> affinity;   // [a, b, 값, lastAt]
             const RelationRules& relationRules = m_data.relationRules;
             for (const json& t : j.value("affinity", json::array()))
             {
                 const int value = std::clamp(t.at(2).get<int>(), relationRules.minAffinity, relationRules.maxAffinity);
-                const TimeSec lastAt = t.size() > 3 ? t.at(3).get<TimeSec>() : affinitySavedAt;
+                const TimeSec lastAt = t.at(3).get<TimeSec>();
                 affinity.push_back({ t.at(0).get<int>(), t.at(1).get<int>(), PairRelation{ value, lastAt } });
             }
             const TimeSec nextRelationTickAt = j.value("nextRelationTickAt", TimeSec{ 0 });
             std::vector<int> dialogueSeen = CountsFromJson(j.value("dialoguesSeen", json::object()), m_data.dialogues);
 
-            // 모집 후보 (v6 이전엔 없음 → refreshAt 0 → 다음 Update에서 새로 뽑는다)
+            // 모집 후보 (없으면 refreshAt 0 → 다음 Update에서 새로 뽑는다)
             // 아직 캠프 사람이 아닌 사람 (후보 · 따라온 사람): 이름 · 직업 · 능력치 · 특성만
             auto parsePerson = [&](const json& pj)
                 {
@@ -456,11 +417,11 @@ namespace vc::sim
             const int rerollCount = std::clamp(j.value("rerollCount", 0), 0, 50);
             const bool recruitNews = j.value("recruitNews", false);
 
-            std::vector<Wanderer> wanderers;   // v8 이전엔 없음
+            std::vector<Wanderer> wanderers;
             for (const json& wj : j.value("wanderers", json::array()))
             {
                 Wanderer w{ parsePerson(wj), wj.value("leaveAt", TimeSec{ 0 }), wj.value("metAt", std::string{}) };
-                w.asked = wj.value("asked", true);   // 예전 저장 = 따라온 사람 → 받아들이기만 하면 된다
+                w.asked = wj.value("asked", true);
                 w.chancePercent = w.asked ? 100 : std::clamp(wj.value("chancePercent", 50), 0, 100);
                 w.leaderName = wj.value("leaderName", std::string{});
                 w.leaderBonus = wj.value("leaderBonus", 0);
@@ -523,7 +484,7 @@ namespace vc::sim
                     m_adventurers[i].state = AdventurerState::Resting;
                 }
             }
-            if (GetMemberCount() == 0) AddStarter();   // 손상 대비: 정식 동료가 하나도 없으면 한 명 (옛 세이브는 그대로 둔다)
+            if (GetMemberCount() == 0) AddStarter();   // 손상 대비: 정식 동료가 하나도 없으면 한 명
 
             ResizeAffinity();
             for (const SavedPair& p : affinity)
@@ -532,11 +493,11 @@ namespace vc::sim
             }
             m_nextRelationTickAt = nextRelationTickAt;
 
-            return true;
+            return SaveLoadResult::Loaded;
         }
         catch (const json::exception&)
         {
-            return false;
+            return SaveLoadResult::Failed;
         }
     }
 }

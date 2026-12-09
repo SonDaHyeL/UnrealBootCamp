@@ -64,14 +64,28 @@ namespace vc::app
             return out;
         }
 
-        bool TryLoadCamp(sim::Camp& camp, const std::filesystem::path& path)
+        sim::SaveLoadResult TryLoadCamp(sim::Camp& camp, const std::filesystem::path& path)
         {
             const auto loaded = core::ReadJson(path);
-            return loaded && camp.LoadFromJson(*loaded);   // 실패하면 camp는 그대로 (새 게임 상태)
+            if (!loaded) return sim::SaveLoadResult::Failed;
+            return camp.LoadFromJson(*loaded);   // Loaded가 아니면 camp는 그대로 (새 게임 상태)
+        }
+
+        // 옛 형식 세이브: 옮겨 읽지 않고 지운다 (.bak도 같은 시절 것이라 함께). 새 게임이 그 자리에 저장된다
+        void DiscardOutdatedSaves(const std::filesystem::path& savePath, const std::filesystem::path& backupPath,
+            SDL_Window* window)
+        {
+            std::error_code ec;
+            std::filesystem::remove(savePath, ec);
+            std::filesystem::remove(backupPath, ec);
+            SDL_Log("[세이브] 옛 형식 세이브 → 지우고 새로 시작");
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Visibon Camp",
+                "이전 버전의 세이브 파일이라 지우고 새 캠프로 시작합니다.", window);
         }
 
         // 세이브 불러오기
         //  성공 → save.json.bak에 복사해 둔다 (마지막으로 잘 읽힌 세이브)
+        //  옛 형식 → 지우고 새 게임 (DiscardOutdatedSaves)
         //  실패 → 깨진 파일을 save.json.broken-<시각>으로 보관 (덮어쓰지 않음) → .bak으로 다시 시도
         //         → 그래도 안 되면 새 게임. 어느 쪽이든 알림 창으로 알린다 (조용히 새로 시작하지 않게)
         void LoadCampOrBackup(sim::Camp& camp, const std::filesystem::path& savePath, SDL_Window* window)
@@ -82,7 +96,13 @@ namespace vc::app
             const bool hasBackup = std::filesystem::exists(backupPath, ec);
             if (!hasSave && !hasBackup) return;   // 처음 하는 게임
 
-            if (hasSave && TryLoadCamp(camp, savePath))
+            const sim::SaveLoadResult result = hasSave ? TryLoadCamp(camp, savePath) : sim::SaveLoadResult::Failed;
+            if (result == sim::SaveLoadResult::Outdated)
+            {
+                DiscardOutdatedSaves(savePath, backupPath, window);
+                return;
+            }
+            if (result == sim::SaveLoadResult::Loaded)
             {
                 std::filesystem::copy_file(savePath, backupPath, std::filesystem::copy_options::overwrite_existing, ec);
                 if (ec) SDL_Log("[세이브] 백업 실패: %s", ec.message().c_str());
@@ -105,7 +125,13 @@ namespace vc::app
                               : "\n\n원래 파일은 지우지 않고 보관해 두었습니다:\n" + PathToUtf8(broken);
             }
 
-            if (hasBackup && TryLoadCamp(camp, backupPath))
+            const sim::SaveLoadResult backupResult = hasBackup ? TryLoadCamp(camp, backupPath) : sim::SaveLoadResult::Failed;
+            if (backupResult == sim::SaveLoadResult::Outdated)
+            {
+                DiscardOutdatedSaves(savePath, backupPath, window);   // 깨진 save.json은 위에서 .broken으로 보관했다
+                return;
+            }
+            if (backupResult == sim::SaveLoadResult::Loaded)
             {
                 SDL_Log("[세이브] save.json을 읽지 못해 save.json.bak으로 불러옴");
                 const std::string message = "세이브 파일을 읽지 못해, 마지막으로 정상이던 백업에서 불러왔습니다.\n"
