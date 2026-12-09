@@ -349,8 +349,12 @@ namespace vc::app
                 audio.Play(cost[sim::Resource::Ore] > cost[sim::Resource::Wood] ? "craft_steel" : "craft_wood");
             }
             if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment)) audio.Play("equip");
-            if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
-            if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
+            if (action.unequipSlot >= 0 && camp.Unequip(action.adventurerIndex, action.unequipSlot)) audio.Play("equip");
+            if (action.moveItem && camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount))
+            {
+                // 장착 칸으로 넣거나 장착 칸에서 빼면 장착 소리 (끌어다 놓기 · 가방에서 두 번 누르기)
+                if (action.moveFrom.area == sim::SlotArea::Equip || action.moveTo.area == sim::SlotArea::Equip) audio.Play("equip");
+            }
             if (action.sellItem && camp.SellItem(action.sellFrom, action.sellCount))   audio.Play("coin");
             if (action.sortStorage)         camp.SortStorage();
             if (action.stashBag >= 0)   // 가방 → 창고: 고른 칸들 (Ctrl+클릭) 또는 오른쪽 클릭한 한 칸
