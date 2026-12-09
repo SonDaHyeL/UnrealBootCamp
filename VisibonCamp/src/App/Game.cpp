@@ -290,6 +290,7 @@ namespace vc::app
             if (action.startExpedition && camp.StartExpedition(action.party, action.regionIndex, now)) audio.Play("depart");
             if (action.collect && camp.Collect(action.adventurerIndex))         audio.Play("loot");
             if (action.buildFacility >= 0 && camp.Build(action.buildFacility))  audio.Play("build");
+            if (action.upgradeFacility >= 0 && camp.UpgradeFacility(action.upgradeFacility)) audio.Play("complete");
             if (action.craftEquipment >= 0 && camp.Craft(action.craftEquipment)) audio.Play("craft");
             if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment)) audio.Play("equip");
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);

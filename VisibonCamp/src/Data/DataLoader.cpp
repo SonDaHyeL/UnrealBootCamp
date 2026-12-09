@@ -260,6 +260,23 @@ namespace vc::data
                     throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");
                 }
 
+                // 업그레이드 단계 (2단계부터 차례로). 캠프 단계 조건은 앞 단계보다 낮을 수 없다
+                int prevStage = def.requiredStage;
+                for (const json& uj : fj.value("upgrades", json::array()))
+                {
+                    FacilityLevelDef level;
+                    level.cost = ParseBag(uj.at("cost"));
+                    level.value = uj.at("value").get<int>();
+                    level.requiredStage = std::max(prevStage, uj.value("requiredStage", prevStage));
+                    level.description = uj.value("description", std::string{});
+                    if (level.requiredStage >= static_cast<int>(data.campStages.size()))
+                    {
+                        throw std::runtime_error("시설 " + def.id + "의 업그레이드 requiredStage가 범위 밖");
+                    }
+                    prevStage = level.requiredStage;
+                    def.upgrades.push_back(level);
+                }
+
                 data.facilities.push_back(def);   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
             }
 

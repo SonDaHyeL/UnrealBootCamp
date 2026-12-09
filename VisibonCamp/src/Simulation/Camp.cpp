@@ -44,6 +44,7 @@ namespace vc::sim
     {
         m_adventurers.clear();
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
+        m_upgrades.assign(m_data.facilities.size(), 0);
         m_storage.assign(kStorageSlotCount, ItemStack{}); //창고 텅 빔
         m_dialogueSeen.assign(m_data.dialogues.size(), 0);
         m_monologueSeen.assign(m_data.monologues.size(), 0);
@@ -756,6 +757,62 @@ namespace vc::sim
         AddJournal("  사용: " + def.cost.Describe() + " / 효과: " + def.description);
         return true;
     }
+
+    int Camp::GetFacilityLevel(int facilityIndex) const
+    {
+        return IsBuilt(facilityIndex) ? 1 + m_upgrades[facilityIndex] : 0;
+    }
+
+    int Camp::GetFacilityMaxLevel(int facilityIndex) const
+    {
+        return IsValidFacility(facilityIndex) ? 1 + static_cast<int>(m_data.facilities[facilityIndex].upgrades.size()) : 0;
+    }
+
+    int Camp::GetFacilityValue(int facilityIndex) const
+    {
+        if (!IsValidFacility(facilityIndex)) return 0;
+        const FacilityDef& def = m_data.facilities[facilityIndex];
+        const int upgrades = m_upgrades[facilityIndex];
+        return upgrades > 0 ? def.upgrades[upgrades - 1].value : def.value;
+    }
+
+    const std::string& Camp::GetFacilityLevelText(int facilityIndex, int level) const
+    {
+        const FacilityDef& def = m_data.facilities[facilityIndex];
+        if (level >= 2 && level - 2 < static_cast<int>(def.upgrades.size()) && !def.upgrades[level - 2].description.empty())
+        {
+            return def.upgrades[level - 2].description;
+        }
+        return def.description;
+    }
+
+    const FacilityLevelDef* Camp::GetNextFacilityLevel(int facilityIndex) const
+    {
+        if (!IsBuilt(facilityIndex)) return nullptr;
+        const FacilityDef& def = m_data.facilities[facilityIndex];
+        const int upgrades = m_upgrades[facilityIndex];
+        return upgrades < static_cast<int>(def.upgrades.size()) ? &def.upgrades[upgrades] : nullptr;
+    }
+
+    bool Camp::CanUpgradeFacility(int facilityIndex) const
+    {
+        const FacilityLevelDef* next = GetNextFacilityLevel(facilityIndex);
+        return next && m_stage >= next->requiredStage && m_inventory.Covers(next->cost);
+    }
+
+    bool Camp::UpgradeFacility(int facilityIndex)
+    {
+        if (!CanUpgradeFacility(facilityIndex)) return false;
+        const FacilityLevelDef& next = *GetNextFacilityLevel(facilityIndex);
+        m_inventory.Subtract(next.cost);
+        m_upgrades[facilityIndex] += 1;
+
+        const FacilityDef& def = m_data.facilities[facilityIndex];
+        const int level = GetFacilityLevel(facilityIndex);
+        AddJournal(FillToken("{시설을} " + std::to_string(level) + "단계로 올렸다!", "시설", def.name));
+        AddJournal("  사용: " + next.cost.Describe() + " / 효과: " + GetFacilityLevelText(facilityIndex, level));
+        return true;
+    }
     int Camp::GetFacilityBonus(FacilityEffect effect) const
     {
         int total = 0;
@@ -763,7 +820,7 @@ namespace vc::sim
         {
             if (IsBuilt(i) && m_data.facilities[i].effect == effect)
             {
-                total += m_data.facilities[i].value;
+                total += GetFacilityValue(i);   // 업그레이드한 단계의 값
             }
         }
         // 전설 특전도 같은 효과로 더해진다 (건설 탭의 "현재 효과"에도 함께 보인다)

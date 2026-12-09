@@ -64,6 +64,15 @@ namespace vc::sim
     };
 
     //건물 정의
+    // 시설 업그레이드 한 단계 (facilities.json "upgrades"의 한 칸). 짓기 = 1단계, 업그레이드마다 다음 칸
+    struct FacilityLevelDef
+    {
+        ResourceBag cost;
+        int value = 0;               // 이 단계의 효과 값 (더하는 값이 아니라 이 단계의 "전체" 값)
+        int requiredStage = 0;       // 이 단계로 올리려면 필요한 캠프 단계
+        std::string description;     // 이 단계의 효과 설명 (비어 있으면 시설 설명 그대로)
+    };
+
     struct FacilityDef
     {
         std::string id;
@@ -79,6 +88,7 @@ namespace vc::sim
         NotePage page = NotePage::None;   // 띠에서 누르면 뜨는 쪽지 내용. 있으면 자동으로 interactive
         bool rightSide = false;     // 띠에서 모닥불 오른쪽(목책과 성벽 사이)에 세우나 (facilities.json "side": "right")
         bool flipArt = false;       // 그림을 좌우반전해서 그리나 (facilities.json "flip")
+        std::vector<FacilityLevelDef> upgrades;   // 2단계부터 (비어 있으면 업그레이드 없음). 최고 단계 = 1 + upgrades.size()
     };
 
     // 장비 정의

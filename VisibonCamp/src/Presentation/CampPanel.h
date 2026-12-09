@@ -27,6 +27,7 @@ namespace vc::presentation
         int regionIndex = 0;
         bool collect = false;
         int buildFacility = -1;    // 지을 시설 번호 (-1이면 없음)
+        int upgradeFacility = -1;  // 업그레이드할 시설 번호 (건물 쪽지)
 
         int craftEquipment = -1;   // 만들 장비
         int equipEquipment = -1;   // adventurerIndex에게 장착할 장비

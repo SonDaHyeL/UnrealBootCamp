@@ -74,6 +74,15 @@ namespace vc::sim {
 		bool IsFacilityUnlocked(int facilityIndex) const;    // 지금 단계에서 지을 수 있는 시설인가
 		int GetFacilityBonus(FacilityEffect effect) const;   // 지은 시설 + 전설 특전의 효과 합계
 
+		// 업그레이드: 단계 1 = 막 지음, 최고 = 1 + upgrades 수. 안 지었으면 0
+		int GetFacilityLevel(int facilityIndex) const;
+		int GetFacilityMaxLevel(int facilityIndex) const;
+		int GetFacilityValue(int facilityIndex) const;                       // 지금 단계의 효과 값
+		const std::string& GetFacilityLevelText(int facilityIndex, int level) const;   // 그 단계의 효과 설명
+		const FacilityLevelDef* GetNextFacilityLevel(int facilityIndex) const;          // 다음 단계 (없으면 nullptr)
+		bool CanUpgradeFacility(int facilityIndex) const;    // 지었고, 다음 단계가 있고, 캠프 단계 · 자원이 되나
+		bool UpgradeFacility(int facilityIndex);
+
 		int GetCampStage() const { return m_stage; }         // CampStage::Campfire = 0
 		bool CanUpgradeCamp() const;                         // 다음 단계가 있고 자원이 충분한가
 		bool UpgradeCamp();
@@ -252,6 +261,7 @@ namespace vc::sim {
 		ResourceBag m_inventory;               // 캠프 창고의 자원
 		std::vector<ItemStack> m_storage;        // 캠프 창고 칸 (kStorageSlotCount개)
 		std::vector<bool> m_built;               // 시설별로 지었는가 (m_data.facilities와 같은 순서)
+		std::vector<int> m_upgrades;             // 시설별로 업그레이드한 횟수 (0 = 막 지은 1단계)
 		std::vector<int> m_regionClears;         // 지역별 완주 횟수 (m_data.regions와 같은 순서)
 		std::vector<int> m_affinity;             // n×n 대칭 표: [a * n + b]
 		std::vector<int> m_dialogueSeen;         // 대화별 본 횟수 (m_data.dialogues와 같은 순서)

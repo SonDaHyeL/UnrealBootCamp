@@ -1,4 +1,4 @@
-﻿{
+{
   "facilities": [
     {
       "id": "training_ground",
@@ -12,7 +12,11 @@
       "effect": {
         "type": "roll_bonus",
         "value": 1
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 30, "wood": 5 }, "value": 2, "requiredStage": 1, "description": "모든 이벤트 판정 +2" },
+        { "cost": { "gold": 80, "ore": 4 }, "value": 3, "requiredStage": 3, "description": "모든 이벤트 판정 +3" }
+      ]
     },
 
     {
@@ -28,7 +32,11 @@
       "effect": {
         "type": "duration_reduction_percent",
         "value": 20
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 45, "ore": 4 }, "value": 30, "requiredStage": 1, "description": "원정 시간 30% 단축" },
+        { "cost": { "gold": 120, "mana_shard": 1 }, "value": 40, "requiredStage": 3, "description": "원정 시간 40% 단축" }
+      ]
     },
 
     {
@@ -43,7 +51,11 @@
       "effect": {
         "type": "gold_bonus_percent",
         "value": 25
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 40, "wood": 6 }, "value": 40, "requiredStage": 1, "description": "원정 금화 +40%" },
+        { "cost": { "gold": 100, "ore": 6 }, "value": 60, "requiredStage": 2, "description": "원정 금화 +60%" }
+      ]
     },
 
     {
@@ -59,7 +71,10 @@
       "effect": {
         "type": "expedition_slots",
         "value": 1
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 150, "wood": 15, "mana_shard": 2 }, "value": 2, "requiredStage": 3, "description": "동시 원정 +2" }
+      ]
     },
 
     {
@@ -76,7 +91,11 @@
       "effect": {
         "type": "roll_bonus",
         "value": 1
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 100, "ore": 6 }, "value": 2, "requiredStage": 2, "description": "모든 사건 판정 +2" },
+        { "cost": { "gold": 220, "mana_shard": 2 }, "value": 3, "requiredStage": 4, "description": "모든 사건 판정 +3" }
+      ]
     },
 
     {
@@ -92,7 +111,11 @@
       "effect": {
         "type": "gold_bonus_percent",
         "value": 25
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 80, "leather": 4 }, "value": 40, "requiredStage": 2, "description": "원정 금화 +40%" },
+        { "cost": { "gold": 180, "leather": 8 }, "value": 60, "requiredStage": 3, "description": "원정 금화 +60%" }
+      ]
     },
 
     {
@@ -128,7 +151,10 @@
       "effect": {
         "type": "gold_bonus_percent",
         "value": 25
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 260, "ore": 12 }, "value": 40, "requiredStage": 4, "description": "원정 금화 +40%" }
+      ]
     },
     {
       "id": "hall_of_heroes",

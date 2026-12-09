@@ -222,6 +222,7 @@ namespace vc::sim
             if (m_built[i]) built.push_back(m_data.facilities[i].id);
         }
         j["facilities"] = built;
+        j["facilityUpgrades"] = CountsToJson(m_upgrades, m_data.facilities);   // 업그레이드한 것만 {id: 횟수}
 
         j["campStage"] = m_data.campStages[m_stage].id;
         j["storage"] = SlotsToJson(m_storage.data(), m_storage.size(), m_data.equipment);   // 칸 순서 그대로
@@ -382,6 +383,13 @@ namespace vc::sim
                 const int index = m_data.FindFacilityIndex(id);
                 if (index >= 0) built[index] = true;
             }
+            // 업그레이드 횟수 (예전 세이브엔 없음 → 모두 0). 안 지은 시설 · 데이터보다 많은 횟수는 바로잡는다
+            std::vector<int> upgrades = CountsFromJson(j.value("facilityUpgrades", json::object()), m_data.facilities);
+            for (int i = 0; i < static_cast<int>(upgrades.size()); ++i)
+            {
+                const int maxUpgrades = static_cast<int>(m_data.facilities[i].upgrades.size());
+                upgrades[i] = built[i] ? std::clamp(upgrades[i], 0, maxUpgrades) : 0;
+            }
 
             int stage = std::max(0, m_data.FindCampStageIndex(j.value("campStage", std::string{})));
             // 보정: 이미 지은 시설이 요구하는 단계보다 낮을 수 없다 (데이터 변경 대비)
@@ -463,6 +471,7 @@ namespace vc::sim
             m_journal = std::move(journal);
             m_lastSeenTime = savedAt;
             m_built = std::move(built);
+            m_upgrades = std::move(upgrades);
             m_storage = std::move(storage);
             m_stage = stage;
             m_candidates = std::move(candidates);
