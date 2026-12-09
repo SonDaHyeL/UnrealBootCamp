@@ -8,9 +8,33 @@ namespace vc::core
         return std::filesystem::path(reinterpret_cast<const char8_t*>(utf8.c_str()));
     }
 
+    namespace
+    {
+        std::string& AssetRootStorage()
+        {
+            // 기본값 = VC_ASSET_ROOT: vcxproj 전처리기 정의 ("<프로젝트 폴더>/assets/", 개발용)
+#ifdef VC_ASSET_ROOT
+            static std::string root = VC_ASSET_ROOT;
+#else
+            static std::string root = "assets/";   // 현재 폴더 기준
+#endif
+            return root;
+        }
+    }
+
+    void SetAssetRoot(std::string utf8Root)
+    {
+        if (!utf8Root.empty() && utf8Root.back() != '/' && utf8Root.back() != '\\') utf8Root += '/';
+        AssetRootStorage() = std::move(utf8Root);
+    }
+
+    const std::string& GetAssetRoot()
+    {
+        return AssetRootStorage();
+    }
+
     std::string AssetPath(const std::string& relative)
     {
-        // VC_ASSET_ROOT: vcxproj 전처리기 정의 ("<프로젝트 폴더>/assets/")
-        return std::string(VC_ASSET_ROOT) + relative;
+        return AssetRootStorage() + relative;
     }
 }

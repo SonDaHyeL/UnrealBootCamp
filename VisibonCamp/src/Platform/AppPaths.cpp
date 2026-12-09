@@ -32,4 +32,23 @@ namespace vc::platform
     {
         return GetPrefFolder() / "settings.json";
     }
+
+    void ResolveAssetRoot()
+    {
+        // SDL3의 SDL_GetBasePath는 SDL이 가진 문자열을 준다 (free 하지 않음). 끝에 '\'가 붙어 있다
+        if (const char* base = SDL_GetBasePath())
+        {
+            const std::string root = std::string(base) + "assets/";
+            std::error_code ec;
+            if (std::filesystem::is_directory(vc::core::PathFromUtf8(root + "data"), ec))
+            {
+                vc::core::SetAssetRoot(root);
+            }
+        }
+        else
+        {
+            SDL_Log("SDL_GetBasePath failed: %s", SDL_GetError());
+        }
+        SDL_Log("[assets] %s", vc::core::GetAssetRoot().c_str());
+    }
 }

@@ -347,6 +347,7 @@ namespace vc::app
         }
         m_sdlReady = true;
 
+        platform::ResolveAssetRoot();   // exe 옆 assets (배포) → 없으면 프로젝트 원본 (개발)
         sim::GameData gameData;
         if (!LoadGameDataOrAlert(gameData)) return false;
 
@@ -451,6 +452,16 @@ namespace vc::app
             {
                 m_scene.OnAdventurerRemoved(index);
                 presentation::OnAdventurerRemoved(m_panelState, index);
+                // 누르고 있던 사람: 떠났으면 누르기를 취소, 뒤 번호면 당긴다 (안 그러면 뗄 때 다른 사람이 눌린다)
+                if (m_press.active)
+                {
+                    if (m_press.index == index)
+                    {
+                        if (m_press.dragging) m_scene.SetDropHighlight(nullptr);   // 장면은 이미 놓았다. 테두리만 지운다
+                        m_press = Press{};
+                    }
+                    else if (m_press.index > index) --m_press.index;
+                }
             }
             m_scene.OnReturned(returned, appTime);   // (귀환 번호는 떠난 뒤 기준)
             if (!returned.empty()) m_audio.Play("return");   // 모닥불이 타오르는 순간 (파티 여럿이 같이 와도 한 번)
