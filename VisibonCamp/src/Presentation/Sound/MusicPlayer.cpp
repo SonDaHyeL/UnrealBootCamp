@@ -4,6 +4,7 @@
 
 #include "Core/Paths.h"
 #include "Platform/Audio.h"
+#include "Presentation/Sound/SoundScape.h"   // NightWeight
 
 namespace vc::presentation
 {

@@ -154,12 +154,14 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\App\Game.cpp" />
+    <ClCompile Include="src\App\SaveLoad.cpp" />
     <ClCompile Include="src\App\SettingsFile.cpp" />
     <ClCompile Include="src\Platform\AppPaths.cpp" />
     <ClCompile Include="src\Platform\Audio.cpp" />
     <ClCompile Include="src\Core\Paths.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
     <ClCompile Include="src\Data\DataLoader.cpp" />
+    <ClCompile Include="src\Data\SoundLoader.cpp" />
     <ClCompile Include="src\Presentation\Scene\BackgroundLayer.cpp" />
     <ClCompile Include="src\Presentation\Ui\Panel\CampPanel.cpp" />
     <ClCompile Include="src\Presentation\Ui\Panel\PanelWidgets.cpp" />
@@ -180,12 +182,14 @@
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\KoreanText.cpp" />
     <ClInclude Include="src\App\Game.h" />
+    <ClInclude Include="src\App\SaveLoad.h" />
     <ClInclude Include="src\App\SettingsFile.h" />
     <ClInclude Include="src\Platform\AppPaths.h" />
     <ClInclude Include="src\Platform\Audio.h" />
     <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Core\SaveFile.h" />
     <ClInclude Include="src\Data\DataLoader.h" />
+    <ClInclude Include="src\Data\SoundLoader.h" />
     <ClInclude Include="src\Presentation\Scene\BackgroundLayer.h" />
     <ClInclude Include="src\Presentation\Ui\Panel\CampPanel.h" />
     <ClInclude Include="src\Presentation\Ui\Panel\PanelCommon.h" />
@@ -196,6 +200,7 @@
     <ClInclude Include="src\Presentation\RenderConstants.h" />
     <ClInclude Include="src\Presentation\Scene\SkyLayer.h" />
     <ClInclude Include="src\Presentation\Sound\SoundScape.h" />
+    <ClInclude Include="src\Presentation\Sound\SoundDefs.h" />
     <ClInclude Include="src\Presentation\Sound\MusicPlayer.h" />
     <ClInclude Include="src\Presentation\Ui\ResourceTab.h" />
     <ClInclude Include="src\Presentation\Ui\Hud.h" />

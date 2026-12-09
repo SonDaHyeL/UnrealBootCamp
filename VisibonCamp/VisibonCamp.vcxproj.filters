@@ -45,6 +45,9 @@
     <ClCompile Include="src\App\Game.cpp">
       <Filter>src\App</Filter>
     </ClCompile>
+    <ClCompile Include="src\App\SaveLoad.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
     <ClCompile Include="src\App\SettingsFile.cpp">
       <Filter>src\App</Filter>
     </ClCompile>
@@ -55,6 +58,9 @@
       <Filter>src\Core</Filter>
     </ClCompile>
     <ClCompile Include="src\Data\DataLoader.cpp">
+      <Filter>src\Data</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Data\SoundLoader.cpp">
       <Filter>src\Data</Filter>
     </ClCompile>
     <ClCompile Include="src\main.cpp">
@@ -102,16 +108,16 @@
     <ClCompile Include="src\Presentation\Ui\ImGuiLayer.cpp">
       <Filter>src\Presentation\Ui</Filter>
     </ClCompile>
-    <ClCompile Include="src\Presentation\Ui\Panel\CampPanel.cpp">
-      <Filter>src\Presentation\Ui\Panel</Filter>
-    </ClCompile>
-    <ClCompile Include="src\Presentation\Ui\Panel\PanelWidgets.cpp">
-      <Filter>src\Presentation\Ui\Panel</Filter>
-    </ClCompile>
     <ClCompile Include="src\Presentation\Ui\Panel\BookPages.cpp">
       <Filter>src\Presentation\Ui\Panel</Filter>
     </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\Panel\CampPanel.cpp">
+      <Filter>src\Presentation\Ui\Panel</Filter>
+    </ClCompile>
     <ClCompile Include="src\Presentation\Ui\Panel\PanelNotes.cpp">
+      <Filter>src\Presentation\Ui\Panel</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\Panel\PanelWidgets.cpp">
       <Filter>src\Presentation\Ui\Panel</Filter>
     </ClCompile>
     <ClCompile Include="src\Presentation\Ui\Panel\PanelWindows.cpp">
@@ -143,6 +149,9 @@
     <ClInclude Include="src\App\Game.h">
       <Filter>src\App</Filter>
     </ClInclude>
+    <ClInclude Include="src\App\SaveLoad.h">
+      <Filter>src\App</Filter>
+    </ClInclude>
     <ClInclude Include="src\App\SettingsFile.h">
       <Filter>src\App</Filter>
     </ClInclude>
@@ -153,6 +162,9 @@
       <Filter>src\Core</Filter>
     </ClInclude>
     <ClInclude Include="src\Data\DataLoader.h">
+      <Filter>src\Data</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Data\SoundLoader.h">
       <Filter>src\Data</Filter>
     </ClInclude>
     <ClInclude Include="src\Platform\AppPaths.h">
@@ -198,6 +210,9 @@
       <Filter>src\Presentation\Scene</Filter>
     </ClInclude>
     <ClInclude Include="src\Presentation\Sound\MusicPlayer.h">
+      <Filter>src\Presentation\Sound</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Sound\SoundDefs.h">
       <Filter>src\Presentation\Sound</Filter>
     </ClInclude>
     <ClInclude Include="src\Presentation\Sound\SoundScape.h">

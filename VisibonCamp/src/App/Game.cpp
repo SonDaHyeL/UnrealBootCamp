@@ -1,8 +1,6 @@
 ﻿#include "App/Game.h"
 
 #include <algorithm>
-#include <cstdlib>
-#include <ctime>
 #include <string>
 
 #include <imgui.h>
@@ -10,7 +8,9 @@
 #include "Core/Paths.h"
 #include "Core/SaveFile.h"
 #include "Data/DataLoader.h"
+#include "Data/SoundLoader.h"
 #include "Platform/AppPaths.h"
+#include "App/SaveLoad.h"
 #include "App/SettingsFile.h"
 
 namespace vc::app
@@ -51,224 +51,30 @@ namespace vc::app
             return true;
         }
 
-        std::string PathToUtf8(const std::filesystem::path& path)
-        {
-            const std::u8string s = path.u8string();
-            return std::string(s.begin(), s.end());
-        }
-
-        std::filesystem::path WithSuffix(const std::filesystem::path& path, const std::string& suffix)
-        {
-            std::filesystem::path out = path;
-            out += suffix;
-            return out;
-        }
-
-        sim::SaveLoadResult TryLoadCamp(sim::Camp& camp, const std::filesystem::path& path)
-        {
-            const auto loaded = core::ReadJson(path);
-            if (!loaded) return sim::SaveLoadResult::Failed;
-            return camp.LoadFromJson(*loaded);   // Loaded가 아니면 camp는 그대로 (새 게임 상태)
-        }
-
-        // 옛 형식 세이브: 옮겨 읽지 않고 지운다 (.bak도 같은 시절 것이라 함께). 새 게임이 그 자리에 저장된다
-        void DiscardOutdatedSaves(const std::filesystem::path& savePath, const std::filesystem::path& backupPath,
-            SDL_Window* window)
-        {
-            std::error_code ec;
-            std::filesystem::remove(savePath, ec);
-            std::filesystem::remove(backupPath, ec);
-            SDL_Log("[세이브] 옛 형식 세이브 → 지우고 새로 시작");
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Visibon Camp",
-                "이전 버전의 세이브 파일이라 지우고 새 캠프로 시작합니다.", window);
-        }
-
-        // 세이브 불러오기
-        //  성공 → save.json.bak에 복사해 둔다 (마지막으로 잘 읽힌 세이브)
-        //  옛 형식 → 지우고 새 게임 (DiscardOutdatedSaves)
-        //  실패 → 깨진 파일을 save.json.broken-<시각>으로 보관 (덮어쓰지 않음) → .bak으로 다시 시도
-        //         → 그래도 안 되면 새 게임. 어느 쪽이든 알림 창으로 알린다 (조용히 새로 시작하지 않게)
-        void LoadCampOrBackup(sim::Camp& camp, const std::filesystem::path& savePath, SDL_Window* window)
-        {
-            const std::filesystem::path backupPath = WithSuffix(savePath, ".bak");
-            std::error_code ec;
-            const bool hasSave = std::filesystem::exists(savePath, ec);
-            const bool hasBackup = std::filesystem::exists(backupPath, ec);
-            if (!hasSave && !hasBackup) return;   // 처음 하는 게임
-
-            const sim::SaveLoadResult result = hasSave ? TryLoadCamp(camp, savePath) : sim::SaveLoadResult::Failed;
-            if (result == sim::SaveLoadResult::Outdated)
-            {
-                DiscardOutdatedSaves(savePath, backupPath, window);
-                return;
-            }
-            if (result == sim::SaveLoadResult::Loaded)
-            {
-                std::filesystem::copy_file(savePath, backupPath, std::filesystem::copy_options::overwrite_existing, ec);
-                if (ec) SDL_Log("[세이브] 백업 실패: %s", ec.message().c_str());
-                const long long awaySec = static_cast<long long>(sim::NowSec() - camp.GetLastSeenTime());
-                SDL_Log("[세이브] 불러옴 (자리 비운 시간 %lld초)", awaySec);
-                return;
-            }
-
-            // 읽지 못한 세이브는 지우지 않고 시각을 붙여 따로 둔다 (다음 실패가 덮어쓰지 않게)
-            std::string keptNote;
-            if (hasSave)
-            {
-                char stamp[32] = "unknown";
-                const std::time_t t = std::time(nullptr);
-                std::tm local{};
-                if (localtime_s(&local, &t) == 0) std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local);
-                const std::filesystem::path broken = WithSuffix(savePath, std::string(".broken-") + stamp);
-                std::filesystem::copy_file(savePath, broken, std::filesystem::copy_options::overwrite_existing, ec);
-                keptNote = ec ? std::string("\n\n(원래 파일을 따로 보관하지 못했습니다)")
-                              : "\n\n원래 파일은 지우지 않고 보관해 두었습니다:\n" + PathToUtf8(broken);
-            }
-
-            const sim::SaveLoadResult backupResult = hasBackup ? TryLoadCamp(camp, backupPath) : sim::SaveLoadResult::Failed;
-            if (backupResult == sim::SaveLoadResult::Outdated)
-            {
-                DiscardOutdatedSaves(savePath, backupPath, window);   // 깨진 save.json은 위에서 .broken으로 보관했다
-                return;
-            }
-            if (backupResult == sim::SaveLoadResult::Loaded)
-            {
-                SDL_Log("[세이브] save.json을 읽지 못해 save.json.bak으로 불러옴");
-                const std::string message = "세이브 파일을 읽지 못해, 마지막으로 정상이던 백업에서 불러왔습니다.\n"
-                    "그 뒤에 한 진행은 빠져 있을 수 있습니다." + keptNote;
-                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Visibon Camp", message.c_str(), window);
-                return;
-            }
-
-            SDL_Log("[세이브] 불러오기 실패 → 새로 시작");
-            const std::string message = "세이브 파일을 읽지 못해 새 캠프로 시작합니다.\n"
-                "더 새로운 버전에서 저장했거나 파일이 손상되었을 수 있습니다." + keptNote;
-            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Visibon Camp", message.c_str(), window);
-        }
-
-        presentation::SoundAnchor ParseAnchor(const std::string& s)
-        {
-            if (s == "campfire")   return presentation::SoundAnchor::Campfire;
-            if (s == "left_edge")  return presentation::SoundAnchor::LeftEdge;
-            if (s == "right_edge") return presentation::SoundAnchor::RightEdge;
-            if (s == "birds")      return presentation::SoundAnchor::Birds;
-            if (s == "dragon")     return presentation::SoundAnchor::Dragon;
-            return presentation::SoundAnchor::Global;
-        }
-
-        presentation::SoundTime ParseSoundTime(const std::string& s)
-        {
-            if (s == "day")   return presentation::SoundTime::Day;
-            if (s == "night") return presentation::SoundTime::Night;
-            return presentation::SoundTime::Always;
-        }
-
-        // 소리 목록(assets/data/sounds.json)을 읽어 효과음 등록 + 앰비언트 루프 만들기. 없거나 깨졌으면 소리 없이 계속
-        // "gapSec": [최소, 최대] 또는 숫자 하나 → lo, hi (없으면 그대로)
-        void ReadRange(const nlohmann::json& j, const char* key, float& lo, float& hi)
-        {
-            const auto it = j.find(key);
-            if (it == j.end()) return;
-            if (it->is_array() && it->size() == 2)
-            {
-                lo = std::max(0.0f, (*it)[0].get<float>());
-                hi = std::max(0.0f, (*it)[1].get<float>());
-            }
-            else
-            {
-                lo = hi = std::max(0.0f, it->get<float>());
-            }
-        }
-
-        // 배경음악 목록 ("music")
-        presentation::MusicDef ReadMusic(const nlohmann::json& root)
-        {
-            presentation::MusicDef def;
-            const auto it = root.find("music");
-            if (it == root.end() || !it->is_object()) return def;
-            const nlohmann::json& m = *it;
-
-            ReadRange(m, "gapSec", def.gapMinSec, def.gapMaxSec);
-            def.firstDelaySec = std::max(0.0f, m.value("firstDelaySec", def.firstDelaySec));
-            def.fadeSec = std::max(0.1f, m.value("fadeSec", def.fadeSec));
-            for (const nlohmann::json& t : m.value("tracks", nlohmann::json::array()))
-            {
-                presentation::MusicTrackDef track;
-                track.file = t.at("file").get<std::string>();
-                track.time = ParseSoundTime(t.value("time", std::string("always")));
-                track.volume = std::clamp(t.value("volume", track.volume), 0.0f, 1.0f);
-                def.tracks.push_back(std::move(track));
-            }
-            return def;
-        }
-
+        // 소리 목록(assets/data/sounds.json) → 효과음 등록 + 앰비언트 루프 + 배경음악. 없거나 깨졌으면 소리 없이 계속
         void LoadSounds(platform::Audio& audio, presentation::SoundScape& soundscape, presentation::MusicPlayer& music)
         {
             if (!audio.IsReady()) return;
-            const auto json = core::ReadJson(core::PathFromUtf8(core::AssetPath("data/sounds.json")));
-            if (!json)
+            presentation::SoundDefs defs;
+            std::vector<std::string> warnings;
+            const bool ok = data::LoadSoundDefs(core::PathFromUtf8(core::AssetPath("data/sounds.json")), defs, warnings);
+            for (const std::string& w : warnings) SDL_Log("[audio] sounds.json %s", w.c_str());
+            if (!ok)
             {
-                // 파일이 없거나 JSON 문법이 깨졌다 (쉼표 하나만 빠져도 소리가 전부 안 난다)
                 SDL_Log("[audio] sounds.json missing or invalid JSON -> no sound");
                 return;
             }
 
             int loaded = 0;
-            std::vector<presentation::AmbientDef> ambient;
-            // 항목마다 따로 읽는다: 한 항목이 틀려도 (그 소리만 빠지고) 뒤 항목들은 그대로 읽히게
-            for (const nlohmann::json& s : json->value("sfx", nlohmann::json::array()))
+            for (const presentation::SfxDef& sfx : defs.sfx)
             {
-                try
+                if (audio.LoadSound(sfx.id, core::AssetPath(sfx.file), sfx.volume, sfx.minGapSec, sfx.then, sfx.thenDelaySec))
                 {
-                    if (audio.LoadSound(s.at("id").get<std::string>(), core::AssetPath(s.at("file").get<std::string>()),
-                            s.value("volume", 1.0f), s.value("minGapSec", 0.1),
-                            s.value("then", std::string{}), s.value("thenDelaySec", 0.0)))   // 끝나면 이어서 낼 소리
-                    {
-                        ++loaded;
-                    }
-                }
-                catch (const nlohmann::json::exception& e)
-                {
-                    SDL_Log("[audio] sounds.json sfx entry skipped: %s", e.what());
+                    ++loaded;
                 }
             }
-            for (const nlohmann::json& a : json->value("ambient", nlohmann::json::array()))
-            {
-                try
-                {
-                    presentation::AmbientDef def;
-                    def.id = a.value("id", std::string{});
-                    // "file": 하나 / "files": 여럿 (한 번씩 골라서 튼다). "file"에 목록을 써도 받아 준다
-                    const nlohmann::json& files = a.contains("files") ? a.at("files") : a.at("file");
-                    if (files.is_array()) def.files = files.get<std::vector<std::string>>();
-                    else                  def.files.push_back(files.get<std::string>());
-                    ReadRange(a, "gapSec", def.gapMinSec, def.gapMaxSec);   // 한 번 튼 뒤 다음까지 쉬는 시간
-                    def.volume = std::clamp(a.value("volume", def.volume), 0.0f, 1.0f);
-                    def.anchor = ParseAnchor(a.value("anchor", std::string("global")));
-                    def.offset = a.value("offset", def.offset);
-                    def.radius = std::max(1.0f, a.value("radius", def.radius));
-                    def.time = ParseSoundTime(a.value("time", std::string("always")));
-                    def.flareBoost = std::max(0.0f, a.value("flareBoost", def.flareBoost));
-                    ambient.push_back(std::move(def));
-                }
-                catch (const nlohmann::json::exception& e)
-                {
-                    SDL_Log("[audio] sounds.json ambient entry '%s' skipped: %s",
-                        a.value("id", std::string("?")).c_str(), e.what());
-                }
-            }
-            soundscape.Init(audio, std::move(ambient));   // 파일이 있는 것만 루프가 된다
-
-            presentation::MusicDef musicDef;
-            try
-            {
-                musicDef = ReadMusic(*json);
-            }
-            catch (const nlohmann::json::exception& e)
-            {
-                SDL_Log("[audio] sounds.json music error: %s", e.what());
-            }
-            music.Init(audio, std::move(musicDef));        // 파일이 있는 곡만 남는다
+            soundscape.Init(audio, std::move(defs.ambient));   // 파일이 있는 것만 루프가 된다
+            music.Init(audio, std::move(defs.music));           // 파일이 있는 곡만 남는다
             SDL_Log("[audio] %d sound(s) loaded", loaded);
         }
 
@@ -320,7 +126,7 @@ namespace vc::app
             if (action.enlistMercenary >= 0 && camp.Enlist(action.enlistMercenary)) audio.Play("recruit");
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
             if (action.buyPerk >= 0 && camp.BuyPerk(action.buyPerk))            audio.Play("perk");
-            // becomeLegend는 장면까지 다시 만들어야 해서 Game::DrawPanel이 직접 처리
+            // becomeLegend는 장면까지 다시 만들어야 해서 Game::ApplyHudResult가 직접 처리
         }
     }
 

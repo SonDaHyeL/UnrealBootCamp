@@ -9,28 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "Presentation/Sound/SoundScape.h"   // SoundTime
+#include "Presentation/Sound/SoundDefs.h"
 
 namespace vc::platform { class Audio; }
 
 namespace vc::presentation
 {
-    struct MusicTrackDef
-    {
-        std::string file;              // assets 기준 경로
-        SoundTime time = SoundTime::Always;
-        float volume = 1.0f;           // 곡마다 크기 맞추기 (0~1)
-    };
-
-    struct MusicDef
-    {
-        std::vector<MusicTrackDef> tracks;
-        float gapMinSec = 30.0f;       // 곡이 끝나고 다음 곡까지 쉬는 시간 (무작위 범위)
-        float gapMaxSec = 180.0f;
-        float firstDelaySec = 8.0f;    // 켜고 나서 첫 곡까지
-        float fadeSec = 4.0f;          // 들어올 때 · 바뀔 때 서서히 커지고 작아지는 시간
-    };
-
     class MusicPlayer
     {
     public:
