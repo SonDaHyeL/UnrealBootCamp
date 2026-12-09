@@ -769,6 +769,23 @@ namespace vc::presentation
         return targets;
     }
 
+    bool StripScene::GetPortrait(int adventurerIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const
+    {
+        if (adventurerIndex < 0 || adventurerIndex >= static_cast<int>(m_views.size())) return false;
+        const AdventurerView& view = m_views[adventurerIndex];
+        const SpriteSheet* sheet = view.sprites[static_cast<int>(vc::sim::SpritePose::Idle)].sheet;
+        if (!sheet || !sheet->GetTexture()) return false;
+
+        constexpr float kFace = 16.0f;
+        const float frameW = static_cast<float>(sheet->GetFrameWidth());
+        const float frameH = static_cast<float>(sheet->GetFrameHeight());
+        const float top = std::min(static_cast<float>(sheet->GetTopRow()), std::max(0.0f, frameH - kFace));
+        outTexture = sheet->GetTexture();
+        outSrc = { std::max(0.0f, (frameW - kFace) * 0.5f), top, std::min(kFace, frameW), std::min(kFace, frameH) };
+        outTint = view.tint;   // 대체 그림이면 직업 색
+        return true;
+    }
+
     bool StripScene::SitOnSeat(int index, int seat)
     {
         if (index < 0 || index >= static_cast<int>(m_views.size()) || seat < 0 || seat >= kSeatCount) return false;

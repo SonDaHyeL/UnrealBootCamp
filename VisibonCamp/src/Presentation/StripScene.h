@@ -127,6 +127,8 @@ namespace vc::presentation
         bool GetRelicShelfScreenX(float& outX) const;   // 진열대가 없으면 (유물을 아직 못 찾음) false
         // 모험가의 지금 화면 x (그림 가운데). 원정을 떠나 화면 밖(Away)이면 false
         bool GetAdventurerScreenX(int adventurerIndex, float& outX) const;
+        // 패널에 쓸 얼굴 그림: 서 있기(대기) 그림 첫 칸의 위쪽 가운데 16x16 (머리 꼭대기부터). 그림이 없으면 false
+        bool GetPortrait(int adventurerIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
 
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };

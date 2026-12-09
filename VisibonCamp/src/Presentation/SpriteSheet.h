@@ -37,10 +37,15 @@ namespace vc::presentation
         // 테두리: 그림 모양대로 도트 한 칸 바깥에 color로. 원래 그림보다 "먼저" 그려야 한다 (그림이 안쪽을 덮는다)
         void DrawOutline(SDL_Renderer* renderer, int frame, float x, float y, float scale, bool flip, SDL_Color color) const;
 
+        SDL_Texture* GetTexture() const { return m_texture; }   // ImGui에 그릴 때 (얼굴 그림)
+        int GetTopRow() const { return m_topRow; }              // 첫 칸에서 그림이 시작하는 맨 윗줄 (머리 꼭대기)
+
     private:
-        static SDL_Texture* CreateSilhouette(SDL_Renderer* renderer, SDL_Surface* source);   // 보이는 곳 = 흰색
+        // 보이는 곳 = 흰색. outTopRow = 첫 칸(폭 firstFrameW)의 맨 윗줄
+        static SDL_Texture* CreateSilhouette(SDL_Renderer* renderer, SDL_Surface* source, int firstFrameW, int& outTopRow);
 
         SDL_Texture* m_texture = nullptr;
+        int m_topRow = 0;
         SDL_Texture* m_outline = nullptr;   // 흰 그림자 (DrawOutline)
         int m_frameW = 0;
         int m_frameH = 0;

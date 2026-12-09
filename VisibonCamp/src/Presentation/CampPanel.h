@@ -68,7 +68,8 @@ namespace vc::presentation
     struct CampPanelState
     {
         int selectedAdventurer = 0;
-        std::vector<int> party;    // 체크한 모험가들 (체크한 순서 = 첫 번째가 리더)
+        std::vector<int> party;    // 파티 칸에 넣은 모험가들 (칸 순서 = 첫 번째가 리더)
+        int hoverPartyMember = -1; // 지난 프레임에 마우스가 올라가 있던 파티 칸의 모험가 (목록에 관계 표시)
         int selectedRegion = 0;
         std::size_t lastJournalSize = 0;          // 일지 쪽지가 마지막으로 본 줄 수 (새 줄이 오면 맨 아래로)
         std::size_t journalWindowLastSize = 0;    // 일지 창이 마지막으로 본 줄 수 (0으로 두면 열 때 맨 아래로)
@@ -85,8 +86,17 @@ namespace vc::presentation
         std::map<int, NoteOptions> noteOptions;   // 쪽지 번호 → 고정 · 접기
     };
 
-    // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출
-    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now);
+    // 모험가 얼굴 그림 (원정 쪽 인원 목록 · 파티 칸). texture가 없으면 직업 첫 글자로 대신한다
+    struct Portrait
+    {
+        SDL_Texture* texture = nullptr;
+        SDL_FRect src{};                        // 텍스처에서 잘라낼 곳 (픽셀)
+        SDL_Color tint{ 255, 255, 255, 255 };   // 곱할 색
+    };
+
+    // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출. portraits[모험가 번호] = 얼굴
+    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
+        const std::vector<Portrait>& portraits);
 
     // ── 설정 창 (톱니바퀴 버튼). ImGui::Begin() ~ ImGui::End() 사이에서. 바꾸면 바로 적용 · 저장. [접기]를 누르면 true ──
     bool DrawSettingsWindow(DisplaySettings& display, float currentHour);

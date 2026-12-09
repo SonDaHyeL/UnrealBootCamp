@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <iterator>   // std::size
+#include <cmath>
 #include <cstdarg>
 #include <initializer_list>
 #include <string>
@@ -292,7 +293,7 @@ namespace vc::presentation
             }
             else if (state.party.empty())
             {
-                TextDisabledWrapped("함께 떠날 모험가를 체크하세요. (최대 %d명, 처음 체크한 사람이 리더)", kMaxPartySize);
+                TextDisabledWrapped("함께 떠날 모험가를 파티에 넣으세요. (최대 %d명, 첫 번째가 리더)", kMaxPartySize);
             }
             else if (std::all_of(state.party.begin(), state.party.end(),
                 [&](int i) { return camp.GetAdventurer(i).mercenary; }))
@@ -1476,6 +1477,371 @@ namespace vc::presentation
         constexpr float kNoteMargin = 4.0f;     // 화면 가장자리 여백
 
         // 시설 데이터의 page → 그릴 내용 (좁은 화면용)
+        // ─────────────────────────── 페이지: 원정 (큰 책) ───────────────────────────
+        // 왼쪽 = 인원 목록 (얼굴 · 이름 · 상태), 오른쪽 = 원정지 + 파티 칸 4개 + 출발.
+        // 목록에서 끌어 칸에 놓는다 (두 번 누르면 빈 칸에). 칸끼리 끌면 자리 바꾸기 (1번 칸 = 리더),
+        // 칸에서 목록으로 끌어내거나 오른쪽 클릭하면 뺀다. 칸에 마우스를 올리면 목록에 그 사람과의 관계가 뜬다
+
+        constexpr const char* kPartyPayload = "VC_PARTY";
+        struct PartyDrag
+        {
+            int adventurer = -1;
+            int fromSlot = -1;   // -1 = 목록에서
+        };
+
+        const PartyDrag* DraggedPartyMember()
+        {
+            const ImGuiPayload* payload = ImGui::GetDragDropPayload();
+            return (payload && payload->IsDataType(kPartyPayload)) ? static_cast<const PartyDrag*>(payload->Data) : nullptr;
+        }
+
+        // 파티에 넣을 수 있나: 쉬는 중이고, 계약 전 용병이 아니면
+        bool CanJoinParty(const Camp& camp, int index)
+        {
+            const Adventurer& a = camp.GetAdventurer(index);
+            return a.state == AdventurerState::Resting && !(a.mercenary && !a.contracted);
+        }
+
+        int PartySlotOf(const CampPanelState& state, int index)
+        {
+            const auto it = std::find(state.party.begin(), state.party.end(), index);
+            return it == state.party.end() ? -1 : static_cast<int>(it - state.party.begin());
+        }
+
+        // who를 slot번 칸에 놓는다. 이미 파티에 있으면 자리 바꾸기, 칸에 다른 사람이 있으면 그 사람은 목록으로
+        void PlaceInParty(CampPanelState& state, int who, int slot)
+        {
+            const int from = PartySlotOf(state, who);
+            const int size = static_cast<int>(state.party.size());
+            if (from >= 0)
+            {
+                if (slot < size) std::swap(state.party[from], state.party[slot]);
+                else { state.party.erase(state.party.begin() + from); state.party.push_back(who); }   // 빈 칸으로 = 맨 뒤
+                return;
+            }
+            if (slot < size) state.party[slot] = who;
+            else if (size < kMaxPartySize) state.party.push_back(who);
+        }
+
+        // 얼굴 그림 (없으면 이름 첫 글자 칸). dim = 흐리게 (지금 데려갈 수 없는 사람)
+        void DrawFace(ImDrawList* dl, const Portrait* portrait, ImVec2 p0, float size, bool dim, const std::string& name)
+        {
+            const ImVec2 p1(p0.x + size, p0.y + size);
+            dl->AddRectFilled(p0, p1, IM_COL32(205, 184, 142, 255), 3.0f);
+            if (portrait && portrait->texture)
+            {
+                float tw = 1.0f;
+                float th = 1.0f;
+                SDL_GetTextureSize(portrait->texture, &tw, &th);
+                const SDL_FRect& s = portrait->src;
+                const ImU32 col = IM_COL32(portrait->tint.r, portrait->tint.g, portrait->tint.b, dim ? 120 : 255);
+                // ImGui 백엔드는 그리는 텍스처의 확대 방식을 바꿔 놓는다 (기본 = 부드럽게).
+                // 이 텍스처는 장면의 모험가 그림과 같은 것이라, 도트 그대로(가장 가까운 픽셀)로 그리고 다시 되돌린다
+                const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
+                if (io.DrawCallback_SetSamplerNearest) dl->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
+                dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(portrait->texture)), p0, p1,
+                    ImVec2(s.x / tw, s.y / th), ImVec2((s.x + s.w) / tw, (s.y + s.h) / th), col);
+                if (io.DrawCallback_SetSamplerLinear) dl->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
+            }
+            else
+            {
+                const std::string glyph = FirstGlyph(name);
+                const ImVec2 gs = ImGui::CalcTextSize(glyph.c_str());
+                dl->AddText(ImVec2((p0.x + p1.x - gs.x) * 0.5f, (p0.y + p1.y - gs.y) * 0.5f),
+                    IM_COL32(90, 64, 40, dim ? 120 : 255), glyph.c_str());
+            }
+            dl->AddRect(p0, p1, IM_COL32(140, 104, 64, 255), 3.0f);
+        }
+
+        // 한 줄 글. 폭(width)에 다 들어가면 그대로, 넘치면 전광판처럼 왼쪽으로 흐른다
+        // (처음에 잠깐 멈춰 있다가 흐르고, 끝나면 간격을 두고 같은 글이 뒤따라 들어온다)
+        void MarqueeText(ImDrawList* dl, ImVec2 pos, float width, ImU32 color, const std::string& text)
+        {
+            const float textW = ImGui::CalcTextSize(text.c_str()).x;
+            if (textW <= width || width <= 0.0f)
+            {
+                dl->AddText(pos, color, text.c_str());
+                return;
+            }
+
+            constexpr float kSpeed = 25.0f;   // px / 초
+            constexpr float kPause = 1.5f;    // 처음 자리에서 멈춰 있는 시간 (초)
+            const float gap = ImGui::GetFontSize() * 2.0f;          // 글 끝과 다음 글 머리 사이
+            const float loop = textW + gap;                         // 한 바퀴에 움직이는 거리
+            const float cycle = kPause + loop / kSpeed;
+            const float t = static_cast<float>(std::fmod(ImGui::GetTime(), static_cast<double>(cycle)));
+            const float offset = std::floor(std::max(0.0f, t - kPause) * kSpeed);   // 도트 글씨가 번지지 않게 정수 px
+
+            dl->PushClipRect(pos, ImVec2(pos.x + width, pos.y + ImGui::GetTextLineHeight()), true);
+            dl->AddText(ImVec2(pos.x - offset, pos.y), color, text.c_str());
+            dl->AddText(ImVec2(pos.x - offset + loop, pos.y), color, text.c_str());
+            dl->PopClipRect();
+        }
+
+        // 끄는 동안 마우스를 따라다니는 그림: 얼굴 + 이름
+        void DrawDragPreview(const Camp& camp, const std::vector<Portrait>& portraits, int who)
+        {
+            const float face = 32.0f;
+            const ImVec2 p0 = ImGui::GetCursorScreenPos();
+            DrawFace(ImGui::GetWindowDrawList(), who < static_cast<int>(portraits.size()) ? &portraits[who] : nullptr,
+                p0, face, false, camp.GetAdventurer(who).name);
+            ImGui::Dummy(ImVec2(face, face));
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(camp.GetAdventurer(who).name.c_str());
+        }
+
+        // 마우스를 올린 사람의 자세한 정보 (능력치 · 피로 · 전리품)
+        void AdventurerTooltip(const Camp& camp, int i, TimeSec now)
+        {
+            const Adventurer& a = camp.GetAdventurer(i);
+            ImGui::BeginTooltip();
+            ImGui::Text("%s — %s", a.name.c_str(), ShortStatus(camp, i, now).c_str());
+            ImGui::TextDisabled("%s", StatsText(camp.GetEffectiveStats(i)).c_str());
+            const int penalty = camp.GetFatiguePenalty(i);
+            if (penalty > 0) ImGui::TextDisabled("피로 %d · 출발 시 능력치 -%d", static_cast<int>(a.fatigue), penalty);
+            else ImGui::TextDisabled("피로 %d", static_cast<int>(a.fatigue));
+            if (a.state == AdventurerState::Returned)
+                ImGui::TextDisabled("전리품 주머니: %s (캠프에서 눌러 정리)", a.pendingLoot.Describe().c_str());
+            ImGui::EndTooltip();
+        }
+
+        void DrawRoster(const Camp& camp, CampPanelState& state, TimeSec now, const std::vector<Portrait>& portraits)
+        {
+            const float face = 32.0f;
+            const float lineH = ImGui::GetTextLineHeight();
+            const float rowH = std::max(face, lineH * 2.0f) + 4.0f;
+            const int hover = state.hoverPartyMember;
+            if (hover >= 0) ImGui::TextColored(kGreen, "%s와(과)의 관계", camp.GetAdventurer(hover).name.c_str());
+            else ImGui::TextDisabled("인원 · 끌어서 파티에");
+            ImGui::Separator();
+
+            for (int i = 0; i < camp.GetAdventurerCount(); ++i)
+            {
+                const Adventurer& a = camp.GetAdventurer(i);
+                const JobDef* job = camp.GetData().FindJob(a.job);
+                const bool available = CanJoinParty(camp, i);
+                const int slot = PartySlotOf(state, i);
+
+                ImGui::PushID(i);
+                const ImVec2 rowPos = ImGui::GetCursorScreenPos();
+                const float rowW = ImGui::GetContentRegionAvail().x;
+                if (ImGui::Selectable("##row", hover == i, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(rowW, rowH)))
+                {
+                    state.selectedAdventurer = i;
+                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && available && slot < 0)
+                    {
+                        PlaceInParty(state, i, static_cast<int>(state.party.size()));   // 빈 칸에
+                    }
+                }
+                if (ImGui::IsItemHovered() && !DraggedPartyMember()) AdventurerTooltip(camp, i, now);
+                if (available && ImGui::BeginDragDropSource())
+                {
+                    const PartyDrag drag{ i, slot };
+                    ImGui::SetDragDropPayload(kPartyPayload, &drag, sizeof(drag));
+                    DrawDragPreview(camp, portraits, i);
+                    ImGui::EndDragDropSource();
+                }
+
+                // 줄 내용: 얼굴 | 이름 (직업) / 상태 | 오른쪽: 관계 또는 파티 번호
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+                const bool dim = !available || slot >= 0;
+                DrawFace(dl, i < static_cast<int>(portraits.size()) ? &portraits[i] : nullptr,
+                    ImVec2(rowPos.x + 2.0f, rowPos.y + (rowH - face) * 0.5f), face, dim, a.name);
+                const float textX = rowPos.x + face + 10.0f;
+                const float textY = rowPos.y + (rowH - lineH * 2.0f) * 0.5f;
+                const ImU32 ink = ImGui::GetColorU32(dim ? ImGuiCol_TextDisabled : ImGuiCol_Text);
+                const std::string title = a.name + " (" + (job ? job->name : std::string("?")) + ")";
+                dl->AddText(ImVec2(textX, textY), ink, title.c_str());
+                dl->AddText(ImVec2(textX, textY + lineH), ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                    ShortStatus(camp, i, now).c_str());
+
+                std::string tag;
+                ImU32 tagColor = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+                if (hover >= 0 && hover != i)
+                {
+                    const RelationLevelDef& level = camp.GetData().relationLevels[camp.GetRelationLevel(hover, i)];
+                    tag = level.partyBonus > 0 ? level.name + " · +" + std::to_string(level.partyBonus) : level.name;
+                    if (level.partyBonus > 0) tagColor = ImGui::GetColorU32(kGreen);
+                }
+                else if (slot >= 0)
+                {
+                    tag = slot == 0 ? "파티 · 리더" : "파티 " + std::to_string(slot + 1) + "번";
+                    tagColor = ImGui::GetColorU32(kGold);
+                }
+                if (!tag.empty())
+                {
+                    const ImVec2 ts = ImGui::CalcTextSize(tag.c_str());
+                    dl->AddText(ImVec2(rowPos.x + rowW - ts.x - 6.0f, rowPos.y + (rowH - ts.y) * 0.5f), tagColor, tag.c_str());
+                }
+                ImGui::PopID();
+            }
+        }
+
+        // 파티 칸 4개 (세로로). 이번 프레임에 마우스가 올라간 칸의 사람을 돌려준다 (없으면 -1)
+        int DrawPartySlots(const Camp& camp, CampPanelState& state, const std::vector<Portrait>& portraits)
+        {
+            const float face = 32.0f;
+            const float rowH = face + 4.0f;
+            const PartyDrag* dragging = DraggedPartyMember();
+            int hovered = -1;
+            int removeSlot = -1;
+
+            for (int k = 0; k < kMaxPartySize; ++k)
+            {
+                const int who = k < static_cast<int>(state.party.size()) ? state.party[k] : -1;
+                ImGui::PushID(k);
+                ImGui::InvisibleButton("slot", ImVec2(ImGui::GetContentRegionAvail().x, rowH));
+                const ImVec2 p0 = ImGui::GetItemRectMin();
+                const ImVec2 p1 = ImGui::GetItemRectMax();
+                const bool itemHovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+                ImDrawList* dl = ImGui::GetWindowDrawList();
+
+                // 바탕 + 테두리 (끄는 중이면 놓을 칸을 초록으로)
+                dl->AddRectFilled(p0, p1, who >= 0 ? IM_COL32(222, 204, 164, 255) : IM_COL32(208, 190, 150, 160), 4.0f);
+                ImU32 border = IM_COL32(140, 104, 64, who >= 0 ? 255 : 150);
+                float thickness = 1.0f;
+                if (dragging)
+                {
+                    border = itemHovered ? IM_COL32(40, 130, 40, 255) : IM_COL32(70, 140, 70, 170);
+                    thickness = 2.0f;
+                }
+                dl->AddRect(p0, p1, border, 4.0f, 0, thickness);
+
+                dl->PushClipRect(p0, ImVec2(p1.x - 4.0f, p1.y), true);   // 긴 능력치 줄이 칸 밖으로 넘치지 않게
+                const float lineH = ImGui::GetTextLineHeight();
+                const std::string number = k == 0 ? "리더" : std::to_string(k + 1);
+                const ImVec2 ns = ImGui::CalcTextSize(number.c_str());
+                const float numberW = std::max(ns.x, ImGui::CalcTextSize("리더").x);
+                dl->AddText(ImVec2(p0.x + 8.0f + (numberW - ns.x) * 0.5f, p0.y + (rowH - lineH) * 0.5f),
+                    k == 0 ? ImGui::GetColorU32(kGold) : ImGui::GetColorU32(ImGuiCol_TextDisabled), number.c_str());
+                const float faceX = p0.x + 16.0f + numberW;
+
+                if (who >= 0)
+                {
+                    const Adventurer& a = camp.GetAdventurer(who);
+                    const JobDef* job = camp.GetData().FindJob(a.job);
+                    DrawFace(dl, who < static_cast<int>(portraits.size()) ? &portraits[who] : nullptr,
+                        ImVec2(faceX, p0.y + (rowH - face) * 0.5f), face, false, a.name);
+                    const std::string title = a.name + " (" + (job ? job->name : std::string("?")) + ")";
+                    const float textX = faceX + face + 8.0f;
+                    const float textY = p0.y + (rowH - lineH * 2.0f) * 0.5f;
+                    const float textW = p1.x - 8.0f - textX;   // 칸 오른쪽 끝까지
+                    MarqueeText(dl, ImVec2(textX, textY), textW, ImGui::GetColorU32(ImGuiCol_Text), title);
+                    MarqueeText(dl, ImVec2(textX, textY + lineH), textW, ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                        StatsText(camp.GetEffectiveStats(who)));
+
+                    if (itemHovered && !dragging) hovered = who;
+                    if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) removeSlot = k;   // 오른쪽 클릭 = 빼기
+                    if (ImGui::BeginDragDropSource())
+                    {
+                        const PartyDrag drag{ who, k };
+                        ImGui::SetDragDropPayload(kPartyPayload, &drag, sizeof(drag));
+                        DrawDragPreview(camp, portraits, who);
+                        ImGui::EndDragDropSource();
+                    }
+                }
+                else
+                {
+                    const char* hint = "비어 있음";
+                    dl->AddText(ImVec2(faceX, p0.y + (rowH - lineH) * 0.5f), IM_COL32(140, 118, 88, 255), hint);
+                }
+                dl->PopClipRect();
+
+                if (ImGui::BeginDragDropTarget())
+                {
+                    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPartyPayload))
+                    {
+                        const PartyDrag drag = *static_cast<const PartyDrag*>(payload->Data);
+                        if (drag.fromSlot != k) PlaceInParty(state, drag.adventurer, k);
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ImGui::PopID();
+            }
+
+            if (removeSlot >= 0 && removeSlot < static_cast<int>(state.party.size()))
+            {
+                state.party.erase(state.party.begin() + removeSlot);
+            }
+            return hovered;
+        }
+
+        void DrawExpeditionBookPage(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action,
+            const std::vector<Portrait>& portraits)
+        {
+            SanitizeExpeditionState(camp, state);
+            if (camp.IsBossDefeated())
+            {
+                ImGui::TextColored(kGold, "★ 용을 쓰러뜨렸다! 캠프에 전설이 시작되었다.");
+                ImGui::Separator();
+            }
+
+            const float spacing = ImGui::GetStyle().ItemSpacing.x;
+            const float rosterW = std::floor((ImGui::GetContentRegionAvail().x - spacing) * 0.5f);
+
+            // ── 왼쪽: 인원 목록. 파티 칸에서 여기로 끌어내면 뺀다 ──
+            ImGui::BeginChild("roster", ImVec2(rosterW, 0.0f), ImGuiChildFlags_Borders);
+            DrawRoster(camp, state, now, portraits);
+            ImGui::EndChild();
+            if (const PartyDrag* drag = DraggedPartyMember(); drag && drag->fromSlot >= 0 && ImGui::BeginDragDropTarget())
+            {
+                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPartyPayload))
+                {
+                    const PartyDrag dropped = *static_cast<const PartyDrag*>(payload->Data);
+                    std::erase(state.party, dropped.adventurer);
+                }
+                ImGui::EndDragDropTarget();
+            }
+
+            // ── 오른쪽: 원정지 · 파티 칸 · 출발 ──
+            ImGui::SameLine();
+            ImGui::BeginChild("party", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
+            const bool slotsFull = static_cast<int>(camp.GetExpeditions().size()) >= camp.GetMaxExpeditions();
+            // 원정지: [콤보] 원정 n/m + 정보 한 줄 (자리가 좁아 완주 횟수는 마우스를 올리면)
+            const std::string count = "원정 " + std::to_string(camp.GetExpeditions().size()) + " / " +
+                std::to_string(camp.GetMaxExpeditions());
+            const Region& region = camp.GetRegion(state.selectedRegion);
+            ImGui::BeginDisabled(slotsFull);
+            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(count.c_str()).x - spacing);
+            if (ImGui::BeginCombo("##region", region.name.c_str()))
+            {
+                for (int i = 0; i < camp.GetRegionCount(); ++i)
+                {
+                    ImGui::PushID(1000 + i);
+                    if (!camp.IsRegionUnlocked(i))
+                    {
+                        ImGui::BeginDisabled();
+                        ImGui::Selectable(("[잠김] " + camp.GetRegion(i).name).c_str(), false);
+                        ImGui::EndDisabled();
+                        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                            ImGui::SetTooltip("%s", RegionLockText(camp, i).c_str());
+                    }
+                    else if (ImGui::Selectable(camp.GetRegion(i).name.c_str(), state.selectedRegion == i))
+                    {
+                        state.selectedRegion = i;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", count.c_str());
+            if (region.isBoss) ImGui::TextColored(kGold, "최종 원정 · %d명 이상", region.minPartySize);
+            TextDisabledWrapped("%s · 난이도 %d · 특산 %s · 요구 %s",
+                FormatDuration(camp.GetExpeditionDuration(state.selectedRegion)).c_str(), region.difficulty,
+                GetResourceName(region.specialty), RegionFocusText(region).c_str());
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("완주 %d회", camp.GetRegionClears(state.selectedRegion));
+            ImGui::Separator();
+
+            state.hoverPartyMember = DrawPartySlots(camp, state, portraits);
+            ImGui::Spacing();
+            DrawDepartSection(camp, state, action);
+            ImGui::EndChild();
+        }
+
         void DrawNotePage(NotePage page, const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action)
         {
             switch (page)
@@ -1639,7 +2005,7 @@ namespace vc::presentation
 
     // ─────────────────────────── 공개 함수 ───────────────────────────
 
-    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now)
+    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now, const std::vector<Portrait>& portraits)
     {
         PanelAction action;
         DrawParchmentBackground();
@@ -1661,7 +2027,7 @@ namespace vc::presentation
         ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
         switch (state.tab)
         {
-        case PanelTab::Expedition: DrawExpeditionPage(camp, state, now, action, true); break;
+        case PanelTab::Expedition: DrawExpeditionBookPage(camp, state, now, action, portraits); break;
         case PanelTab::Companions:
             if (state.companionsPage == 0)
             {

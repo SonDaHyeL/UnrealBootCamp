@@ -984,8 +984,14 @@ namespace vc::app
         if (ImGui::Begin("모닥불 캠프", nullptr, flags))
         {
             const presentation::PanelTab tabBefore = m_panelState.tab;
+            std::vector<presentation::Portrait> portraits(m_camp.GetAdventurerCount());   // 원정 쪽 얼굴 그림
+            for (int i = 0; i < static_cast<int>(portraits.size()); ++i)
+            {
+                presentation::Portrait& p = portraits[i];
+                if (!m_scene.GetPortrait(i, p.texture, p.src, p.tint)) p.texture = nullptr;
+            }
             const presentation::PanelAction action =
-                presentation::DrawCampPanel(m_camp, m_panelState, nowSec);
+                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, portraits);
             if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
             if (action.closePanel)

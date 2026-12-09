@@ -27,7 +27,7 @@ namespace vc::presentation
             SDL_DestroySurface(loaded);
             return false;
         }
-        m_outline = CreateSilhouette(renderer, loaded);   // 실패해도 그림은 그대로 (윤곽선만 안 나온다)
+        m_outline = CreateSilhouette(renderer, loaded, frameW > 0 ? frameW : loaded->w, m_topRow);   // 실패해도 그림은 그대로 (윤곽선만 안 나온다)
         SDL_DestroySurface(loaded);
 
         // 도트가 흐려지지 않게 "가장 가까운 픽셀"로 확대 (안 하면 3배 확대 시 뭉개짐)
@@ -64,9 +64,12 @@ namespace vc::presentation
         m_frameCount = 0;
     }
 
-    SDL_Texture* SpriteSheet::CreateSilhouette(SDL_Renderer* renderer, SDL_Surface* source)
+    SDL_Texture* SpriteSheet::CreateSilhouette(SDL_Renderer* renderer, SDL_Surface* source, int firstFrameW, int& outTopRow)
     {
         // 보이는 픽셀(알파 > 0)은 불투명한 흰색, 나머지는 투명. 색은 그릴 때 곱해서 입힌다
+        // 겸사겸사 첫 칸에서 그림이 시작하는 맨 윗줄도 찾는다 (얼굴 그림을 자를 때)
+        outTopRow = 0;
+        bool topFound = false;
         SDL_Surface* mask = SDL_ConvertSurface(source, SDL_PIXELFORMAT_RGBA32);
         if (!mask) return nullptr;
         if (SDL_LockSurface(mask))
@@ -78,6 +81,11 @@ namespace vc::presentation
                 {
                     Uint8* p = row + x * 4;   // RGBA32 = 메모리 순서 R, G, B, A
                     const bool visible = p[3] > 0;
+                    if (visible && !topFound && x < firstFrameW)
+                    {
+                        outTopRow = y;
+                        topFound = true;
+                    }
                     p[0] = p[1] = p[2] = 255;
                     p[3] = visible ? 255 : 0;
                 }
@@ -132,6 +140,8 @@ namespace vc::presentation
             x, y,
             m_frameW * scale, m_frameH * scale };
 
+        // 패널(ImGui)이 같은 텍스처로 얼굴을 그리면 확대 방식이 바뀔 수 있어서, 그릴 때마다 도트 그대로로
+        SDL_SetTextureScaleMode(m_texture, SDL_SCALEMODE_NEAREST);
         SDL_RenderTextureRotated(renderer, m_texture, &src, &dst,
             0.0, nullptr,
             flip ? SDL_FLIP_HORIZONTAL : SDL_FLIP_NONE);
