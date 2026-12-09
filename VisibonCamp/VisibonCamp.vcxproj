@@ -168,6 +168,7 @@
     <ClCompile Include="src\Presentation\SoundScape.cpp" />
     <ClCompile Include="src\Presentation\MusicPlayer.cpp" />
     <ClCompile Include="src\Presentation\ResourceTab.cpp" />
+    <ClCompile Include="src\Presentation\Hud.cpp" />
     <ClCompile Include="src\Presentation\StripScene.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\CampRelations.cpp" />
@@ -192,6 +193,8 @@
     <ClInclude Include="src\Presentation\SoundScape.h" />
     <ClInclude Include="src\Presentation\MusicPlayer.h" />
     <ClInclude Include="src\Presentation\ResourceTab.h" />
+    <ClInclude Include="src\Presentation\Hud.h" />
+    <ClInclude Include="src\Presentation\ArtDefs.h" />
     <ClInclude Include="src\Presentation\StripScene.h" />
     <ClInclude Include="src\Simulation\Camp.h" />
     <ClInclude Include="src\Simulation\Events.h" />

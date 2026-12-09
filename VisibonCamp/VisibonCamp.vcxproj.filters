@@ -68,6 +68,7 @@
     <ClCompile Include="src\Presentation\SoundScape.cpp" />
     <ClCompile Include="src\Presentation\MusicPlayer.cpp" />
     <ClCompile Include="src\Presentation\ResourceTab.cpp" />
+    <ClCompile Include="src\Presentation\Hud.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\Platform\StripWindow.h">
@@ -127,6 +128,8 @@
     <ClInclude Include="src\Presentation\SoundScape.h" />
     <ClInclude Include="src\Presentation\MusicPlayer.h" />
     <ClInclude Include="src\Presentation\ResourceTab.h" />
+    <ClInclude Include="src\Presentation\Hud.h" />
+    <ClInclude Include="src\Presentation\ArtDefs.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

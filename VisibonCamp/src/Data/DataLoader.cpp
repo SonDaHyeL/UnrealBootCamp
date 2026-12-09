@@ -79,9 +79,11 @@ namespace vc::data
         }
     }
 
-    bool LoadGameData(const std::filesystem::path& dataDir, GameData& out, std::string& error)
+    bool LoadGameData(const std::filesystem::path& dataDir, GameData& out, presentation::ArtDefs& outArt, std::string& error)
     {
+        using presentation::SpritePose;
         GameData data;   // 다 읽을 때까지는 지역 변수에
+        presentation::ArtDefs art;
         try
         {
             // ── 직업 ──
@@ -95,21 +97,23 @@ namespace vc::data
                 def.description = jj.value("description", std::string{});
                 def.starterName = jj.value("starter", std::string{});
                 def.recruitable = jj.value("recruitable", true);
+                presentation::JobArt jobArt;
                 if (jj.contains("tint"))   // [r, g, b]
                 {
                     const json& t = jj.at("tint");
-                    for (int c = 0; c < 3; ++c) def.tint[c] = static_cast<std::uint8_t>(std::clamp(t.at(c).get<int>(), 0, 255));
+                    for (int c = 0; c < 3; ++c) jobArt.tint[c] = static_cast<std::uint8_t>(std::clamp(t.at(c).get<int>(), 0, 255));
                 }
                 {
                     const json& s = jj.at("sprites");   // 자세별 그림 (없는 자세는 걷기 그림으로)
-                    def.sprites[static_cast<int>(SpritePose::Walk)] = s.value("walk", std::string{});
-                    def.sprites[static_cast<int>(SpritePose::Rest)] = s.value("rest", std::string{});
-                    def.sprites[static_cast<int>(SpritePose::Idle)] = s.value("idle", std::string{});
+                    jobArt.sprites[static_cast<int>(SpritePose::Walk)] = s.value("walk", std::string{});
+                    jobArt.sprites[static_cast<int>(SpritePose::Rest)] = s.value("rest", std::string{});
+                    jobArt.sprites[static_cast<int>(SpritePose::Idle)] = s.value("idle", std::string{});
                 }
                 const json& s = jj.at("stats");
                 def.baseStats = Stats{ s.at("might").get<int>(), s.at("cunning").get<int>(),
                                        s.at("intellect").get<int>(), s.at("vitality").get<int>() };
                 data.jobs.push_back(def);
+                art.jobs.push_back(jobArt);
             }
             if (data.jobs.empty()) throw std::runtime_error("직업이 하나도 없음");
             if (data.GetStarterCount() == 0) throw std::runtime_error("시작 모험가(starter)가 있는 직업이 하나도 없음");
@@ -237,9 +241,10 @@ namespace vc::data
                 def.value = effect.at("value").get<int>();
 
                 def.requiredStage = fj.value("requiredStage", 0);
-                def.interactive = fj.value("interactive", false);   // 띠에서 클릭 가능한 건물인가
-                def.artWidth = fj.value("artWidth", 32);              // 그림 폭 (도트)
-                if (def.artWidth < 8 || def.artWidth > 64)
+                presentation::FacilityArt facilityArt;
+                facilityArt.interactive = fj.value("interactive", false);   // 띠에서 클릭 가능한 건물인가
+                facilityArt.artWidth = fj.value("artWidth", 32);              // 그림 폭 (도트)
+                if (facilityArt.artWidth < 8 || facilityArt.artWidth > 64)
                 {
                     throw std::runtime_error("시설 " + def.id + "의 artWidth는 8~64");
                 }
@@ -249,8 +254,8 @@ namespace vc::data
                 {
                     throw std::runtime_error("시설 " + def.id + "의 side는 left 또는 right");
                 }
-                def.rightSide = (side == "right");
-                def.flipArt = fj.value("flip", false);
+                facilityArt.rightSide = (side == "right");
+                facilityArt.flip = fj.value("flip", false);
                 def.storagePages = std::clamp(fj.value("storagePages", 0), 0, 9);   // 창고 확장 (쪽 수)
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
                 {
@@ -278,6 +283,7 @@ namespace vc::data
                 }
 
                 data.facilities.push_back(def);   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
+                art.facilities.push_back(facilityArt);
             }
 
 
@@ -289,7 +295,7 @@ namespace vc::data
                 def.id = lj.at("id").get<std::string>();
                 def.name = lj.at("name").get<std::string>();
                 def.description = lj.value("description", std::string{});
-                def.icon = lj.value("icon", def.id);
+                art.lootIcons.push_back(lj.value("icon", def.id));   // 그림 파일 이름 (없으면 id)
                 def.rarity = std::clamp(lj.value("rarity", 1), 1, 3);
                 def.price = std::max(0, lj.value("price", 1));
                 data.lootItems.push_back(def);
@@ -324,7 +330,7 @@ namespace vc::data
                 def.slot = LookUp(kSlotTable, qj.at("slot").get<std::string>(), "장비 부위");
                 def.tier = qj.value("tier", 1);
                 def.description = qj.value("description", std::string{});
-                def.icon = qj.value("icon", def.id);
+                art.equipmentIcons.push_back(qj.value("icon", def.id));   // 그림 파일 이름 (없으면 id)
                 def.cost = ParseBag(qj.at("cost"));
                 def.sellPrice = std::max(0, qj.value("sellPrice", def.cost[Resource::Gold] / 2));   // 기본: 제작비 금화의 절반
                 const json& b = qj.at("bonus");
@@ -657,6 +663,7 @@ namespace vc::data
         }
 
         out = std::move(data);
+        outArt = std::move(art);
         return true;
     }
 }

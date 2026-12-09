@@ -274,8 +274,6 @@ namespace vc::presentation
             return text.substr(0, std::min(len, text.size()));
         }
 
-        std::unordered_map<std::string, Portrait> g_equipmentIcons;   // SetEquipmentIcons로 받은 장비 · 전리품 그림
-
         constexpr int kLootFilter = kEquipSlotCount;   // 창고 고르기에서 "전리품" (장비 칸 번호 다음)
 
         // 칸에 든 아이템의 겉모습: 장비든 전리품이든 이름 · 색 등급 · 종류
@@ -322,9 +320,9 @@ namespace vc::presentation
 
         // 아이템 그림: 그림이 있으면 옅은 바탕 + 등급 색 테두리 위에 도트 그대로 (정수 배로 키워 가운데),
         // 없으면 등급 색 네모 + 가운데 첫 글자
-        void DrawItemIcon(ImDrawList* dl, const ItemLook& look, ImVec2 p0, ImVec2 p1)
+        void DrawItemIcon(const PanelArt& art, ImDrawList* dl, const ItemLook& look, ImVec2 p0, ImVec2 p1)
         {
-            if (const auto it = g_equipmentIcons.find(look.id); it != g_equipmentIcons.end() && it->second.texture)
+            if (const auto it = art.items.find(look.id); it != art.items.end() && it->second.texture)
             {
                 const Portrait& icon = it->second;
                 const ImU32 tier = TierColor(look.tier);
@@ -356,9 +354,9 @@ namespace vc::presentation
             dl->AddText(ImVec2(std::floor((p0.x + p1.x - gs.x) * 0.5f), std::floor((p0.y + p1.y - gs.y) * 0.5f)),
                 IM_COL32(250, 240, 220, 255), glyph.c_str());
         }
-        void DrawItemIcon(ImDrawList* dl, const EquipmentDef& def, ImVec2 p0, ImVec2 p1)
+        void DrawItemIcon(const PanelArt& art, ImDrawList* dl, const EquipmentDef& def, ImVec2 p0, ImVec2 p1)
         {
-            DrawItemIcon(dl, ItemLook{ def.id, def.name, def.tier, false, static_cast<int>(def.slot) }, p0, p1);
+            DrawItemIcon(art, dl, ItemLook{ def.id, def.name, def.tier, false, static_cast<int>(def.slot) }, p0, p1);
         }
 
         // 지금 끌고 있는 아이템의 출발 칸 (없으면 nullptr)
@@ -398,7 +396,7 @@ namespace vc::presentation
         // filterSlot >= 0: 그 장비 칸(EquipSlot)이 아닌 아이템은 흐리게 (창고 고르기)
         // compareWith >= 0: 설명에 그 모험가가 지금 낀 것과의 비교를 넣는다
         // selected: 다중 선택된 칸 (금색 굵은 테두리)
-        SlotEvents ItemSlot(const Camp& camp, const SlotRef& ref, PanelAction& action, const char* emptyLabel = nullptr,
+        SlotEvents ItemSlot(const Camp& camp, const PanelArt& art, const SlotRef& ref, PanelAction& action, const char* emptyLabel = nullptr,
             int filterSlot = -1, int compareWith = -1, bool selected = false)
         {
             SlotEvents events;
@@ -427,7 +425,7 @@ namespace vc::presentation
             if (!stack.IsEmpty())
             {
                 const ItemLook look = LookOf(camp.GetData(), stack.item);
-                DrawItemIcon(dl, look, ImVec2(p0.x + 4.0f, p0.y + 4.0f), ImVec2(p1.x - 4.0f, p1.y - 4.0f));
+                DrawItemIcon(art, dl, look, ImVec2(p0.x + 4.0f, p0.y + 4.0f), ImVec2(p1.x - 4.0f, p1.y - 4.0f));
                 if (stack.count > 1)   // 개수: 오른쪽 아래 (그림자를 깔아 어느 등급 색 위에서도 읽히게)
                 {
                     const std::string n = std::to_string(stack.count);
@@ -501,7 +499,7 @@ namespace vc::presentation
         // 칸 count개를 columns칸씩 줄지어 (columns <= 0이면 kGridColumns). refAt(i) = i번째 칸 주소
         // selectedMask: 다중 선택된 칸 (비트 i = i번 칸)
         template <typename RefAt>
-        GridEvents ItemGrid(const Camp& camp, int count, RefAt refAt, PanelAction& action, int columns = 0,
+        GridEvents ItemGrid(const Camp& camp, const PanelArt& art, int count, RefAt refAt, PanelAction& action, int columns = 0,
             int filterSlot = -1, int compareWith = -1, unsigned selectedMask = 0)
         {
             GridEvents events;
@@ -510,7 +508,7 @@ namespace vc::presentation
             {
                 if (i % columns != 0) ImGui::SameLine(0.0f, kSlotGap);
                 const bool selected = i < 32 && (selectedMask & (1u << i)) != 0;
-                const SlotEvents slot = ItemSlot(camp, refAt(i), action, nullptr, filterSlot, compareWith, selected);
+                const SlotEvents slot = ItemSlot(camp, art, refAt(i), action, nullptr, filterSlot, compareWith, selected);
                 if (slot.hovered) events.hovered = i;
                 if (slot.doubleClicked) events.doubleClicked = i;
                 if (slot.rightClicked) events.rightClicked = i;
@@ -529,7 +527,7 @@ namespace vc::presentation
         }
 
         // 가방 칸 + 머리줄 [창고로] (Ctrl+클릭 다중 선택). 아래 "모험가 쪽지" 쪽에 있다
-        GridEvents DrawBagSection(const Camp& camp, CampPanelState& state, int index, PanelAction& action,
+        GridEvents DrawBagSection(const Camp& camp, const PanelArt& art, CampPanelState& state, int index, PanelAction& action,
             int columns = 0, int filterSlot = -1);
 
         // 두 번 눌러 바로 장착: 창고 → Camp::Equip (끼던 것은 창고로), 가방 → 장착 칸으로 1개 옮김 (끼던 것과 바꿈)
@@ -1947,7 +1945,7 @@ namespace vc::presentation
 
         // 장착 칸 3개, 세로로 한 칸씩: [칸] 무기 · 이름 / 보너스. 오른쪽 클릭 = 해제 (큰 책 · 모험가 쪽지가 같이 쓴다)
         // previewSlot: 금테를 두를 칸 (-1 = 없음)
-        void DrawEquipSlotList(const Camp& camp, int index, PanelAction& action, int previewSlot = -1)
+        void DrawEquipSlotList(const Camp& camp, const PanelArt& art, int index, PanelAction& action, int previewSlot = -1)
         {
             const std::vector<EquipmentDef>& defs = camp.GetData().equipment;
             const bool away = camp.GetAdventurer(index).state == AdventurerState::OnExpedition;
@@ -1957,7 +1955,7 @@ namespace vc::presentation
             {
                 const SlotRef ref = SlotRef::Equip(index, s);
                 const ItemStack stack = camp.GetSlot(ref);
-                ItemSlot(camp, ref, action, SlotName(static_cast<EquipSlot>(s)));
+                ItemSlot(camp, art, ref, action, SlotName(static_cast<EquipSlot>(s)));
                 const ImVec2 p0 = ImGui::GetItemRectMin();
                 const ImVec2 p1 = ImGui::GetItemRectMax();
                 if (!away && !stack.IsEmpty() && ImGui::IsItemClicked(ImGuiMouseButton_Right))   // 오른쪽 클릭 = 해제
@@ -1991,7 +1989,7 @@ namespace vc::presentation
         }
 
         // 고른 사람: [큰 얼굴] | 이름 (직업) ... 상태 / 능력치 꼬리표 (미리보기 값 포함) → 장착 칸 3개
-        void DrawEquippedSection(const Camp& camp, const CampPanelState& state, TimeSec now, PanelAction& action,
+        void DrawEquippedSection(const Camp& camp, const PanelArt& art, const CampPanelState& state, TimeSec now, PanelAction& action,
             const std::vector<Portrait>& portraits)
         {
             constexpr float kBigFace = 64.0f;
@@ -2022,7 +2020,7 @@ namespace vc::presentation
             // ── 장착 칸 3개 (고르려는 장비가 들어갈 칸에 금테) ──
             const int previewSlot = state.hoverEquipment >= 0 && state.hoverEquipment < static_cast<int>(defs.size())
                 ? static_cast<int>(defs[state.hoverEquipment].slot) : -1;
-            DrawEquipSlotList(camp, selected, action, previewSlot);
+            DrawEquipSlotList(camp, art, selected, action, previewSlot);
         }
 
         // 지금 이 장비를 끼고 있는 사람 수
@@ -2048,7 +2046,7 @@ namespace vc::presentation
 
         // 제작 목록의 작은 카드 (폭 width): 그림 | 이름 · 등급 · 칸 / 보너스 · 보유 + [제작]
         // 카드를 누르면 오른쪽 상세에 띄운다 (selected = 지금 띄운 것 → 금테). 눌렸으면 true
-        bool DrawEquipmentCard(const Camp& camp, int equipmentIndex, float width, bool selected, PanelAction& action)
+        bool DrawEquipmentCard(const Camp& camp, const PanelArt& art, int equipmentIndex, float width, bool selected, PanelAction& action)
         {
             const EquipmentDef& def = camp.GetData().equipment[equipmentIndex];
             const int stock = camp.GetEquipmentStock(equipmentIndex);
@@ -2062,7 +2060,7 @@ namespace vc::presentation
 
             // 그림
             const ImVec2 icon = ImGui::GetCursorScreenPos();
-            DrawItemIcon(dl, def, icon, ImVec2(icon.x + kCardFace, icon.y + kCardFace));
+            DrawItemIcon(art, dl, def, icon, ImVec2(icon.x + kCardFace, icon.y + kCardFace));
             ImGui::Dummy(ImVec2(kCardFace, kCardFace));
             ImGui::SameLine(0.0f, 8.0f);
 
@@ -2131,7 +2129,7 @@ namespace vc::presentation
         }
 
         // 제작 상세 (오른쪽): [큰 그림] | 이름 · 등급 · 칸 / 보너스 / 보유 · 착용 → 설명 (흐름) → 재료 → 아래에 [제작]
-        void DrawCraftDetail(const Camp& camp, const CampPanelState& state, int equipmentIndex, PanelAction& action)
+        void DrawCraftDetail(const Camp& camp, const PanelArt& art, const CampPanelState& state, int equipmentIndex, PanelAction& action)
         {
             constexpr float kBigIcon = 64.0f;
             const EquipmentDef& def = camp.GetData().equipment[equipmentIndex];
@@ -2141,7 +2139,7 @@ namespace vc::presentation
 
             // ── 머리: 큰 그림 | 이름 · 등급 · 칸 / 보너스 / 보유 · 착용 ──
             const ImVec2 icon = ImGui::GetCursorScreenPos();
-            DrawItemIcon(dl, def, icon, ImVec2(icon.x + kBigIcon, icon.y + kBigIcon));
+            DrawItemIcon(art, dl, def, icon, ImVec2(icon.x + kBigIcon, icon.y + kBigIcon));
             dl->AddRect(icon, ImVec2(icon.x + kBigIcon, icon.y + kBigIcon), TierColor(def.tier), 3.0f, 0, 2.0f);
             ImGui::Dummy(ImVec2(kBigIcon, kBigIcon));
             ImGui::SameLine(0.0f, 10.0f);
@@ -2205,7 +2203,7 @@ namespace vc::presentation
         }
 
         // 제작 탭: 만들기만 한다 (장착은 [창고] 탭에서). 모험가 없이 장비 카드를 두 줄로
-        void DrawEquipmentPage(const Camp& camp, CampPanelState& state, PanelAction& action)
+        void DrawEquipmentPage(const Camp& camp, const PanelArt& art, CampPanelState& state, PanelAction& action)
         {
             const float spacing = ImGui::GetStyle().ItemSpacing.x;
 
@@ -2253,7 +2251,7 @@ namespace vc::presentation
             for (int i = 0; i < static_cast<int>(defs.size()); ++i)
             {
                 if (!visible(i)) continue;
-                if (DrawEquipmentCard(camp, i, 0.0f, i == state.craftSelected, action) && i != state.craftSelected)
+                if (DrawEquipmentCard(camp, art, i, 0.0f, i == state.craftSelected, action) && i != state.craftSelected)
                 {
                     state.craftSelected = i;
                     state.craftSelectedAt = ImGui::GetTime();   // 설명은 처음부터 흐른다
@@ -2265,7 +2263,7 @@ namespace vc::presentation
             ImGui::SameLine();
             ImGui::BeginChild("craftDetail", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders,
                 ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
-            if (visible(state.craftSelected)) DrawCraftDetail(camp, state, state.craftSelected, action);
+            if (visible(state.craftSelected)) DrawCraftDetail(camp, art, state, state.craftSelected, action);
             ImGui::EndChild();
         }
 
@@ -2554,7 +2552,7 @@ namespace vc::presentation
         //       → 이름 (직업) · 상태 / 능력치 → 장착 칸 3개 (세로) → 가방 n / 6칸
         // 오른쪽: 자원 타일 → 캠프 창고 n / m칸 [정리] → [전체][무기][방어구][장신구] (나머지를 흐리게) → 창고 칸
 
-        void DrawInventoryPage(const Camp& camp, CampPanelState& state, TimeSec now, PanelAction& action,
+        void DrawInventoryPage(const Camp& camp, const PanelArt& art, CampPanelState& state, TimeSec now, PanelAction& action,
             const std::vector<Portrait>& portraits)
         {
             // 고른 사람이 장비를 못 쓰면(용병) 쓸 수 있는 첫 사람으로
@@ -2590,12 +2588,12 @@ namespace vc::presentation
             else
             {
                 // 큰 얼굴 · 이름 · 능력치 (창고 · 가방 아이템에 마우스를 올리면 바뀔 값) → 장착 칸 3개 (들어갈 칸에 금테)
-                DrawEquippedSection(camp, state, now, action, portraits);
+                DrawEquippedSection(camp, art, state, now, action, portraits);
                 ImGui::Spacing();
 
                 // 가방 n / 6칸 ...... [창고로 (n)] → 칸 (쪽지와 같은 다중 선택 · 오른쪽 클릭 · 두 번 클릭)
                 const int selected = state.selectedAdventurer;
-                const GridEvents bag = DrawBagSection(camp, state, selected, action, FitColumns(), state.storageFilter);
+                const GridEvents bag = DrawBagSection(camp, art, state, selected, action, FitColumns(), state.storageFilter);
                 if (bag.hovered >= 0) hoveredItem = camp.GetSlot(SlotRef::Bag(selected, bag.hovered)).item;
             }
             ImGui::EndChild();
@@ -2678,7 +2676,7 @@ namespace vc::presentation
             ImGui::BeginChild("storageGrid", ImVec2(0.0f, gridH));
             const int first = state.storagePage * kStorageSlotCount;
             const int pageCount = std::clamp(static_cast<int>(storage.size()) - first, 0, kStorageSlotCount);
-            const GridEvents grid = ItemGrid(camp, pageCount, [first](int i) { return SlotRef::Storage(first + i); },
+            const GridEvents grid = ItemGrid(camp, art, pageCount, [first](int i) { return SlotRef::Storage(first + i); },
                 action, FitColumns(), state.storageFilter, compareWith);
             if (grid.hovered >= 0) hoveredItem = storage[first + grid.hovered].item;
             if (grid.doubleClicked >= 0) QuickEquip(camp, SlotRef::Storage(first + grid.doubleClicked), compareWith, action);
@@ -3177,7 +3175,7 @@ namespace vc::presentation
         }
 
         // 장착 칸 3개를 가로 한 줄로 (쪽지용): 칸 위에 칸 이름, 칸 아래에 장비 이름 (등급 색)
-        void DrawEquipSlotRow(const Camp& camp, int index, PanelAction& action)
+        void DrawEquipSlotRow(const Camp& camp, const PanelArt& art, int index, PanelAction& action)
         {
             const std::vector<EquipmentDef>& defs = camp.GetData().equipment;
             const bool away = camp.GetAdventurer(index).state == AdventurerState::OnExpedition;
@@ -3197,7 +3195,7 @@ namespace vc::presentation
                 ImGui::SetCursorScreenPos(ImVec2(cellX + (cellW - kSlotSize) * 0.5f, origin.y + lineH + 2.0f));
                 const SlotRef ref = SlotRef::Equip(index, s);
                 const ItemStack stack = camp.GetSlot(ref);
-                ItemSlot(camp, ref, action);   // 칸 이름은 위에 썼으니 빈 칸 안은 비워 둔다
+                ItemSlot(camp, art, ref, action);   // 칸 이름은 위에 썼으니 빈 칸 안은 비워 둔다
                 if (!away && !stack.IsEmpty() && ImGui::IsItemClicked(ImGuiMouseButton_Right))   // 오른쪽 클릭 = 해제
                 {
                     action.unequipSlot = s;
@@ -3220,7 +3218,7 @@ namespace vc::presentation
         }
 
         // 소지품 쪽: 장착 칸 3개 (가로) → 가방 n / 6칸 ... [창고로] → 가방 칸
-        void DrawAdventurerBelongings(const Camp& camp, CampPanelState& state, int index, PanelAction& action)
+        void DrawAdventurerBelongings(const Camp& camp, const PanelArt& art, CampPanelState& state, int index, PanelAction& action)
         {
             const Adventurer& adventurer = camp.GetAdventurer(index);
             if (adventurer.mercenary)
@@ -3230,15 +3228,15 @@ namespace vc::presentation
             }
             const bool away = adventurer.state == AdventurerState::OnExpedition;
             if (away) TextDisabledWrapped("원정 중이라 가방과 장비가 잠겨 있어요.");
-            DrawEquipSlotRow(camp, index, action);
+            DrawEquipSlotRow(camp, art, index, action);
             ImGui::Spacing();
-            DrawBagSection(camp, state, index, action);
+            DrawBagSection(camp, art, state, index, action);
         }
 
         // 가방: 가방 n / 6칸 ........ [창고로 (n)] → 칸 (모험가 쪽지 · 큰 책 창고 탭이 같이 쓴다)
         // Ctrl+클릭 = 여러 칸 고르기 → [창고로]는 고른 칸만, 오른쪽 클릭 = 그 칸 바로 창고로, 두 번 클릭 = 장착
         // columns · filterSlot은 ItemGrid 그대로. 이번 프레임의 칸 사건을 돌려준다 (미리보기용)
-        GridEvents DrawBagSection(const Camp& camp, CampPanelState& state, int index, PanelAction& action,
+        GridEvents DrawBagSection(const Camp& camp, const PanelArt& art, CampPanelState& state, int index, PanelAction& action,
             int columns, int filterSlot)
         {
             const bool away = camp.GetAdventurer(index).state == AdventurerState::OnExpedition;
@@ -3274,7 +3272,7 @@ namespace vc::presentation
                     ImGui::SetTooltip("Ctrl을 누른 채 가방 칸을 눌러 고르세요");
             }
 
-            const GridEvents bag = ItemGrid(camp, kBagSlotCount, [&](int i) { return SlotRef::Bag(index, i); }, action,
+            const GridEvents bag = ItemGrid(camp, art, kBagSlotCount, [&](int i) { return SlotRef::Bag(index, i); }, action,
                 columns, filterSlot, index, mask);
             if (bag.ctrlClicked >= 0) mask ^= 1u << bag.ctrlClicked;   // 고르기 / 빼기 (다른 사람 것을 고르던 중이면 그건 풀린다)
             else if (bag.hovered >= 0 && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::GetIO().KeyCtrl)
@@ -3290,7 +3288,7 @@ namespace vc::presentation
 
         // 모험가 쪽지: 머리줄 (이름 · 직업) → [얼굴] | 상태 ... [작별] / 능력치 꼬리표 / 피로
         // → 특성 꼬리표 → (용병이면 계약) → [소지품][관계]
-        PanelAction DrawAdventurerNote(const Camp& camp, CampPanelState& state, int adventurerIndex, TimeSec now,
+        PanelAction DrawAdventurerNote(const Camp& camp, const PanelArt& art, CampPanelState& state, int adventurerIndex, TimeSec now,
             const NoteFrame& frame, const std::vector<Portrait>& portraits)
         {
             constexpr float kNoteFace = 48.0f;
@@ -3329,7 +3327,7 @@ namespace vc::presentation
             PageSelector(page, { "소지품", "관계" });
 
             ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
-            if (page == 0) DrawAdventurerBelongings(camp, state, adventurerIndex, action);
+            if (page == 0) DrawAdventurerBelongings(camp, art, state, adventurerIndex, action);
             else           DrawRelationCards(camp, adventurerIndex, portraits);
             ImGui::EndChild();
             return action;
@@ -3352,14 +3350,10 @@ namespace vc::presentation
 
     // ─────────────────────────── 공개 함수 ───────────────────────────
 
-    void SetEquipmentIcons(std::unordered_map<std::string, Portrait> icons)
+    PanelAction DrawCampPanel(const Camp& camp, const PanelArt& art, CampPanelState& state, TimeSec now)
     {
-        g_equipmentIcons = std::move(icons);
-    }
-
-    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now, const std::vector<Portrait>& portraits,
-        const std::vector<Portrait>& buildingArt)
-    {
+        const std::vector<Portrait>& portraits = art.faces;
+        const std::vector<Portrait>& buildingArt = art.buildings;
         PanelAction action;
         DrawParchmentBackground();
 
@@ -3379,12 +3373,12 @@ namespace vc::presentation
         {
         case PanelTab::Expedition: DrawExpeditionBookPage(camp, state, now, action, portraits); break;
         case PanelTab::Companions:   // 동료 모집은 표지판 · 게시판 쪽지로 옮겼다
-            DrawEquipmentPage(camp, state, action);   // 제작만 (장착은 [창고] 탭)
+            DrawEquipmentPage(camp, art, state, action);   // 제작만 (장착은 [창고] 탭)
             break;
         case PanelTab::Build:      DrawBuildPage(camp, state, action, buildingArt); break;
         case PanelTab::Records:
             // 모험 일지 = 일지 버튼, 유물 도감 = 진열대 쪽지 → 여기엔 인벤토리만
-            DrawInventoryPage(camp, state, now, action, portraits);
+            DrawInventoryPage(camp, art, state, now, action, portraits);
             break;
         case PanelTab::Legend:     DrawLegendPage(camp, state, action); break;
         case PanelTab::Count:      break;
@@ -3393,9 +3387,8 @@ namespace vc::presentation
         return action;
     }
 
-    SettingsResult DrawSettingsWindow(DisplaySettings& display, float currentHour)
+    SettingsResult DrawSettingsWindow(DisplaySettings& display, CampPanelState& state, float currentHour)
     {
-        static bool s_confirmQuit = false;   // [게임 종료]를 한 번 누르면 확인 줄로 바뀐다
         DrawParchmentBackground();
 
         // 가죽 띠 아래: 제목 + 오른쪽 [접기] (일지 창과 같은 모양)
@@ -3409,7 +3402,7 @@ namespace vc::presentation
         SettingsResult result = SettingsResult::None;
         if (ImGui::SmallButton("접기"))
         {
-            s_confirmQuit = false;
+            state.confirmQuit = false;
             result = SettingsResult::Close;
         }
 
@@ -3418,9 +3411,9 @@ namespace vc::presentation
 
         // 게임 종료 (잘못 누르지 않게 한 번 더 묻는다. 진행은 종료할 때 저장된다)
         ImGui::SeparatorText("게임");
-        if (!s_confirmQuit)
+        if (!state.confirmQuit)
         {
-            if (ImGui::Button("게임 종료")) s_confirmQuit = true;
+            if (ImGui::Button("게임 종료")) state.confirmQuit = true;
         }
         else
         {
@@ -3428,11 +3421,11 @@ namespace vc::presentation
             ImGui::SameLine();
             if (ImGui::Button("종료"))
             {
-                s_confirmQuit = false;
+                state.confirmQuit = false;
                 result = SettingsResult::Quit;
             }
             ImGui::SameLine();
-            if (ImGui::Button("취소")) s_confirmQuit = false;
+            if (ImGui::Button("취소")) state.confirmQuit = false;
         }
         ImGui::EndChild();
         return result;
@@ -3622,10 +3615,11 @@ namespace vc::presentation
         else if (IsAdventurerNote(state.autoNote) && NoteAdventurer(state.autoNote) > index) state.autoNote -= 1;
     }
 
-    std::vector<PanelAction> DrawFacilityNotes(const Camp& camp, CampPanelState& state,
-        const std::vector<PlacedNote>& notes, TimeSec now,
-        const std::vector<Portrait>& portraits, const std::vector<Portrait>& jobPortraits)
+    std::vector<PanelAction> DrawFacilityNotes(const Camp& camp, const PanelArt& art, CampPanelState& state,
+        const std::vector<PlacedNote>& notes, TimeSec now)
     {
+        const std::vector<Portrait>& portraits = art.faces;
+        const std::vector<Portrait>& jobPortraits = art.jobFaces;
         const ImGuiWindowFlags flags =
             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
@@ -3669,7 +3663,7 @@ namespace vc::presentation
                 {
                     PanelAction action = shelfNote ? DrawRelicShelfNote(camp, state, frame)
                         : boardNote ? DrawNoticeBoardNote(camp, state, now, frame, portraits, jobPortraits)
-                        : adventurerNote ? DrawAdventurerNote(camp, state, NoteAdventurer(noteId), now, frame, portraits)
+                        : adventurerNote ? DrawAdventurerNote(camp, art, state, NoteAdventurer(noteId), now, frame, portraits)
                         : DrawFacilityNote(camp, state, noteId, now, frame);
                     if (action.closePanel) closed.push_back(noteId);
                     actions.push_back(std::move(action));

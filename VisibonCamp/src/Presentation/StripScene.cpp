@@ -106,11 +106,11 @@ namespace vc::presentation
         constexpr double kIdleFps = 3.0;
 
         // 직업별 임시 색 (직업 그림이 없어서 대체 그림을 쓸 때만). jobs.json의 "tint"
-        SDL_Color JobTint(const vc::sim::GameData& data, int job)
+        SDL_Color JobTint(const ArtDefs& art, int job)
         {
-            const vc::sim::JobDef* def = data.FindJob(job);
-            if (!def) return { 255, 255, 255, 255 };
-            return { def->tint[0], def->tint[1], def->tint[2], 255 };
+            if (job < 0 || job >= static_cast<int>(art.jobs.size())) return { 255, 255, 255, 255 };
+            const auto& tint = art.jobs[job].tint;
+            return { tint[0], tint[1], tint[2], 255 };
         }
 
         // 32x32 칸 중 그림이 있는 범위(left ~ right 칸, top ~ 30번째 칸)를 세계 좌표 사각형으로 (판정용)
@@ -229,15 +229,16 @@ namespace vc::presentation
         Destroy();
     }
 
-    void StripScene::Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, float stripWidth)
+    void StripScene::Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, const ArtDefs& art, float stripWidth)
     {
+        m_art = art;
         // 그림 불러오기
         m_fallbackSheet.Load(renderer, vc::core::AssetPath("sprites/travel.png").c_str(), kSpriteSize, kSpriteSize);
         m_jobSheets.clear();
-        for (const vc::sim::JobDef& def : camp.GetData().jobs)   // 직업 순서대로 (Adventurer::job 번호 = 이 목록 번호)
+        for (const JobArt& def : m_art.jobs)   // 직업 순서대로 (Adventurer::job 번호 = 이 목록 번호)
         {
             auto& sheets = *m_jobSheets.emplace_back(std::make_unique<JobSheets>());
-            for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
+            for (int pose = 0; pose < kSpritePoseCount; ++pose)
             {
                 const std::string& relative = def.sprites[pose];
                 if (relative.empty()) continue;   // 이 자세 그림은 아직 없음
@@ -281,15 +282,15 @@ namespace vc::presentation
         static const JobSheets kNoSheets{};   // 직업 번호가 이상할 때 (전부 안 불러온 그림 → 대체 그림)
         const bool validJob = adventurer.job >= 0 && adventurer.job < static_cast<int>(m_jobSheets.size());
         const JobSheets& own = validJob ? *m_jobSheets[adventurer.job] : kNoSheets;
-        const SpriteSheet& ownWalk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
+        const SpriteSheet& ownWalk = own[static_cast<int>(SpritePose::Walk)];
         const SpriteSheet* walk = ownWalk.IsLoaded() ? &ownWalk
             : (m_fallbackSheet.IsLoaded() ? &m_fallbackSheet : nullptr);
         view.tinted = (walk == &m_fallbackSheet);
-        view.tint = view.tinted ? JobTint(data, adventurer.job) : SDL_Color{ 255, 255, 255, 255 };
+        view.tint = view.tinted ? JobTint(m_art, adventurer.job) : SDL_Color{ 255, 255, 255, 255 };
 
-        for (int pose = 0; pose < vc::sim::kSpritePoseCount; ++pose)
+        for (int pose = 0; pose < kSpritePoseCount; ++pose)
         {
-            const bool isWalk = (pose == static_cast<int>(vc::sim::SpritePose::Walk));
+            const bool isWalk = (pose == static_cast<int>(SpritePose::Walk));
             if (!view.tinted && own[pose].IsLoaded())
             {
                 view.sprites[pose] = PoseSprite{ &own[pose], true };   // 그 자세 전용 그림
@@ -346,7 +347,7 @@ namespace vc::presentation
             leaving.walker.minX = -1.0e6f;   // 왕복 범위에 막히지 않게
             leaving.walker.maxX = 1.0e6f;
             leaving.walker.WalkTo(m_layout.width + kSpriteDrawSize);
-            leaving.sheet = view.sprites[static_cast<int>(vc::sim::SpritePose::Walk)].sheet;
+            leaving.sheet = view.sprites[static_cast<int>(SpritePose::Walk)].sheet;
             leaving.tint = view.tint;   // Camp에서는 이미 빠졌으니 그림을 정할 때 기억해 둔 색으로
             // (높이는 그릴 때 그 프레임의 배치로 정한다: view.rect는 첫 Update 전엔 0이라,
             //  켜자마자 계약이 끝난 용병이 허공에 떠서 걸어 나가곤 했다)
@@ -571,12 +572,12 @@ namespace vc::presentation
             }
 
             // 자세 정하기 (그림만 바뀌고 게임 상태는 그대로)
-            vc::sim::SpritePose pose = vc::sim::SpritePose::Walk;
+            SpritePose pose = SpritePose::Walk;
             if (view.visual == Visual::Patrol)
             {
-                if (talkStarted || simState == AdventurerState::Returned) pose = vc::sim::SpritePose::Idle;
-                else if (view.sitting && !talking)                         pose = vc::sim::SpritePose::Rest;
-                else if (view.standing && !talking)                        pose = vc::sim::SpritePose::Idle;
+                if (talkStarted || simState == AdventurerState::Returned) pose = SpritePose::Idle;
+                else if (view.sitting && !talking)                         pose = SpritePose::Rest;
+                else if (view.standing && !talking)                        pose = SpritePose::Idle;
             }
             if (pose != view.pose)
             {
@@ -805,7 +806,7 @@ namespace vc::presentation
         if (adventurerIndex < 0 || adventurerIndex >= static_cast<int>(m_views.size())) return false;
         const AdventurerView& view = m_views[adventurerIndex];
         outTint = view.tint;   // 대체 그림이면 직업 색
-        return FaceFromSheet(view.sprites[static_cast<int>(vc::sim::SpritePose::Idle)].sheet, outTexture, outSrc);
+        return FaceFromSheet(view.sprites[static_cast<int>(SpritePose::Idle)].sheet, outTexture, outSrc);
     }
 
     bool StripScene::GetBuildingArt(int facilityIndex, int level, SDL_Texture*& outTexture, SDL_FRect& outSrc) const
@@ -823,7 +824,7 @@ namespace vc::presentation
         return false;
     }
 
-    bool StripScene::GetJobPortrait(const vc::sim::GameData& data, int job,
+    bool StripScene::GetJobPortrait(int job,
         SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const
     {
         // 모험가 그림과 같은 기준: 그 직업의 서 있기 → 걷기 그림, 없으면 대체 그림 + 직업 색
@@ -831,15 +832,15 @@ namespace vc::presentation
         if (job >= 0 && job < static_cast<int>(m_jobSheets.size()))
         {
             const JobSheets& own = *m_jobSheets[job];
-            const SpriteSheet& idle = own[static_cast<int>(vc::sim::SpritePose::Idle)];
-            const SpriteSheet& walk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
+            const SpriteSheet& idle = own[static_cast<int>(SpritePose::Idle)];
+            const SpriteSheet& walk = own[static_cast<int>(SpritePose::Walk)];
             if (walk.IsLoaded()) sheet = idle.IsLoaded() ? &idle : &walk;
         }
         outTint = SDL_Color{ 255, 255, 255, 255 };
         if (!sheet && m_fallbackSheet.IsLoaded())
         {
             sheet = &m_fallbackSheet;
-            outTint = JobTint(data, job);
+            outTint = JobTint(m_art, job);
         }
         return FaceFromSheet(sheet, outTexture, outSrc);
     }
@@ -892,9 +893,9 @@ namespace vc::presentation
         }
 
         // 들린 동안은 서 있는 자세 (애니메이션은 이어서)
-        if (view.pose != vc::sim::SpritePose::Idle)
+        if (view.pose != SpritePose::Idle)
         {
-            view.pose = vc::sim::SpritePose::Idle;
+            view.pose = SpritePose::Idle;
             view.poseTime = 0.0;
         }
         else
@@ -1042,8 +1043,10 @@ namespace vc::presentation
             };
 
         m_buildingSheets.clear();
-        for (const vc::sim::FacilityDef& def : data.facilities)
+        for (size_t i = 0; i < data.facilities.size(); ++i)
         {
+            const vc::sim::FacilityDef& def = data.facilities[i];
+            const int artWidth = i < m_art.facilities.size() ? m_art.facilities[i].artWidth : kSpriteSize;
             // 단계별 그림: 1단계 = {id}.png, n단계 = {id}_lvn.png. 폭은 모든 단계가 artWidth (배치가 바뀌지 않게)
             auto& levels = m_buildingSheets.emplace_back();
             const int maxLevel = 1 + static_cast<int>(def.upgrades.size());
@@ -1051,7 +1054,7 @@ namespace vc::presentation
             {
                 const std::string file = level == 1 ? def.id + ".png" : def.id + "_lv" + std::to_string(level) + ".png";
                 levels.push_back(std::make_unique<SpriteSheet>());
-                tryLoad(*levels.back(), "sprites/buildings/" + file, def.artWidth, level == 1);   // 건물마다 폭이 다르다. 단계 그림은 없어도 된다 (아래 단계 그림)
+                tryLoad(*levels.back(), "sprites/buildings/" + file, artWidth, level == 1);   // 건물마다 폭이 다르다. 단계 그림은 없어도 된다 (아래 단계 그림)
             }
         }
         for (int i = 0; i < kDecorArtCount; ++i)
@@ -1066,9 +1069,12 @@ namespace vc::presentation
         m_equipmentIcons.resize(equipCount + data.lootItems.size());
         for (size_t i = 0; i < m_equipmentIcons.size(); ++i)
         {
+            const std::vector<std::string>& names = i < equipCount ? m_art.equipmentIcons : m_art.lootIcons;
+            const size_t n = i < equipCount ? i : i - equipCount;
+            if (n >= names.size()) continue;
             const std::string path = vc::core::AssetPath(i < equipCount
-                ? "sprites/equips/" + data.equipment[i].icon + ".png"
-                : "sprites/items/" + data.lootItems[i - equipCount].icon + ".png");
+                ? "sprites/equips/" + names[n] + ".png"
+                : "sprites/items/" + names[n] + ".png");
             if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) continue;
             SDL_Surface* loaded = IMG_Load(path.c_str());
             if (!loaded) continue;
@@ -1229,14 +1235,14 @@ namespace vc::presentation
 
         // 지은 시설: 왼쪽 것은 모닥불 왼쪽으로, 각자의 폭(artWidth)만큼 밀어 가며 (interactive면 활성, 아니면 장식)
         // 그림이 아직 없어도 데이터의 폭으로 자리를 잡는다 → 그림을 넣어도 배치가 바뀌지 않는다
-        const auto& facilities = camp.GetData().facilities;
+        const std::vector<FacilityArt>& facilities = m_art.facilities;   // [시설 번호] (GameData::facilities와 같은 순서)
         const float scale = static_cast<float>(kPixelScale);
         auto addBuilding = [&](int i, float centerX)
             {
-                const vc::sim::FacilityDef& def = facilities[i];
+                const FacilityArt& def = facilities[i];
                 const Interaction interaction = def.interactive ? Interaction::Click : Interaction::Scroll;
                 SceneObject object{ Kind::Building, interaction, centerX, ArtRect(centerX, bottom, 4, 7, 28), i };
-                object.flip = def.flipArt;
+                object.flip = def.flip;
                 object.level = camp.GetFacilityLevel(i);
                 m_objects.push_back(object);
             };
@@ -1549,13 +1555,13 @@ namespace vc::presentation
                 sprite.sheet->SetTint(lit.r, lit.g, lit.b);
 
                 int frame = 0;   // 자세 그림이 없어서 걷기 그림을 쓰면 첫 칸에 멈춰 있는다
-                if (view.pose == vc::sim::SpritePose::Walk)
+                if (view.pose == SpritePose::Walk)
                 {
                     frame = view.walker.GetCurrentFrame(sprite.sheet->GetFrameCount());
                 }
                 else if (sprite.animate)
                 {
-                    const double fps = (view.pose == vc::sim::SpritePose::Rest) ? kRestFps : kIdleFps;
+                    const double fps = (view.pose == SpritePose::Rest) ? kRestFps : kIdleFps;
                     frame = static_cast<int>(view.poseTime * fps) % sprite.sheet->GetFrameCount();
                 }
 

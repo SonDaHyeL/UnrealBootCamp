@@ -1,5 +1,6 @@
 ﻿#pragma once
 // 게임 정의 데이터(직업, 지역,이벤트)의 묶음. 파일에서 어떻게 읽는지는 모른다 (Data 계층이 채워 준다!).
+// 그림 · 배치처럼 화면에만 쓰는 값은 여기 두지 않는다 (Presentation/ArtDefs.h)
 
 #include <string>
 #include <vector>
@@ -14,10 +15,6 @@
 
 namespace vc::sim
 {
-    // 모험가 그림의 자세 (상태별 스프라이트). 순서를 바꾸지 말 것 (배열 번호로 쓴다)
-    enum class SpritePose { Walk, Rest, Idle };
-    constexpr int kSpritePoseCount = 3;
-
     // 직업 정의 (jobs.json). 직업을 늘리려면 여기에 항목 하나 + (있으면) 그림만 추가하면 된다
     struct JobDef
     {
@@ -25,8 +22,6 @@ namespace vc::sim
         std::string name;        // "레인저"
         std::string description; // 모집 화면 등에서 보이는 한 줄
         Stats baseStats;         // 새 모험가의 시작 능력치
-        std::array<std::string, kSpritePoseCount> sprites;
-        std::array<std::uint8_t, 3> tint{ 255, 255, 255 };   // 전용 그림이 없을 때 대체 그림에 입힐 색 (RGB)
         std::string starterName; // 새 게임에 이 직업으로 시작하는 모험가 이름 (비어 있으면 모집으로만)
         bool recruitable = true; // 모집 후보로 나올 수 있나
     };
@@ -83,10 +78,6 @@ namespace vc::sim
         
         int value = 0;
         int requiredStage = 0;
-        bool interactive = false;   // 띠에서 클릭할 수 있는 건물인가 (false = 장식: 휠만)
-        int artWidth = 32;          // 그림 한 프레임의 폭 (도트). 배치 간격도 이 폭을 따른다 (32 / 48 / 64)
-        bool rightSide = false;     // 띠에서 모닥불 오른쪽(목책과 성벽 사이)에 세우나 (facilities.json "side": "right")
-        bool flipArt = false;       // 그림을 좌우반전해서 그리나 (facilities.json "flip")
         std::vector<FacilityLevelDef> upgrades;   // 2단계부터 (비어 있으면 업그레이드 없음). 최고 단계 = 1 + upgrades.size()
         int storagePages = 0;       // 1단계에서 창고에 더해 주는 쪽 수 (facilities.json "storagePages")
     };
@@ -101,7 +92,6 @@ namespace vc::sim
         ResourceBag cost;
         Stats bonus{ 0, 0, 0, 0 };    // Stats의 기본값은 1. 그러므로 0으로 명시해야 한다
         std::string description;      // 제작 탭 상세에 흘러가는 설명 (없으면 빈 글)
-        std::string icon;             // 그림 파일 이름 (sprites/equips/{icon}.png). 없으면 id
         // 자원 말고 더 드는 전리품 아이템 (전리품 번호, 개수). 창고에 있는 것만 쓴다
         std::vector<std::pair<int, int>> itemCost;
         int sellPrice = 0;            // 하나 팔 때 받는 금화 (equipment.json "sellPrice", 없으면 제작비 금화의 절반)
@@ -113,7 +103,6 @@ namespace vc::sim
         std::string id;
         std::string name;
         std::string description;
-        std::string icon;    // 그림 파일 이름 (sprites/items/{icon}.png). 없으면 id
         int rarity = 1;      // 1 흔함 · 2 드묾 · 3 귀함
         int price = 1;       // 하나 팔 때 받는 금화
     };

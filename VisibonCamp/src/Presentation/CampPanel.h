@@ -99,6 +99,7 @@ namespace vc::presentation
 
         double endingStartTime = -1.0;      // 회상이 시작된 ImGui 시각 (-1 = 아직)
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
+        bool confirmQuit = false;           // 설정 창: [게임 종료]를 한 번 눌러 확인 줄이 떠 있다
 
         PanelTab tab = PanelTab::Expedition;
 
@@ -116,18 +117,22 @@ namespace vc::presentation
         SDL_Color tint{ 255, 255, 255, 255 };   // 곱할 색
     };
 
-    // 장비 그림 (장비 id → 그림). 아이템 칸 · 제작 카드 등 장비 아이콘이 쓴다. 없는 장비는 등급 색 네모 + 첫 글자
-    // 그림을 불러온 뒤 한 번 넘기면 된다 (텍스처가 그대로인 동안 유효)
-    void SetEquipmentIcons(std::unordered_map<std::string, Portrait> icons);
+    // 패널이 쓰는 그림 묶음 (장면이 불러온 텍스처를 빌려 쓴다 → 텍스처가 그대로인 동안 유효)
+    struct PanelArt
+    {
+        std::vector<Portrait> faces;      // [모험가 번호] = 얼굴
+        std::vector<Portrait> jobFaces;   // [직업 번호] = 얼굴 (모집 후보)
+        std::vector<Portrait> buildings;  // [시설 번호] = 지금 단계 건물 그림 (건설 탭)
+        std::unordered_map<std::string, Portrait> items;   // 장비 · 전리품 id → 그림. 없으면 등급 색 네모 + 첫 글자
+    };
 
-    // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출. portraits[모험가 번호] = 얼굴, buildingArt[시설 번호] = 건물 그림
-    PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
-        const std::vector<Portrait>& portraits, const std::vector<Portrait>& buildingArt);
+    // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출
+    PanelAction DrawCampPanel(const vc::sim::Camp& camp, const PanelArt& art, CampPanelState& state, vc::sim::TimeSec now);
 
     // ── 설정 창 (톱니바퀴 버튼). ImGui::Begin() ~ ImGui::End() 사이에서. 바꾸면 바로 적용 · 저장 ──
     // [접기] → Close, [게임 종료] 확인 → Quit (실제 종료 · 저장은 Game이)
     enum class SettingsResult { None, Close, Quit };
-    SettingsResult DrawSettingsWindow(DisplaySettings& display, float currentHour);
+    SettingsResult DrawSettingsWindow(DisplaySettings& display, CampPanelState& state, float currentHour);
 
     // ── 모험 일지 창 (큰 책과 따로). ImGui::Begin() ~ ImGui::End() 사이에서. [접기]를 누르면 true ──
     bool DrawJournalWindow(const vc::sim::Camp& camp, CampPanelState& state);
@@ -174,8 +179,6 @@ namespace vc::presentation
     void OnAdventurerRemoved(CampPanelState& state, int index);
 
     // 열린 쪽지들을 각자의 창으로 그린다 (ImGui 프레임 안에서). 눌린 버튼들을 돌려준다
-    // portraits[모험가 번호], jobPortraits[직업 번호] = 얼굴 (동료 모집 쪽지에서)
-    std::vector<PanelAction> DrawFacilityNotes(const vc::sim::Camp& camp, CampPanelState& state,
-        const std::vector<PlacedNote>& notes, vc::sim::TimeSec now,
-        const std::vector<Portrait>& portraits, const std::vector<Portrait>& jobPortraits);
+    std::vector<PanelAction> DrawFacilityNotes(const vc::sim::Camp& camp, const PanelArt& art, CampPanelState& state,
+        const std::vector<PlacedNote>& notes, vc::sim::TimeSec now);
 }

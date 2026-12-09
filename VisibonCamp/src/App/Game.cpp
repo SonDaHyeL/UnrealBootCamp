@@ -6,13 +6,11 @@
 #include <string>
 
 #include <imgui.h>
-#include <imgui_internal.h>   // 열린 팝업 창 목록 (RememberPopupRects)
 
 #include "Core/Paths.h"
 #include "Core/SaveFile.h"
 #include "Data/DataLoader.h"
 #include "Platform/AppPaths.h"
-#include "Presentation/ResourceTab.h"
 #include "App/SettingsFile.h"
 
 namespace vc::app
@@ -26,102 +24,16 @@ namespace vc::app
         constexpr int kHeadroom = 48;           // 띠 위 투명 공간 (16도트). 그린 곳만 화면을 가린다
         constexpr int kTargetFps = 15;          // 기획서: 애니메이션 12~15fps
         constexpr int kPanelFps = 30;           // 패널이 열려 있을 땐 UI 반응을 위해 조금 더 자주
-        constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
-        constexpr float kPanelWidth = 560.0f;
         constexpr float kWheelStepPx = 120.0f;   // 휠 한 칸에 움직이는 거리
         constexpr float kDragStartPx = 6.0f;     // 모험가를 누른 채 이만큼 움직이면 클릭이 아니라 들어 올리기
         constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
         constexpr Uint64 kFullscreenCheckNs = 2 * SDL_NS_PER_SECOND;   // 전체화면 앱 검사 간격 (저전력)
 
-        // ── 메뉴 버튼: 오른쪽 위의 둥근 버튼으로 큰 책(패널)을 연다 · 닫는다 ──
-        // 도트 원 (지름 13도트 × kPixelScale). 머리 공간(없으면 띠) 오른쪽 끝에 늘 같은 자리. 아이콘: 닫힘 ≡ / 열림 v
-        constexpr int kMenuButtonDots = 13;
-        constexpr float kMenuButtonSize = static_cast<float>(kMenuButtonDots * presentation::kPixelScale);
-        constexpr float kMenuButtonMargin = 8.0f;   // 창 오른쪽 끝 · 띠 윗변에서 띄우는 거리
-        constexpr float kPanelRightMargin = 8.0f;   // 패널과 창 오른쪽 끝 사이
-        constexpr float kMenuButtonGap = 4.0f;      // 버튼 · 재화 탭 · 일지 버튼 사이
-        constexpr float kJournalWidth = 360.0f;     // 일지 창 폭 (큰 책보다 좁게)
-        constexpr float kSettingsWidth = 380.0f;    // 설정 창 폭
-        constexpr float kJournalGap = 6.0f;         // 큰 책과 나란히 열릴 때 사이
-
-        // 도트 하나 (버튼 중심 기준 dx, dy 도트)
-        void FillDot(SDL_Renderer* r, const SDL_FRect& button, int dx, int dy)
-        {
-            const float s = static_cast<float>(presentation::kPixelScale);
-            const float cx = button.x + button.w * 0.5f;
-            const float cy = button.y + button.h * 0.5f;
-            const SDL_FRect dot{ cx + (static_cast<float>(dx) - 0.5f) * s, cy + (static_cast<float>(dy) - 0.5f) * s, s, s };
-            SDL_RenderFillRect(r, &dot);
-        }
-
-        // 도트 원: 중심에서 radius 도트 안쪽을 채운다
-        void FillDotDisc(SDL_Renderer* r, const SDL_FRect& button, float radius)
-        {
-            const int half = kMenuButtonDots / 2;
-            for (int dy = -half; dy <= half; ++dy)
-            {
-                for (int dx = -half; dx <= half; ++dx)
-                {
-                    if (static_cast<float>(dx * dx + dy * dy) <= radius * radius) FillDot(r, button, dx, dy);
-                }
-            }
-        }
-
-        enum class ButtonIcon { Lines, Gear };   // 닫혀 있을 때의 아이콘 (열리면 둘 다 v)
-
-        void DrawMenuButton(SDL_Renderer* r, const SDL_FRect& button, bool open, bool hover,
-            ButtonIcon icon = ButtonIcon::Lines)
-        {
-            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
-            SDL_SetRenderDrawColor(r, 38, 24, 16, 235);                    // 테두리 (짙은 가죽)
-            FillDotDisc(r, button, 6.5f);
-            if (hover) SDL_SetRenderDrawColor(r, 124, 82, 50, 245);        // 마우스를 올리면 조금 밝게
-            else       SDL_SetRenderDrawColor(r, 96, 62, 38, 235);         // 가죽
-            FillDotDisc(r, button, 5.5f);
-
-            SDL_SetRenderDrawColor(r, 240, 220, 170, 255);                 // 아이콘 (양피지 색)
-            if (!open && icon == ButtonIcon::Gear)
-            {
-                // 톱니바퀴: 9x9 (가운데 구멍 + 바퀴 + 이 8개)
-                static const char* const gear[9] = {
-                    "...XXX...",
-                    ".X.XXX.X.",
-                    "..XXXXX..",
-                    "XXX...XXX",
-                    "XXX...XXX",
-                    "XXX...XXX",
-                    "..XXXXX..",
-                    ".X.XXX.X.",
-                    "...XXX...",
-                };
-                for (int row = 0; row < 9; ++row)
-                    for (int col = 0; col < 9; ++col)
-                        if (gear[row][col] == 'X') FillDot(r, button, col - 4, row - 4);
-            }
-            else if (!open)
-            {
-                // ≡ : 열기
-                for (int dy : { -2, 0, 2 })
-                    for (int dx = -3; dx <= 3; ++dx) FillDot(r, button, dx, dy);
-            }
-            else
-            {
-                // v : 아래로 접기 (두 도트 굵기)
-                for (int i = -3; i <= 3; ++i)
-                {
-                    const int y = 2 - std::abs(i);   // i=0에서 가장 아래 (뾰족한 끝)
-                    FillDot(r, button, i, y);
-                    FillDot(r, button, i, y - 1);
-                }
-            }
-        }
-
-
         // 게임 데이터 읽기. 실패하면 에러 창 (데이터 없이는 게임을 돌릴 수 없다)
-        bool LoadGameDataOrAlert(sim::GameData& out)
+        bool LoadGameDataOrAlert(sim::GameData& out, presentation::ArtDefs& art)
         {
             std::string error;
-            if (!data::LoadGameData(core::PathFromUtf8(core::AssetPath("data")), out, error))
+            if (!data::LoadGameData(core::PathFromUtf8(core::AssetPath("data")), out, art, error))
             {
                 const std::string message = "게임 데이터를 읽지 못했습니다.\n\n" + error;
                 SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Visibon Camp", message.c_str(), nullptr);
@@ -408,7 +320,7 @@ namespace vc::app
 
         platform::ResolveAssetRoot();   // exe 옆 assets (배포) → 없으면 프로젝트 원본 (개발)
         sim::GameData gameData;
-        if (!LoadGameDataOrAlert(gameData)) return false;
+        if (!LoadGameDataOrAlert(gameData, m_art)) return false;
 
         // 설정은 창보다 먼저 (항상 위 · 투명도를 처음부터 적용)
         m_settingsPath = platform::GetSettingsPath();
@@ -427,8 +339,8 @@ namespace vc::app
         m_tray.Create();   // 실패해도 게임은 계속 (로그만)
         if (m_audio.Init()) LoadSounds(m_audio, m_soundscape, m_music);   // 실패해도 게임은 계속 (소리만 안 난다)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
-        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
-        PassEquipmentIcons();
+        m_scene.Init(m_strip.GetRenderer(), m_camp, m_art, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
+        LoadItemIcons();
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
 
         m_startNs = SDL_GetTicksNS();
@@ -457,7 +369,7 @@ namespace vc::app
             SDL_DestroyTexture(m_worldTarget);
             m_worldTarget = nullptr;
         }
-        presentation::SetEquipmentIcons({});   // 그림 텍스처가 지워지기 전에 놓는다
+        m_panelArt = {};   // 그림 텍스처가 지워지기 전에 놓는다
         m_scene.Destroy();
         m_background.Destroy();
         m_imgui.Shutdown();
@@ -483,7 +395,7 @@ namespace vc::app
             HandleEvents();
             if (m_camp.IsEndingPending())   // 엔딩은 고를 때까지 큰 책이 닫히지 않는다 (쪽지는 닫는다)
             {
-                m_panelOpen = true;
+                m_hud.SetPanelOpen(true);
                 m_panelState.openNotes.clear();
             }
             SyncPanelHeight();
@@ -563,31 +475,20 @@ namespace vc::app
             PlaceNotes(layout);
 
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
-            m_layout = layout;   // 다음 프레임의 클릭 처리가 쓴다 (지금 화면에 그려진 배치)
-            // 일지: 열려 있는 동안 쓰인 줄은 바로 읽은 것으로
-            if (m_journalOpen) m_panelState.journalSeenTotal = m_camp.GetJournalTotal();
-            m_journalUnread = presentation::CountUnreadJournal(m_camp, m_panelState.journalSeenTotal);
             const SDL_FPoint mouse = GetMouseInWindow();
             UpdatePress(mouse, appTime);   // 모험가를 누르고 있으면: 클릭인지 끌기인지, 들고 옮기기, 내려놓기
-            const SDL_FRect journalButton = JournalButtonRect(layout);
-            m_journalHover = SDL_PointInRectFloat(&mouse, &journalButton);
-            m_expeditionHover = IsOverExpeditionTab(mouse);
-            const SDL_FRect menuButton = MenuButtonRect(layout);
-            m_menuHover = SDL_PointInRectFloat(&mouse, &menuButton);
-            const SDL_FRect settingsButton = SettingsButtonRect(layout);
-            m_settingsHover = SDL_PointInRectFloat(&mouse, &settingsButton);
-            const SDL_FRect resourceTab = ResourceTabRect(layout);
-            m_resourceHover = SDL_PointInRectFloat(&mouse, &resourceTab);
-            const bool overHud = m_menuHover || m_settingsHover || m_resourceHover || m_journalHover || m_expeditionHover;   // 오른쪽 위 버튼 · 탭들
-            const bool overPanel = IsOverUi(layout, mouse);
+            m_hud.Update(layout, m_camp, m_panelState, mouse);   // 버튼 자리 · 안 읽은 일지 · 마우스가 올라간 버튼
+            const bool overHud = m_hud.IsOverButtons();   // 오른쪽 위 버튼 · 탭들
+            const bool overPanel = m_hud.IsOverWindows(mouse, m_camp, m_noteFrames);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             sim::Resource hoverResource{};
+            float hoverRowX = 0.0f;
             float hoverRowY = 0.0f;
-            if (!overPanel && presentation::ResourceTabRowAt(resourceTab, m_resourcesOpen, mouse, hoverResource, hoverRowY))
+            if (!overPanel && m_hud.ResourceRowAt(mouse, hoverResource, hoverRowX, hoverRowY))
             {
                 // 재화 탭: 올린 줄의 자원 이름과 양
                 m_scene.UpdateHudHover(std::string(sim::GetResourceName(hoverResource)) + " " +
-                    std::to_string(m_camp.GetInventory()[hoverResource]), resourceTab.x, hoverRowY, appTime);
+                    std::to_string(m_camp.GetInventory()[hoverResource]), hoverRowX, hoverRowY, appTime);
             }
             else
             {
@@ -595,7 +496,7 @@ namespace vc::app
             }
             UpdateClickThrough(overPanel || overHud, mouse);   // 버튼 · 탭 위에선 클릭을 받는다
 
-            Render(layout, world, appTime, nowSec);
+            Render(world, appTime, nowSec);
 
             // 저장: 이번 프레임에 상태가 바뀌었으면
             if (m_camp.ConsumeDirty()) Save();
@@ -619,8 +520,7 @@ namespace vc::app
             if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && m_display.clickThrough && !m_overUi)
             {
                 const SDL_FPoint mouse = GetMouseInWindow();
-                const bool overHud = m_menuHover || m_settingsHover || m_resourceHover || m_journalHover || m_expeditionHover;
-                if (!overHud && m_scene.HitTest(mouse).interaction == presentation::Interaction::Wheel)
+                if (!m_hud.IsOverButtons() && m_scene.HitTest(mouse).interaction == presentation::Interaction::Wheel)
                 {
                     m_strip.PassClickBehind(e.button.button);
                     continue;
@@ -678,47 +578,31 @@ namespace vc::app
 
     void Game::HandleClick(SDL_FPoint point)
     {
-        // 메뉴 버튼이 가장 먼저 (모험가 · 쪽지가 겹쳐 있어도 버튼이 이긴다)
-        const SDL_FRect menuButton = MenuButtonRect(m_layout);
-        if (SDL_PointInRectFloat(&point, &menuButton))
+        // 오른쪽 위 버튼 · 탭이 가장 먼저 (모험가 · 쪽지가 겹쳐 있어도 버튼이 이긴다)
+        switch (m_hud.ButtonAt(point))
         {
-            TogglePanel();
+        case presentation::HudButton::Menu:     TogglePanel(); return;
+        case presentation::HudButton::Settings: ToggleSettings(); return;
+        case presentation::HudButton::Journal:  ToggleJournal(); return;
+        case presentation::HudButton::Resources:   // 어디를 눌러도 위로 펼치기 / 접기
+            m_hud.ToggleResources();
+            m_audio.Play("note");
             return;
-        }
-        const SDL_FRect settingsButton = SettingsButtonRect(m_layout);
-        if (SDL_PointInRectFloat(&point, &settingsButton))
-        {
-            ToggleSettings();
-            return;
-        }
-        // 원정 탭: 큰 책을 원정 쪽으로 연다 (이미 원정 쪽이 열려 있으면 닫는다)
-        if (IsOverExpeditionTab(point))
-        {
-            if (m_panelOpen && m_panelState.tab == presentation::PanelTab::Expedition)
+        case presentation::HudButton::Expedition:
+            // 원정 탭: 큰 책을 원정 쪽으로 연다 (이미 원정 쪽이 열려 있으면 닫는다)
+            if (m_hud.IsPanelOpen() && m_panelState.tab == presentation::PanelTab::Expedition)
             {
                 TogglePanel();
             }
             else
             {
                 m_panelState.tab = presentation::PanelTab::Expedition;
-                if (!m_panelOpen) TogglePanel();
+                if (!m_hud.IsPanelOpen()) TogglePanel();
                 else m_audio.Play("note");   // 열린 책에서 책갈피만 넘긴다
             }
             return;
-        }
-        const SDL_FRect journalButton = JournalButtonRect(m_layout);
-        if (SDL_PointInRectFloat(&point, &journalButton))
-        {
-            ToggleJournal();
-            return;
-        }
-        // 재화 탭: 어디를 눌러도 위로 펼치기 / 접기
-        const SDL_FRect resourceTab = ResourceTabRect(m_layout);
-        if (SDL_PointInRectFloat(&point, &resourceTab))
-        {
-            m_resourcesOpen = !m_resourcesOpen;
-            m_audio.Play("note");
-            return;
+        case presentation::HudButton::None:
+            break;
         }
 
         if (m_overUi) return;   // 패널 · 쪽지 위의 클릭은 ImGui 몫
@@ -867,7 +751,7 @@ namespace vc::app
         // 패널 칸은 늘 열어 둔다 (큰 책 · 쪽지가 없어도). 열고 닫을 때마다 창 높이를 바꾸면
         // 크기가 바뀌는 순간 띠가 깜빡여서. 빈 곳은 투명하고 클릭도 바탕화면으로 통과한다
         // 머리 공간 · 게임 크기만 창 높이를 바꾼다 (설정을 바꿀 때뿐)
-        const int wantPanel = kPanelHeight;
+        const int wantPanel = presentation::kHudPanelHeight;
         if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
 
         const int wantHeadroom = m_display.headroom ? ScaledPx(kHeadroom) : 0;
@@ -1017,7 +901,7 @@ namespace vc::app
         return true;
     }
 
-    void Game::Render(const StripLayout& layout, const StripLayout& world, double appTime, sim::TimeSec nowSec)
+    void Game::Render(const StripLayout& world, double appTime, sim::TimeSec nowSec)
     {
         SDL_Renderer* r = m_strip.GetRenderer();
 
@@ -1047,69 +931,57 @@ namespace vc::app
 
 
         // ImGui는 패널 · 쪽지 · 말풍선이 있을 때만 (없으면 프레임 자체를 건너뛴다)
+        presentation::HudResult hud;
         if (AnyUiOpen() || m_scene.HasOverlay(appTime))
         {
             m_imgui.BeginFrame();
             m_scene.DrawOverlay(ImGui::GetForegroundDrawList(), appTime);
-            if (m_panelOpen) DrawPanel(layout, nowSec);
-            if (m_journalOpen) DrawJournal(layout);
-            if (m_settingsOpen) DrawSettings(layout);
-            if (HasEncounter()) DrawEncounter(layout, nowSec);
-            for (const presentation::PanelAction& action :
-                presentation::DrawFacilityNotes(m_camp, m_panelState, m_noteFrames, nowSec, MakePortraits(), MakeJobPortraits()))
-            {
-                ApplyPanelAction(m_camp, action, nowSec, m_audio);
-            }
-            RememberPopupRects();
+            hud = m_hud.DrawWindows(m_camp, RefreshPanelArt(), m_panelState, m_display, m_background.GetHour(),
+                m_noteFrames, nowSec);
             m_imgui.EndFrame(r);
         }
         else
         {
-            m_popupRects.clear();   // ImGui 프레임이 없으면 팝업도 없다
+            m_hud.ForgetPopups();   // ImGui 프레임이 없으면 팝업도 없다
         }
 
-        // 메뉴 버튼: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
-        DrawMenuButton(r, MenuButtonRect(layout), m_panelOpen, m_menuHover);
-        DrawMenuButton(r, SettingsButtonRect(layout), m_settingsOpen, m_settingsHover, ButtonIcon::Gear);
-        presentation::DrawResourceTab(r, ResourceTabRect(layout), m_camp.GetInventory(), m_resourcesOpen, m_resourceHover);
-        presentation::DrawJournalButton(r, JournalButtonRect(layout), m_journalUnread, m_journalOpen, m_journalHover);
-        presentation::DrawExpeditionTab(r, ExpeditionTabRect(layout), m_camp.GetExpeditions(), nowSec, m_expeditionHover);
+        // 버튼 · 탭: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
+        m_hud.DrawButtons(r, m_camp, nowSec);
 
         m_imgui.RenderForeground(r);   // 말풍선은 버튼 · 탭보다 위에 (ImGui 프레임이 없었으면 아무것도 안 한다)
         SDL_RenderPresent(r);
+
+        // 누른 것은 화면을 다 그린 뒤에 실행한다 (전설로 남기기가 그림 텍스처를 다시 만들어서)
+        ApplyHudResult(hud, nowSec);
     }
 
-    void Game::DrawPanel(const StripLayout& layout, sim::TimeSec nowSec)
+    void Game::ApplyHudResult(const presentation::HudResult& hud, sim::TimeSec nowSec)
     {
-        const SDL_FRect panelRect = PanelRect(layout);
-        ImGui::SetNextWindowPos(ImVec2(panelRect.x, 0.0f));
-        ImGui::SetNextWindowSize(ImVec2(kPanelWidth, static_cast<float>(kPanelHeight) - 4.0f));
-
-        const ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-
-        // 제목줄 대신 가죽 띠 + 책갈피. 닫기는 책갈피 줄의 [접기]
-        if (ImGui::Begin("모닥불 캠프", nullptr, flags))
+        if (hud.panelTabChanged) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
+        if (hud.closeJournal) ToggleJournal();
+        switch (hud.settings)
         {
-            const presentation::PanelTab tabBefore = m_panelState.tab;
-            const presentation::PanelAction action =
-                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, MakePortraits(), MakeBuildingArt());
-            if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
+        case presentation::SettingsResult::Close: ToggleSettings(); break;
+        case presentation::SettingsResult::Quit:  m_running = false; break;   // ESC · 트레이 [종료]와 같은 길 (루프가 끝나면 저장)
+        case presentation::SettingsResult::None:  break;
+        }
+
+        for (const presentation::PanelAction& action : hud.actions)
+        {
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
             if (action.focusAdventurer >= 0) m_scene.FollowAdventurer(action.focusAdventurer);   // 쪽지가 닫히면 멈춘다
-            if (action.closePanel)
+            if (action.closePanel && m_hud.IsPanelOpen())
             {
-                m_panelOpen = false;
+                m_hud.SetPanelOpen(false);
                 m_audio.Play("book_close");
             }
             if (action.becomeLegend && m_camp.BecomeLegend())
             {
                 StartNewLegend();
                 m_audio.Play("legend");
+                break;   // 패널 상태가 새로 시작됐다: 남은 것(옛 번호)은 버린다
             }
         }
-        ImGui::End();
     }
 
     void Game::LimitFrameRate(Uint64 frameStartNs) const
@@ -1136,17 +1008,17 @@ namespace vc::app
         // 모험가가 처음 상태로 돌아갔으니 장면도 처음부터 (그림을 다시 읽는 건 이때 한 번뿐)
         m_panelState = presentation::CampPanelState{};   // 열린 쪽지도 함께 닫힌다
         m_noteFrames.clear();
-        presentation::SetEquipmentIcons({});   // 그림 텍스처가 지워지기 전에 놓는다
+        m_panelArt = {};   // 그림 텍스처가 지워지기 전에 놓는다
         m_scene.Destroy();
-        m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
-        PassEquipmentIcons();
+        m_scene.Init(m_strip.GetRenderer(), m_camp, m_art, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
+        LoadItemIcons();
     }
 
-    void Game::PassEquipmentIcons()
+    void Game::LoadItemIcons()
     {
-        // 장비 그림을 패널에 (장비 id → 그림). 그림이 없는 장비는 넣지 않는다 → 글자 아이콘
-        std::unordered_map<std::string, presentation::Portrait> icons;
+        // 장비 · 전리품 그림 (id → 그림). 그림이 없는 것은 넣지 않는다 → 글자 아이콘
         // 장면의 그림 번호: [0, 장비 수) = 장비, 그 뒤 = 전리품
+        m_panelArt.items.clear();
         const sim::GameData& data = m_camp.GetData();
         const int equipCount = static_cast<int>(data.equipment.size());
         const int total = equipCount + static_cast<int>(data.lootItems.size());
@@ -1154,208 +1026,55 @@ namespace vc::app
         {
             presentation::Portrait p;
             if (!m_scene.GetEquipmentIcon(i, p.texture, p.src)) continue;
-            icons.emplace(i < equipCount ? data.equipment[i].id : data.lootItems[i - equipCount].id, p);
+            m_panelArt.items.emplace(i < equipCount ? data.equipment[i].id : data.lootItems[i - equipCount].id, p);
         }
-        presentation::SetEquipmentIcons(std::move(icons));
-    }
-
-    SDL_FRect Game::PanelRect(const StripLayout& layout) const
-    {
-        // 오른쪽부터 설정 · 큰 책 · 일지 순으로 열린 것끼리 나란히 (설정이 닫혀 있으면 큰 책이 오른쪽 끝)
-        float right = layout.width - kPanelRightMargin;
-        if (m_settingsOpen) right = SettingsRect(layout).x - kJournalGap;
-        return SDL_FRect{ right - kPanelWidth, 0.0f,
-                          kPanelWidth, static_cast<float>(m_strip.GetPanelHeight()) };
-    }
-
-    SDL_FRect Game::SettingsRect(const StripLayout& layout) const
-    {
-        return SDL_FRect{ layout.width - kPanelRightMargin - kSettingsWidth, 0.0f,
-                          kSettingsWidth, static_cast<float>(kPanelHeight) - 4.0f };
-    }
-
-    SDL_FRect Game::SettingsButtonRect(const StripLayout& layout) const
-    {
-        // 머리 공간이 있으면 그 오른쪽 끝 가운데 (건물 · 모험가와 안 겹치게), 없으면 띠 오른쪽 위
-        const float headroom = layout.stripTop - layout.skyTop;
-        const float y = (headroom >= kMenuButtonSize)
-            ? layout.skyTop + (headroom - kMenuButtonSize) * 0.5f
-            : layout.stripTop + kMenuButtonMargin;
-        return SDL_FRect{ layout.width - kMenuButtonSize - kMenuButtonMargin, y,
-                          kMenuButtonSize, kMenuButtonSize };
     }
 
     void Game::ToggleSettings()
     {
-        m_settingsOpen = !m_settingsOpen;
-        m_audio.Play(m_settingsOpen ? "book_open" : "book_close");
-    }
-
-    void Game::DrawSettings(const StripLayout& layout)
-    {
-        const SDL_FRect rect = SettingsRect(layout);
-        ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
-        ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h));
-        const ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-        if (ImGui::Begin("설정##settings", nullptr, flags))
-        {
-            switch (presentation::DrawSettingsWindow(m_display, m_background.GetHour()))
-            {
-            case presentation::SettingsResult::Close: ToggleSettings(); break;
-            case presentation::SettingsResult::Quit:  m_running = false; break;   // ESC · 트레이 [종료]와 같은 길 (루프가 끝나면 저장)
-            case presentation::SettingsResult::None:  break;
-            }
-        }
-        ImGui::End();
-    }
-
-    SDL_FRect Game::MenuButtonRect(const StripLayout& layout) const
-    {
-        // 큰 책이 열려도 같은 자리 (패널은 그 위쪽 공간에 열린다). 아이콘만 ≡ → v
-        return MenuButtonHomeRect(layout);
-    }
-
-    SDL_FRect Game::MenuButtonHomeRect(const StripLayout& layout) const
-    {
-        // 톱니바퀴(설정) 버튼 왼쪽
-        SDL_FRect rect = SettingsButtonRect(layout);
-        rect.x -= kMenuButtonSize + kMenuButtonGap;
-        return rect;
-    }
-
-    SDL_FRect Game::ResourceTabRect(const StripLayout& layout) const
-    {
-        // 메뉴 버튼 왼쪽에 붙는다
-        const SDL_FRect home = MenuButtonHomeRect(layout);
-        return presentation::ResourceTabRect(home.x - kMenuButtonGap, home.y + home.h * 0.5f,
-            m_camp.GetInventory(), m_resourcesOpen);
-    }
-
-    SDL_FRect Game::JournalButtonRect(const StripLayout& layout) const
-    {
-        // 재화 탭 왼쪽 (탭 너비는 열고 닫아도 같아서 닫힌 탭 기준으로 맞춘다)
-        const SDL_FRect home = MenuButtonHomeRect(layout);
-        const SDL_FRect tab = ResourceTabRect(layout);
-        return presentation::JournalButtonRect(tab.x - kMenuButtonGap, home.y + home.h * 0.5f, m_journalUnread);
-    }
-
-    SDL_FRect Game::ExpeditionTabRect(const StripLayout& layout) const
-    {
-        const SDL_FRect home = MenuButtonHomeRect(layout);
-        const SDL_FRect journal = JournalButtonRect(layout);
-        return presentation::ExpeditionTabRect(journal.x - kMenuButtonGap, home.y + home.h * 0.5f);
-    }
-
-    bool Game::IsOverExpeditionTab(SDL_FPoint point) const
-    {
-        if (m_camp.GetExpeditions().empty()) return false;
-        const SDL_FRect rect = ExpeditionTabRect(m_layout);
-        return SDL_PointInRectFloat(&point, &rect);
-    }
-
-    SDL_FRect Game::JournalRect(const StripLayout& layout) const
-    {
-        // 열린 창들(설정 · 큰 책)의 왼쪽
-        const float height = static_cast<float>(kPanelHeight) - 4.0f;
-        float right = layout.width - kPanelRightMargin;
-        if (m_panelOpen) right = PanelRect(layout).x - kJournalGap;
-        else if (m_settingsOpen) right = SettingsRect(layout).x - kJournalGap;
-        return SDL_FRect{ right - kJournalWidth, 0.0f, kJournalWidth, height };
+        m_hud.SetSettingsOpen(!m_hud.IsSettingsOpen());
+        m_audio.Play(m_hud.IsSettingsOpen() ? "book_open" : "book_close");
     }
 
     void Game::ToggleJournal()
     {
-        m_journalOpen = !m_journalOpen;
-        if (m_journalOpen) m_panelState.journalWindowLastSize = 0;   // 열 때 맨 아래(최근)부터
+        m_hud.SetJournalOpen(!m_hud.IsJournalOpen());
+        if (m_hud.IsJournalOpen()) m_panelState.journalWindowLastSize = 0;   // 열 때 맨 아래(최근)부터
         m_audio.Play("note");
     }
 
-    void Game::DrawJournal(const StripLayout& layout)
+    const presentation::PanelArt& Game::RefreshPanelArt()
     {
-        const SDL_FRect rect = JournalRect(layout);
-        ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
-        ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h));
-        const ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
-        if (ImGui::Begin("모험 일지##journal", nullptr, flags))
-        {
-            if (presentation::DrawJournalWindow(m_camp, m_panelState)) ToggleJournal();
-        }
-        ImGui::End();
-    }
+        // 모험가 · 시설 단계는 바뀔 수 있어서 쓸 때마다 다시 채운다 (텍스처를 빌려 올 뿐이라 가볍다)
+        const sim::GameData& data = m_camp.GetData();
 
-    std::vector<presentation::Portrait> Game::MakePortraits() const
-    {
-        std::vector<presentation::Portrait> portraits(m_camp.GetAdventurerCount());   // 모험가 번호 = 얼굴 그림
-        for (int i = 0; i < static_cast<int>(portraits.size()); ++i)
+        m_panelArt.faces.assign(m_camp.GetAdventurerCount(), presentation::Portrait{});   // 모험가 번호 = 얼굴
+        for (int i = 0; i < static_cast<int>(m_panelArt.faces.size()); ++i)
         {
-            presentation::Portrait& p = portraits[i];
+            presentation::Portrait& p = m_panelArt.faces[i];
             if (!m_scene.GetPortrait(i, p.texture, p.src, p.tint)) p.texture = nullptr;
         }
-        return portraits;
-    }
 
-    std::vector<presentation::Portrait> Game::MakeJobPortraits() const
-    {
-        const sim::GameData& data = m_camp.GetData();
-        std::vector<presentation::Portrait> portraits(data.jobs.size());   // 직업 번호 = 얼굴 그림 (모집 후보용)
-        for (int j = 0; j < static_cast<int>(portraits.size()); ++j)
+        m_panelArt.jobFaces.assign(data.jobs.size(), presentation::Portrait{});   // 직업 번호 = 얼굴 (모집 후보)
+        for (int j = 0; j < static_cast<int>(m_panelArt.jobFaces.size()); ++j)
         {
-            presentation::Portrait& p = portraits[j];
-            if (!m_scene.GetJobPortrait(data, j, p.texture, p.src, p.tint)) p.texture = nullptr;
+            presentation::Portrait& p = m_panelArt.jobFaces[j];
+            if (!m_scene.GetJobPortrait(j, p.texture, p.src, p.tint)) p.texture = nullptr;
         }
-        return portraits;
-    }
 
-    std::vector<presentation::Portrait> Game::MakeBuildingArt() const
-    {
-        std::vector<presentation::Portrait> art(m_camp.GetData().facilities.size());   // 시설 번호 = 건물 그림 (건설 탭)
-        for (int i = 0; i < static_cast<int>(art.size()); ++i)
+        m_panelArt.buildings.assign(data.facilities.size(), presentation::Portrait{});   // 시설 번호 = 건물 그림 (안 지었으면 1단계)
+        for (int i = 0; i < static_cast<int>(m_panelArt.buildings.size()); ++i)
         {
-            presentation::Portrait& p = art[i];
+            presentation::Portrait& p = m_panelArt.buildings[i];
             if (!m_scene.GetBuildingArt(i, std::max(1, m_camp.GetFacilityLevel(i)), p.texture, p.src)) p.texture = nullptr;
         }
-        return art;
-    }
-
-    SDL_FRect Game::EncounterRect(const StripLayout& layout) const
-    {
-        // 일지 버튼 위 (오른쪽을 맞춘다). 일지 · 큰 책 · 설정 창이 열려 있으면 그 왼쪽으로 비켜 선다
-        const SDL_FRect button = JournalButtonRect(layout);
-        float right = button.x + button.w;
-        if (m_journalOpen) right = std::min(right, JournalRect(layout).x - kJournalGap);
-        else if (m_panelOpen) right = std::min(right, PanelRect(layout).x - kJournalGap);
-        else if (m_settingsOpen) right = std::min(right, SettingsRect(layout).x - kJournalGap);
-        const float w = presentation::kEncounterWidth;
-        const float h = presentation::kEncounterHeight;
-        const float x = std::max(kPanelRightMargin, right - w);
-        const float y = std::max(0.0f, button.y - kJournalGap - h);
-        return SDL_FRect{ x, y, w, h };
-    }
-
-    void Game::DrawEncounter(const StripLayout& layout, sim::TimeSec nowSec)
-    {
-        const SDL_FRect rect = EncounterRect(layout);
-        ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
-        ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h));
-        const ImGuiWindowFlags flags =
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
-            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
-            ImGuiWindowFlags_NoSavedSettings;
-        if (ImGui::Begin("만남##encounter", nullptr, flags))
-        {
-            ApplyPanelAction(m_camp, presentation::DrawEncounterWindow(m_camp, nowSec), nowSec, m_audio);
-        }
-        ImGui::End();
+        return m_panelArt;
     }
 
     void Game::TogglePanel()
     {
-        m_panelOpen = !m_panelOpen;
-        m_audio.Play(m_panelOpen ? "book_open" : "book_close");
+        m_hud.SetPanelOpen(!m_hud.IsPanelOpen());
+        m_audio.Play(m_hud.IsPanelOpen() ? "book_open" : "book_close");
     }
 
 
@@ -1392,51 +1111,6 @@ namespace vc::app
         {
             m_camp.ClearRecruitNews();
         }
-    }
-
-    void Game::RememberPopupRects()
-    {
-        // 열린 팝업 (확인 창 · 콤보 목록 등)은 쪽지 · 책 밖으로 삐져나올 수 있다 → 그 자리도 클릭을 받아야 한다
-        m_popupRects.clear();
-        for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
-        {
-            if (!window->Active || window->Hidden) continue;
-            if ((window->Flags & ImGuiWindowFlags_Popup) == 0 || (window->Flags & ImGuiWindowFlags_Tooltip) != 0) continue;
-            m_popupRects.push_back(SDL_FRect{ window->Pos.x, window->Pos.y, window->Size.x, window->Size.y });
-        }
-    }
-
-    bool Game::IsOverUi(const StripLayout& layout, SDL_FPoint mouse) const
-    {
-        for (const SDL_FRect& rect : m_popupRects)
-        {
-            if (SDL_PointInRectFloat(&mouse, &rect)) return true;
-        }
-        if (m_panelOpen)
-        {
-            const SDL_FRect panelRect = PanelRect(layout);
-            if (SDL_PointInRectFloat(&mouse, &panelRect)) return true;
-        }
-        if (m_journalOpen)
-        {
-            const SDL_FRect journalRect = JournalRect(layout);
-            if (SDL_PointInRectFloat(&mouse, &journalRect)) return true;
-        }
-        if (m_settingsOpen)
-        {
-            const SDL_FRect settingsRect = SettingsRect(layout);
-            if (SDL_PointInRectFloat(&mouse, &settingsRect)) return true;
-        }
-        if (HasEncounter())
-        {
-            const SDL_FRect encounterRect = EncounterRect(layout);
-            if (SDL_PointInRectFloat(&mouse, &encounterRect)) return true;
-        }
-        for (const auto& [fi, frame] : m_noteFrames)
-        {
-            if (SDL_PointInRectFloat(&mouse, &frame.rect)) return true;
-        }
-        return false;
     }
 
     void Game::ScheduleNextTalk(double appTime)

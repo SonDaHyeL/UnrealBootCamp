@@ -10,6 +10,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "Presentation/ArtDefs.h"
 #include "Presentation/Lighting.h"
 #include "Presentation/RenderConstants.h"   // StripLayout
 #include "Presentation/SpriteSheet.h"
@@ -56,8 +57,8 @@ namespace vc::presentation
         void StopFollowing() { m_followAdventurer = -1; }
         int GetFollowedAdventurer() const { return m_followAdventurer; }
 
-        // 스프라이트 불러오기 + 모험가 배치. camp는 세이브 불러오기까지 끝난 상태여야 한다
-        void Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, float stripWidth);
+        // 스프라이트 불러오기 + 모험가 배치. camp는 세이브 불러오기까지 끝난 상태여야 한다. art는 복사해 둔다
+        void Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, const ArtDefs& art, float stripWidth);
         void Destroy();   // 렌더러보다 먼저
 
         void OnReturned(const std::vector<int>& adventurers, double appTime);   // 귀환 연출 시작
@@ -134,8 +135,7 @@ namespace vc::presentation
         // 패널에 쓸 얼굴 그림: 서 있기(대기) 그림 첫 칸의 위쪽 가운데 16x16 (머리 꼭대기부터). 그림이 없으면 false
         bool GetPortrait(int adventurerIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
         // 직업의 얼굴 (아직 캠프에 없는 모집 후보용)
-        bool GetJobPortrait(const vc::sim::GameData& data, int job,
-            SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
+        bool GetJobPortrait(int job, SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
         // 패널에 쓸 건물 그림: 그 단계 그림의 첫 칸 (그 단계 그림이 없으면 아래 단계). 그림이 없으면 false
         bool GetBuildingArt(int facilityIndex, int level, SDL_Texture*& outTexture, SDL_FRect& outSrc) const;
         // 패널에 쓸 장비 그림 (sprites/equips/{icon}.png). src = 그림이 있는 부분만 (투명한 둘레는 잘라 낸다). 없으면 false
@@ -156,13 +156,13 @@ namespace vc::presentation
             Walker walker;
             Visual visual = Visual::Patrol;
             SDL_FRect rect{};                                                  // 마지막 Update의 화면 영역
-            std::array<PoseSprite, vc::sim::kSpritePoseCount> sprites;          // 시작할 때 한 번 정함
+            std::array<PoseSprite, kSpritePoseCount> sprites;          // 시작할 때 한 번 정함
             bool tinted = false;                                               // 대체 그림이라 직업 색을 입혀야 하나
             SDL_Color tint{ 255, 255, 255, 255 };                              // 입힐 색 (tinted가 아니면 흰색)
             bool mercenary = false;                                            // 용병 표시 (머리 위 금화). 매 Update에 Camp에서 갱신
             bool contracted = false;
 
-            vc::sim::SpritePose pose = vc::sim::SpritePose::Walk;              // 지금 자세
+            SpritePose pose = SpritePose::Walk;              // 지금 자세
             double poseTime = 0.0;                                             // 이 자세가 된 뒤 흐른 시간 (쉬기 · 서 있기 애니메이션)
             bool sitting = false;                                              // 쉬는 중 앉아 있나 (돌아다니기 ↔ 앉아 쉬기)
             int seat = -1;                                                     // 앉으려고 잡은 자리 (-1 = 없음). 걸어가는 중에도 잡혀 있어 다른 사람이 못 앉는다
@@ -195,7 +195,7 @@ namespace vc::presentation
             SDL_FRect hitRect{};        // 세계 좌표, 그림이 있는 부분만 (판정용)
             int facilityIndex = -1;     // Building일 때
             bool variant = false;       // Wall: 성문 / Tower: 깃발 / NoticeBoard: 게시판 (false = 표지판)
-            bool flip = false;          // 그림 좌우반전 (Building일 때 FacilityDef::flipArt)
+            bool flip = false;          // 그림 좌우반전 (Building일 때 FacilityArt::flip)
             int level = 1;              // Building일 때 업그레이드 단계 (단계별 그림이 있으면 그것으로)
         };
         std::vector<SceneObject> m_objects;
@@ -245,9 +245,10 @@ namespace vc::presentation
 
         int FindFreeSeat(float fromOffset) const;   // 비어 있는 가장 가까운 자리 (모닥불 기준 거리로 비교, 없으면 -1)
 
+        ArtDefs m_art;                                                // 그림 파일 · 색 · 건물 폭 (Init에서 받은 사본)
         SpriteSheet m_fallbackSheet;                                  // 직업 그림이 없을 때 (색을 입혀 사용)
         // 직업별 자세 그림 (GameData::jobs 순서). 직업 수가 데이터로 정해지니 vector, SpriteSheet는 옮길 수 없어서 포인터로
-        using JobSheets = std::array<SpriteSheet, vc::sim::kSpritePoseCount>;
+        using JobSheets = std::array<SpriteSheet, kSpritePoseCount>;
         std::vector<std::unique_ptr<JobSheets>> m_jobSheets;
         std::vector<AdventurerView> m_views;                          // 모험가마다 하나 (Camp와 같은 순서)
 
