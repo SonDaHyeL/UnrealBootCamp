@@ -19,7 +19,7 @@
     "feeGold": 20,
     "feePerStage": 10,
     "statBonus": 1,
-    "bondLevel": 1
+    "bondLevel": "colleague"
   },
   "names": [
     "아르덴", "에르단", "카엘", "루시안", "에이든", "라그나", "테리온", "레온",

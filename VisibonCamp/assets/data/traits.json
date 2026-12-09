@@ -3,6 +3,7 @@
   "traits": [
     {
       "id": "brave",
+      "likes": [ "diligent", "tough" ], "dislikes": [ "lazy" ],
       "name": "용감한",
       "description": "위험 앞에서 먼저 나선다.",
       "bonus": { "might": 1 },
@@ -10,6 +11,7 @@
     },
     {
       "id": "timid",
+      "likes": [ "kind", "tough" ], "dislikes": [ "grumpy" ],
       "name": "겁 많은",
       "description": "싸움은 무섭지만, 그래서 함정을 잘 알아챈다.",
       "bonus": { "might": -1, "cunning": 2 },
@@ -17,6 +19,7 @@
     },
     {
       "id": "kind",
+      "likes": [ "timid", "frail" ], "dislikes": [ ],
       "name": "다정한",
       "description": "누구와도 금방 가까워진다. (원정 리더일 때 영입 확률 +15%)",
       "affinityBonus": 1,
@@ -25,6 +28,7 @@
     },
     {
       "id": "grumpy",
+      "likes": [ "bookworm" ], "dislikes": [ "lazy", "nimble" ],
       "name": "까칠한",
       "description": "말수는 적지만 눈치가 빠르다. (원정 리더일 때 영입 확률 -10%)",
       "bonus": { "cunning": 1 },
@@ -33,6 +37,7 @@
     },
     {
       "id": "chatty",
+      "likes": [ "kind", "nimble" ], "dislikes": [ "bookworm" ],
       "name": "수다쟁이",
       "description": "모닥불 가에서 이야기가 끊이지 않는다. (원정 리더일 때 영입 확률 +10%)",
       "affinityBonus": 1,
@@ -41,6 +46,7 @@
     },
     {
       "id": "tough",
+      "likes": [ "brave", "glutton" ], "dislikes": [ ],
       "name": "튼튼한",
       "description": "긴 원정에도 잘 지치지 않는다.",
       "bonus": { "vitality": 1 },
@@ -49,6 +55,7 @@
     },
     {
       "id": "frail",
+      "likes": [ "kind", "bookworm" ], "dislikes": [ "brave" ],
       "name": "허약한",
       "description": "몸은 약하지만 머리는 잘 돌아간다.",
       "bonus": { "vitality": -1, "intellect": 1 },
@@ -57,18 +64,21 @@
     },
     {
       "id": "bookworm",
+      "likes": [ "timid", "frail" ], "dislikes": [ "chatty" ],
       "name": "책벌레",
       "description": "밤마다 모닥불 빛에 책을 읽는다.",
       "bonus": { "intellect": 1 }
     },
     {
       "id": "nimble",
+      "likes": [ "chatty", "lazy" ], "dislikes": [ "grumpy" ],
       "name": "날렵한",
       "description": "발이 빠르고 손재주가 좋다.",
       "bonus": { "cunning": 1 }
     },
     {
       "id": "glutton",
+      "likes": [ "glutton", "lazy" ], "dislikes": [ "diligent" ],
       "name": "대식가",
       "description": "많이 먹고, 많이 버틴다. 대신 금방 배고파진다.",
       "bonus": { "vitality": 1 },
@@ -76,6 +86,7 @@
     },
     {
       "id": "diligent",
+      "likes": [ "brave", "tough" ], "dislikes": [ "glutton" ],
       "name": "성실한",
       "description": "꾸준히 움직여서 덜 지친다.",
       "fatiguePercent": -15,
@@ -83,6 +94,7 @@
     },
     {
       "id": "lazy",
+      "likes": [ "nimble", "glutton" ], "dislikes": [ "brave" ],
       "name": "게으른",
       "description": "쉬는 게 제일 좋다.",
       "fatiguePercent": 25,

@@ -21,7 +21,7 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 8;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag) / v6: 특성 (traits) / v7: 직업을 id로 (job) / v8: 용병 · 따라온 사람
+        constexpr int kSaveVersion = 9;   // v4: 파티 원정 (members, memberStats) / v5: 창고 칸 · 개인 가방 (storage, bag) / v6: 특성 (traits) / v7: 직업을 id로 (job) / v8: 용병 · 따라온 사람 / v9: 음수 친밀도 · 관계 시각 (affinity [a, b, 값, lastAt])
 
         // 직업: v7부터 id 문자열. v6 이하는 옛 enum 번호 (Warrior, Ranger, Mage, Cleric 순서)였다
         int JobFromJson(const json& j, const GameData& data)
@@ -229,17 +229,19 @@ namespace vc::sim
         j["campStage"] = m_data.campStages[m_stage].id;
         j["storage"] = SlotsToJson(m_storage.data(), m_storage.size(), m_data);   // 칸 순서 그대로
 
-        // 친밀도: 0보다 큰 쌍만 [a, b, 값]으로
+        // 친밀도: 0이 아닌 쌍만 [a, b, 값, 마지막으로 바뀐 시각]으로 (음수 = 사이가 나쁨)
         json affinity = json::array();
-        for (int a = 0; a < GetAdventurerCount(); ++a)
+        const int n = GetAdventurerCount();
+        for (int a = 0; a < n; ++a)
         {
-            for (int b = a + 1; b < GetAdventurerCount(); ++b)
+            for (int b = a + 1; b < n; ++b)
             {
-                const int value = GetAffinity(a, b);
-                if (value > 0) affinity.push_back(json::array({ a, b, value }));
+                const PairRelation& rel = m_affinity[a * n + b];
+                if (rel.value != 0) affinity.push_back(json::array({ a, b, rel.value, rel.lastAt }));
             }
         }
         j["affinity"] = affinity;
+        j["nextRelationTickAt"] = m_nextRelationTickAt;
 
         j["dialoguesSeen"] = CountsToJson(m_dialogueSeen, m_data.dialogues);   // 본 것만
 
@@ -419,11 +421,17 @@ namespace vc::sim
                 storage = StorageFromCounts(CountsFromJson(j.value("equipmentStock", json::object()), m_data.equipment));
             }
 
-            std::vector<std::array<int, 3>> affinity;   // [a, b, 값]
+            struct SavedPair { int a; int b; PairRelation relation; };
+            std::vector<SavedPair> affinity;   // [a, b, 값, lastAt] (v8 이하엔 lastAt이 없다 → 저장 시각)
+            const TimeSec affinitySavedAt = j.value("savedAt", TimeSec{ 0 });
+            const RelationRules& relationRules = m_data.relationRules;
             for (const json& t : j.value("affinity", json::array()))
             {
-                affinity.push_back({ t.at(0).get<int>(), t.at(1).get<int>(), t.at(2).get<int>() });
+                const int value = std::clamp(t.at(2).get<int>(), relationRules.minAffinity, relationRules.maxAffinity);
+                const TimeSec lastAt = t.size() > 3 ? t.at(3).get<TimeSec>() : affinitySavedAt;
+                affinity.push_back({ t.at(0).get<int>(), t.at(1).get<int>(), PairRelation{ value, lastAt } });
             }
+            const TimeSec nextRelationTickAt = j.value("nextRelationTickAt", TimeSec{ 0 });
             std::vector<int> dialogueSeen = CountsFromJson(j.value("dialoguesSeen", json::object()), m_data.dialogues);
 
             // 모집 후보 (v6 이전엔 없음 → refreshAt 0 → 다음 Update에서 새로 뽑는다)
@@ -518,10 +526,11 @@ namespace vc::sim
             if (GetMemberCount() == 0) AddStarter();   // 손상 대비: 정식 동료가 하나도 없으면 한 명 (옛 세이브는 그대로 둔다)
 
             ResizeAffinity();
-            for (const auto& [a, b, value] : affinity)   // 구조적 바인딩: std::array도 풀어 쓸 수 있다
+            for (const SavedPair& p : affinity)
             {
-                if (value > 0) SetAffinity(a, b, value);   // 번호 검사는 SetAffinity 안에서
+                if (p.relation.value != 0) SetRelation(p.a, p.b, p.relation);   // 번호 검사는 SetRelation 안에서
             }
+            m_nextRelationTickAt = nextRelationTickAt;
 
             return true;
         }

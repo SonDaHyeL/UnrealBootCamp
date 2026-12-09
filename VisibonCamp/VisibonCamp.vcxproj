@@ -170,6 +170,7 @@
     <ClCompile Include="src\Presentation\ResourceTab.cpp" />
     <ClCompile Include="src\Presentation\StripScene.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
+    <ClCompile Include="src\Simulation\CampRelations.cpp" />
     <ClCompile Include="src\Simulation\Events.cpp" />
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\KoreanText.cpp" />

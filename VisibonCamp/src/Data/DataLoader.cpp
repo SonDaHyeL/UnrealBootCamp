@@ -71,6 +71,18 @@ namespace vc::data
             if (!j) throw std::runtime_error("파일이 없거나 JSON 문법 오류: " + path.filename().string());
             return *j;
         }
+
+        // 관계 단계: "friend" 같은 id, 또는 예전처럼 숫자 (낯선 사이 = 0 기준으로 센다) → relationLevels 번호
+        int ParseRelationLevel(const GameData& data, const json& v, const std::string& what)
+        {
+            const int index = v.is_string() ? data.FindRelationLevelIndex(v.get<std::string>())
+                                            : data.neutralRelationLevel + v.get<int>();
+            if (index < 0 || index >= static_cast<int>(data.relationLevels.size()))
+            {
+                throw std::runtime_error(what + "의 관계 단계를 찾을 수 없음: " + v.dump());
+            }
+            return index;
+        }
     }
 
     bool LoadGameData(const std::filesystem::path& dataDir, GameData& out, std::string& error)
@@ -347,18 +359,23 @@ namespace vc::data
 
             // ── 관계 ──
             const json relations = ReadOrThrow(dataDir / "relations.json");
-            data.affinityPerExpedition = relations.value("affinityPerExpedition", 1);
+            data.neutralRelationLevel = -1;
             for (const json& lj : relations.at("levels"))
             {
                 RelationLevelDef def;
+                def.id = lj.at("id").get<std::string>();
                 def.name = lj.at("name").get<std::string>();
                 def.minAffinity = lj.at("minAffinity").get<int>();
                 def.partyBonus = lj.value("partyBonus", 0);
+                def.fatiguePercent = lj.value("fatiguePercent", 0);
+                def.chanceShift = lj.value("chanceShift", 0);
+                if (data.FindRelationLevelIndex(def.id) >= 0) throw std::runtime_error("관계 단계 id가 겹침: " + def.id);
+                if (def.minAffinity == 0) data.neutralRelationLevel = static_cast<int>(data.relationLevels.size());
                 data.relationLevels.push_back(def);
             }
-            if (data.relationLevels.empty() || data.relationLevels.front().minAffinity != 0)
+            if (data.neutralRelationLevel < 0)
             {
-                throw std::runtime_error("관계 단계가 없거나, 첫 단계의 minAffinity가 0이 아님");
+                throw std::runtime_error("관계 단계 중 minAffinity가 0인 단계(낯선 사이)가 없음");
             }
             for (size_t i = 1; i < data.relationLevels.size(); ++i)
             {
@@ -366,6 +383,38 @@ namespace vc::data
                 {
                     throw std::runtime_error("관계 단계의 minAffinity는 오름차순이어야 함");
                 }
+            }
+            {
+                RelationRules& rr = data.relationRules;
+                rr.minAffinity = relations.value("minAffinity", rr.minAffinity);
+                rr.maxAffinity = relations.value("maxAffinity", rr.maxAffinity);
+                const json chance = relations.value("chance", json::object());
+                rr.baseChance = chance.value("base", rr.baseChance);
+                rr.minChance = chance.value("min", rr.minChance);
+                rr.maxChance = chance.value("max", rr.maxChance);
+                rr.bigPercent = chance.value("bigPercent", rr.bigPercent);
+                rr.sameTrait = chance.value("sameTrait", rr.sameTrait);
+                rr.like = chance.value("like", rr.like);
+                rr.dislike = chance.value("dislike", rr.dislike);
+                rr.conflict = chance.value("conflict", rr.conflict);
+                rr.socialPerPoint = chance.value("socialPerPoint", rr.socialPerPoint);
+                const json expedition = relations.value("expedition", json::object());
+                rr.expeditionRolls = std::max(0, expedition.value("rolls", rr.expeditionRolls));
+                rr.clearShift = expedition.value("clearShift", rr.clearShift);
+                rr.retreatShift = expedition.value("retreatShift", rr.retreatShift);
+                rr.failShift = expedition.value("failShift", rr.failShift);
+                rr.crisisBigPercent = expedition.value("crisisBigPercent", rr.crisisBigPercent);
+                rr.talkChangePercent = std::clamp(relations.value("talk", json::object()).value("changePercent", rr.talkChangePercent), 0, 100);
+                const json daily = relations.value("daily", json::object());
+                rr.dailyIntervalSec = daily.value("intervalSec", rr.dailyIntervalSec);
+                rr.dailyChancePercent = std::clamp(daily.value("chancePercent", rr.dailyChancePercent), 0, 100);
+                rr.driftAfterSec = daily.value("driftAfterSec", rr.driftAfterSec);
+                if (rr.minAffinity > data.relationLevels.front().minAffinity || rr.maxAffinity < data.relationLevels.back().minAffinity)
+                {
+                    throw std::runtime_error("친밀도 범위(minAffinity~maxAffinity)가 관계 단계를 다 담지 못함");
+                }
+                if (rr.minChance < 0 || rr.maxChance > 100 || rr.minChance > rr.maxChance) throw std::runtime_error("chance의 min/max가 이상함");
+                if (rr.dailyIntervalSec < 1 || rr.driftAfterSec < 1) throw std::runtime_error("daily의 intervalSec · driftAfterSec는 1 이상");
             }
 
             // ── 규칙 (피로 · 부상 · 후퇴) ──
@@ -401,15 +450,20 @@ namespace vc::data
                 def.affinityBonus = tj.value("affinityBonus", 0);
                 def.recruitBonus = tj.value("recruitBonus", 0);
                 def.conflicts = tj.value("conflicts", std::vector<std::string>{});
+                def.likes = tj.value("likes", std::vector<std::string>{});
+                def.dislikes = tj.value("dislikes", std::vector<std::string>{});
                 if (def.fatiguePercent <= -100) throw std::runtime_error("특성 " + def.id + "의 fatiguePercent는 -100보다 커야 함");
                 if (data.FindTraitIndex(def.id) >= 0) throw std::runtime_error("특성 id가 겹침: " + def.id);
                 data.traits.push_back(def);   // 다 채운 뒤에
             }
             for (const TraitDef& t : data.traits)   // 다 읽은 뒤에 검사 (뒤에 나오는 특성도 가리킬 수 있게)
             {
-                for (const std::string& other : t.conflicts)
+                for (const auto* list : { &t.conflicts, &t.likes, &t.dislikes })
                 {
-                    if (data.FindTraitIndex(other) < 0) throw std::runtime_error("특성 " + t.id + "의 conflicts에 없는 특성: " + other);
+                    for (const std::string& other : *list)
+                    {
+                        if (data.FindTraitIndex(other) < 0) throw std::runtime_error("특성 " + t.id + "의 conflicts/likes/dislikes에 없는 특성: " + other);
+                    }
                 }
             }
 
@@ -435,6 +489,7 @@ namespace vc::data
                 rr.encounterAskPercent = std::clamp(ej.value("askPercent", 40), 0, 100);
                 rr.encounterInvitePercent = std::clamp(ej.value("inviteChancePercent", 50), 0, 100);
             }
+            data.mercenary.bondLevel = std::min(data.neutralRelationLevel + 1, static_cast<int>(data.relationLevels.size()) - 1);   // 기본: 낯선 사이 바로 위
             if (recruit.contains("mercenary"))
             {
                 const json& mj = recruit.at("mercenary");
@@ -450,7 +505,7 @@ namespace vc::data
                 mr.feeGold = mj.value("feeGold", mr.feeGold);
                 mr.feePerStage = mj.value("feePerStage", mr.feePerStage);
                 mr.statBonus = mj.value("statBonus", mr.statBonus);
-                mr.bondLevel = mj.value("bondLevel", mr.bondLevel);
+                if (mj.contains("bondLevel")) mr.bondLevel = ParseRelationLevel(data, mj.at("bondLevel"), "용병 bondLevel");
                 if (mr.intervalMinSec < 1 || mr.intervalMaxSec < mr.intervalMinSec) throw std::runtime_error("용병 intervalSec가 이상함");
                 if (mr.maxAtCamp < 0) throw std::runtime_error("용병 maxAtCamp는 0 이상");
             }
@@ -473,17 +528,16 @@ namespace vc::data
             {
                 DialogueDef def;
                 def.id = dj.at("id").get<std::string>();
-                def.minLevel = dj.value("minLevel", 0);
-                def.maxLevel = dj.value("maxLevel", -1);
+                // 단계 id ("stranger") 또는 숫자 (낯선 사이 기준). 안 적으면 낯선 사이부터 → 사이 나쁜 쌍에겐 안 나온다
+                def.minLevel = dj.contains("minLevel") ? ParseRelationLevel(data, dj.at("minLevel"), "대화 " + def.id)
+                                                       : data.neutralRelationLevel;
+                def.maxLevel = dj.contains("maxLevel") ? ParseRelationLevel(data, dj.at("maxLevel"), "대화 " + def.id) : -1;
+                def.bad = dj.value("tone", std::string{ "good" }) == "bad";
                 def.jobs = dj.value("jobs", std::vector<std::string>{});
 
-                if (def.minLevel < 0 || def.minLevel >= static_cast<int>(data.relationLevels.size()))
+                if (def.maxLevel != -1 && def.maxLevel < def.minLevel)
                 {
-                    throw std::runtime_error("대화 " + def.id + "의 minLevel이 범위 밖");
-                }
-                if (def.maxLevel != -1 && (def.maxLevel < def.minLevel || def.maxLevel >= static_cast<int>(data.relationLevels.size())))
-                {
-                    throw std::runtime_error("대화 " + def.id + "의 maxLevel이 범위 밖");
+                    throw std::runtime_error("대화 " + def.id + "의 maxLevel이 minLevel보다 낮음");
                 }
                 if (!def.jobs.empty() && def.jobs.size() != 2)
                 {

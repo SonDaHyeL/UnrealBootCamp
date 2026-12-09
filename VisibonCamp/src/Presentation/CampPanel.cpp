@@ -222,8 +222,18 @@ namespace vc::presentation
             }
             else
             {
-                const int bonus = camp.GetPartyBonus(state.party);
-                if (bonus > 0) ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", bonus);
+                const PartyMood mood = camp.GetPartyMood(state.party);
+                if (mood.rollBonus > 0) ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", mood.rollBonus);
+                if (mood.worstA >= 0)   // 사이 나쁜 사람이 있다: 막지는 않고 알려만 준다 (같이 다녀오면 화해할 수도)
+                {
+                    std::string warn = camp.GetAdventurer(mood.worstA).name + " · " + camp.GetAdventurer(mood.worstB).name +
+                        " 사이가 나빠요.";
+                    if (mood.rollBonus < 0) warn += " 판정 " + std::to_string(mood.rollBonus);
+                    if (mood.fatiguePercent > 0) warn += " · 피로 +" + std::to_string(mood.fatiguePercent) + "%";
+                    ImGui::PushStyleColor(ImGuiCol_Text, kRed);
+                    ImGui::TextWrapped("%s", warn.c_str());
+                    ImGui::PopStyleColor();
+                }
                 if (ImGui::Button("출발!", ImVec2(-FLT_MIN, 0.0f)))
                 {
                     action.startExpedition = true;
@@ -619,7 +629,7 @@ namespace vc::presentation
                 if (v != 0) add(std::string(GetStatName(static_cast<StatType>(s))) + " " + signedNumber(v));
             }
             if (def.fatiguePercent != 0) add("원정 피로 " + signedNumber(def.fatiguePercent) + "%");
-            if (def.affinityBonus != 0) add("친밀도 " + signedNumber(def.affinityBonus));
+            if (def.affinityBonus != 0) add(def.affinityBonus > 0 ? "누구와도 잘 어울림" : "어울리기 어려움");
             return text;
         }
 
@@ -651,6 +661,25 @@ namespace vc::presentation
                     if (!def.description.empty()) ImGui::TextDisabled("%s", def.description.c_str());
                     const std::string effect = TraitEffectText(def);
                     if (!effect.empty()) ImGui::TextUnformatted(effect.c_str());
+                    // 궁합: 끌리는 · 부딪히는 성격 (특성 이름으로)
+                    auto names = [&](const std::vector<std::string>& ids)
+                        {
+                            std::string out;
+                            for (const std::string& id : ids)
+                            {
+                                const int t = data.FindTraitIndex(id);
+                                if (t < 0) continue;
+                                if (!out.empty()) out += ", ";
+                                out += data.traits[t].name;
+                            }
+                            return out;
+                        };
+                    const std::string likes = names(def.likes);
+                    std::vector<std::string> clashes = def.dislikes;
+                    clashes.insert(clashes.end(), def.conflicts.begin(), def.conflicts.end());
+                    const std::string dislikes = names(clashes);
+                    if (!likes.empty()) ImGui::TextColored(kGreen, "잘 맞는 성격: %s", likes.c_str());
+                    if (!dislikes.empty()) ImGui::TextColored(kRed, "부딪히는 성격: %s", dislikes.c_str());
                     ImGui::EndTooltip();
                 }
             }
@@ -1367,8 +1396,10 @@ namespace vc::presentation
                 if (hover >= 0 && hover != i)
                 {
                     const RelationLevelDef& level = camp.GetData().relationLevels[camp.GetRelationLevel(hover, i)];
-                    tag = level.partyBonus > 0 ? level.name + " · +" + std::to_string(level.partyBonus) : level.name;
+                    tag = level.partyBonus != 0 ? level.name + " · " + (level.partyBonus > 0 ? "+" : "") +
+                        std::to_string(level.partyBonus) : level.name;
                     if (level.partyBonus > 0) tagColor = ImGui::GetColorU32(kGreen);
+                    else if (level.minAffinity < 0) tagColor = ImGui::GetColorU32(kRed);   // 사이 나쁨
                 }
                 else if (slot >= 0)
                 {
@@ -3070,7 +3101,6 @@ namespace vc::presentation
                 }
             }
 
-            const int perExpedition = std::max(1, camp.GetData().affinityPerExpedition);
             for (int b : others)
             {
                 const Adventurer& other = camp.GetAdventurer(b);
@@ -3078,6 +3108,8 @@ namespace vc::presentation
                 const int level = camp.GetRelationLevel(index, b);
                 const RelationLevelDef& def = levels[level];
                 const bool isMax = level + 1 >= static_cast<int>(levels.size());
+                const bool isBad = def.minAffinity < 0;   // 낯선 사이보다 아래 (서먹함 · 앙숙 · 원수)
+                const ImVec4 tagColor = def.partyBonus > 0 ? kGreen : (isBad ? kRed : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 
                 ImGui::PushID(b);
                 const Card card = BeginCard();
@@ -3092,17 +3124,18 @@ namespace vc::presentation
                 {
                     const float lineH = ImGui::GetTextLineHeight();
                     const ImVec2 pos = ImGui::GetCursorScreenPos();
-                    const std::string tag = def.partyBonus > 0 ? def.name + " · +" + std::to_string(def.partyBonus) : def.name;
+                    const std::string tag = def.partyBonus != 0
+                        ? def.name + " · " + (def.partyBonus > 0 ? "+" : "") + std::to_string(def.partyBonus) : def.name;
                     const float tagW = ImGui::CalcTextSize(tag.c_str()).x;
-                    dl->AddText(ImVec2(card.Right() - tagW, pos.y),
-                        def.partyBonus > 0 ? ImGui::GetColorU32(kGreen) : ImGui::GetColorU32(ImGuiCol_TextDisabled), tag.c_str());
+                    dl->AddText(ImVec2(card.Right() - tagW, pos.y), ImGui::GetColorU32(tagColor), tag.c_str());
                     MarqueeText(dl, pos, card.Right() - tagW - 8.0f - pos.x, ImGui::GetColorU32(ImGuiCol_Text), other.name);
                     ImGui::Dummy(ImVec2(std::max(1.0f, card.Right() - pos.x), lineH));
                 }
                 // 친밀도 막대 (다음 단계까지)
                 {
                     const float barW = std::max(1.0f, card.Right() - ImGui::GetCursorScreenPos().x);
-                    const ImU32 fill = def.partyBonus > 0 ? IM_COL32(120, 160, 96, 255) : IM_COL32(196, 150, 72, 255);
+                    const ImU32 fill = def.partyBonus > 0 ? IM_COL32(120, 160, 96, 255)
+                                     : (isBad ? IM_COL32(178, 92, 70, 255) : IM_COL32(196, 150, 72, 255));
                     if (isMax)
                     {
                         DrawAffinityBar(barW, 1.0f, "최고 · " + std::to_string(value), fill);
@@ -3117,19 +3150,26 @@ namespace vc::presentation
                 }
                 ImGui::EndGroup();
 
-                const ImVec2 cardMax = EndCard(card, def.partyBonus > 0 ? IM_COL32(86, 128, 76, 255) : IM_COL32(140, 104, 64, 255));
+                const ImVec2 cardMax = EndCard(card, def.partyBonus > 0 ? IM_COL32(86, 128, 76, 255)
+                                                   : (isBad ? IM_COL32(150, 70, 56, 255) : IM_COL32(140, 104, 64, 255)));
                 if (ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(card.start, cardMax))
                 {
                     ImGui::BeginTooltip();
-                    ImGui::Text("%s와(과)의 관계: %s", other.name.c_str(), def.name.c_str());
+                    ImGui::Text("%s와(과)의 관계: %s (친밀도 %d)", other.name.c_str(), def.name.c_str(), value);
                     if (def.partyBonus > 0) ImGui::TextColored(kGreen, "같은 파티면 판정 +%d", def.partyBonus);
+                    if (def.partyBonus < 0) ImGui::TextColored(kRed, "같은 파티면 판정 %d", def.partyBonus);
+                    if (def.fatiguePercent > 0) ImGui::TextColored(kRed, "같은 파티면 원정 피로 +%d%%", def.fatiguePercent);
                     if (!isMax)
                     {
                         const RelationLevelDef& next = levels[level + 1];
-                        const int need = next.minAffinity - value;
-                        ImGui::TextDisabled("[%s]까지 친밀도 %d (함께 원정 약 %d번)", next.name.c_str(), need,
-                            (need + perExpedition - 1) / perExpedition);
+                        ImGui::TextDisabled("[%s]까지 친밀도 %d", next.name.c_str(), next.minAffinity - value);
                     }
+                    // 궁합: 정확한 숫자 대신 느낌만 (결과가 정해진 게 아니라 기울기라서)
+                    const int compat = camp.GetCompatibility(index, b);
+                    const char* feel = compat >= 15 ? "성격이 잘 맞는 편" : compat >= 5 ? "성격이 조금 맞는 편"
+                                     : compat > -5 ? "무난한 사이" : compat > -15 ? "성격이 조금 부딪히는 편" : "성격이 크게 부딪히는 편";
+                    ImGui::TextColored(compat >= 5 ? kGreen : (compat <= -5 ? kRed : ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)),
+                        "%s", feel);
                     ImGui::EndTooltip();
                 }
                 ImGui::PopID();

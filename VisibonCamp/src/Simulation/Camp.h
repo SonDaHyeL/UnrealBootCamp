@@ -41,6 +41,22 @@ namespace vc::sim {
 		std::uint64_t seed = 0;       // 영입 판정 (다시 불러와도 결과가 같게)
 	};
 
+	// 두 사람 사이 (n×n 표의 한 칸)
+	struct PairRelation
+	{
+		int value = 0;         // 친밀도 (음수 = 사이가 나쁨)
+		TimeSec lastAt = 0;    // 마지막으로 친밀도가 바뀐 시각 (오래 아무 일 없으면 0 쪽으로 돌아간다)
+	};
+
+	// 파티 안의 관계가 원정에 주는 효과
+	struct PartyMood
+	{
+		int rollBonus = 0;        // 좋은 관계 중 최고 + 나쁜 관계 중 최저
+		int fatiguePercent = 0;   // 나쁜 관계 중 가장 큰 피로 +%
+		int worstA = -1;          // 가장 사이가 나쁜 두 사람 (없으면 -1)
+		int worstB = -1;
+	};
+
 	enum class InviteResult { Joined, Refused, Failed };   // 합류 · 거절당함 · 할 수 없음 (자리 없음 등)
 
 	// 모험가와 작별할 수 없는 까닭 (None = 할 수 있다)
@@ -162,16 +178,20 @@ namespace vc::sim {
 		// 이번 Update에서 떠나 목록에서 빠진 모험가 번호 (빠진 순서대로, 각 번호는 그때의 번호). 읽으면 비워진다
 		std::vector<int> ConsumeDepartures();
 
-		// ── 관계 ──
-		int GetAffinity(int a, int b) const;                     // 두 사람의 친밀도
+		// ── 관계 ── (CampRelations.cpp)
+		int GetAffinity(int a, int b) const;                     // 두 사람의 친밀도 (음수 가능)
 		int GetRelationLevel(int a, int b) const;                 // relationLevels의 번호
-		int GetPartyBonus(const std::vector<int>& party) const;   // 파티에서 가장 높은 관계 보너스
+		PartyMood GetPartyMood(const std::vector<int>& party) const;
+		int GetPartyBonus(const std::vector<int>& party) const { return GetPartyMood(party).rollBonus; }
+		int GetCompatibility(int a, int b) const;                 // 성격 궁합 (특성끼리, 확률 % 단위. 음수 = 부딪힘)
+		int GetGoodChance(int a, int b, int situation = 0) const; // 두 사람 사이가 좋은 쪽으로 흘러갈 확률 %
 
-		// ── 모닥불 대화 ──
-		// 이 두 사람이 지금 할 수 있는 대화 중 하나 (덜 본 것 우선, random으로 고름). 없으면 -1
+		// ── 모닥불 대화 ── (CampRelations.cpp)
+		// 이 두 사람이 지금 할 수 있는 대화 중 하나. random으로 분위기(좋음/다툼)를 정하고, 덜 본 것 우선. 없으면 -1
 		int PickDialogue(int a, int b, std::uint32_t random) const;
 		std::vector<TalkLine> BuildDialogue(int dialogueIndex, int a, int b) const;   // 이름 · 조사 채우기
-		void RecordDialogue(int dialogueIndex, int a, int b);                         // 본 횟수 + 일지
+		// 본 횟수 + 일지 + (talkChangePercent 확률로) 대화 분위기대로 친밀도 ±1
+		void RecordDialogue(int dialogueIndex, int a, int b, std::uint32_t random);
 
 		// ── 혼잣말 ──
 		// 이 사람이 지금 할 수 있는 혼잣말 중 하나 (덜 한 것 우선). canWalk = false면 장소가 정해진 것은 빼고. 없으면 -1
@@ -263,13 +283,19 @@ namespace vc::sim {
 		void RefreshCandidates(TimeSec now);           // 후보를 새로 뽑고 다음 교체 시각을 정한다
 		Adventurer MakeCandidate(std::uint64_t seed, const std::vector<std::string>& usedNames) const;
 
+		// 관계 표 (CampRelations.cpp)
 		void ResizeAffinity();                         // 모험가 수에 맞춰 표를 0으로 만든다 (Init · Load)
 		void GrowAffinity();                           // 모험가가 늘었을 때: 기존 값은 그대로, 새 칸만 0
-		void SetAffinity(int a, int b, int value);     // 양쪽 칸을 같이 쓴다 (대칭)
-		void AddAffinity(int a, int b, int amount);    // + 단계가 오르면 일지
+		void RemoveAffinityOf(int index);              // 떠난 사람의 행 · 열을 뺀다
+		void SetRelation(int a, int b, PairRelation relation);   // 양쪽 칸을 같이 쓴다 (대칭)
+		void AddAffinity(int a, int b, int amount, TimeSec now); // 범위 안으로 + 단계가 바뀌면 일지
+		// "좋을 확률" 판정 한 번 → +1 / -1 (bigPercent 확률로 ±2)
+		int RollAffinityChange(int a, int b, int situation, int bigPercent, std::uint64_t random) const;
+		void ApplyExpeditionRelations(const Expedition& expedition, bool retreated, int fails);   // 귀환: 쌍마다 판정
+		void UpdateRelations(TimeSec now);             // 일상 판정 · 멀어짐 (dailyIntervalSec마다, 오프라인 포함)
+		void DailyRelationTick(TimeSec at);
 
 		int GetTraitFatiguePercent(int adventurerIndex) const;   // 특성들의 피로 +/-% 합
-		int GetTraitAffinityBonus(int adventurerIndex) const;    // 특성들의 친밀도 추가 + 합
 
 		bool IsDialogueEligible(int dialogueIndex, int a, int b) const;
 		// 대화의 특성 조건에 맞게 A · B 순서를 맞춘다 (필요하면 바꿈). 어느 순서로도 안 맞으면 false
@@ -292,7 +318,8 @@ namespace vc::sim {
 		std::vector<bool> m_built;               // 시설별로 지었는가 (m_data.facilities와 같은 순서)
 		std::vector<int> m_upgrades;             // 시설별로 업그레이드한 횟수 (0 = 막 지은 1단계)
 		std::vector<int> m_regionClears;         // 지역별 완주 횟수 (m_data.regions와 같은 순서)
-		std::vector<int> m_affinity;             // n×n 대칭 표: [a * n + b]
+		std::vector<PairRelation> m_affinity;    // n×n 대칭 표: [a * n + b]
+		TimeSec m_nextRelationTickAt = 0;        // 다음 일상 판정 시각 (0 = 첫 Update에서 정한다)
 		std::vector<int> m_dialogueSeen;         // 대화별 본 횟수 (m_data.dialogues와 같은 순서)
 		std::vector<int> m_monologueSeen;        // 혼잣말별 한 횟수 (m_data.monologues와 같은 순서, 저장 안 함)
 		int m_stage = 0;                         // 캠프 단계

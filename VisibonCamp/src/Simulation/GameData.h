@@ -178,12 +178,49 @@ namespace vc::sim
         int bondLevel = 1;               // 정식 영입에 필요한 관계 단계 (정식 동료 누군가와)
     };
 
-    // 관계 단계 (낯선 사이 → 동료 → 친구 → 전우)
+    // 관계 단계 (원수 … 낯선 사이 … 전우). 대화 · 용병 조건은 id로 가리킨다 (음수 단계가 앞에 있어 번호가 밀리므로)
     struct RelationLevelDef
     {
+        std::string id;          // "stranger"
         std::string name;
-        int minAffinity = 0;   // 이 친밀도부터 이 단계
-        int partyBonus = 0;    // 파티에 이 관계가 있으면 판정 +
+        int minAffinity = 0;     // 이 친밀도부터 이 단계 (음수 가능)
+        int partyBonus = 0;      // 파티에 이 관계가 있으면 판정 +/- (좋은 것 중 최고 + 나쁜 것 중 최저)
+        int fatiguePercent = 0;  // 파티에 이 관계가 있으면 원정 피로 +% (가장 큰 값 하나만)
+        int chanceShift = 0;     // 이 사이에서 좋은 쪽으로 흘러갈 확률 +/-% (관성)
+    };
+
+    // 관계가 저절로 변하는 규칙 (relations.json). 모든 변화 = "좋을 확률" 판정 한 번 → +1 / -1 (가끔 ±2)
+    struct RelationRules
+    {
+        int minAffinity = -12;      // 친밀도 범위
+        int maxAffinity = 15;
+
+        // 좋을 확률 = base + 궁합 + 상황 + 단계 관성 → [minChance, maxChance]로 제한 (상극도 친해질 수 있게)
+        int baseChance = 50;
+        int minChance = 10;
+        int maxChance = 90;
+        int bigPercent = 15;        // 변화가 ±2로 커질 확률
+        // 궁합 (두 사람의 특성끼리)
+        int sameTrait = 5;          // 같은 특성을 공유
+        int like = 10;              // 상대가 내가 좋아하는 특성을 가짐 (양쪽 각각)
+        int dislike = 10;           // 상대가 내가 싫어하는 특성을 가짐
+        int conflict = 12;          // 서로 반대 성격 (특성의 conflicts)
+        int socialPerPoint = 8;     // 특성 affinityBonus 1점당 (다정한 · 수다쟁이)
+
+        // 원정에서 돌아올 때 (쌍마다 expeditionRolls번)
+        int expeditionRolls = 2;
+        int clearShift = 20;        // 완주
+        int retreatShift = -10;     // 후퇴
+        int failShift = -3;         // 실패 사건 하나마다
+        int crisisBigPercent = 35;  // 위기(후퇴 · 실패 2번 이상)를 같이 겪으면 ±2 확률이 이만큼으로
+
+        // 모닥불 대화: 분위기는 확률로 정하고, 이 확률로만 실제 친밀도가 바뀐다
+        int talkChangePercent = 30;
+
+        // 일상: intervalSec마다 캠프에 같이 있는 쌍이 chancePercent 확률로 판정
+        TimeSec dailyIntervalSec = 3600;
+        int dailyChancePercent = 20;
+        TimeSec driftAfterSec = 86400;   // 이만큼 아무 일 없으면 0 쪽으로 1씩 (멀어짐 · 앙금이 풀림)
     };
 
     // 모험가 특성 (traits.json). 효과는 전부 데이터: 능력치 · 피로 · 친밀도
@@ -194,9 +231,11 @@ namespace vc::sim
         std::string description;           // 쪽지에서 마우스를 올리면 보이는 한 줄
         Stats bonus{ 0, 0, 0, 0 };         // 능력치 +/- (음수 가능)
         int fatiguePercent = 0;            // 원정 피로 +/-% (튼튼한 -30 → 피로를 30% 덜 받는다)
-        int affinityBonus = 0;             // 함께 원정을 다녀올 때 친밀도 추가 +
+        int affinityBonus = 0;             // 사교성: 누구와든 좋은 쪽으로 흘러갈 확률 + (점수 × socialPerPoint %)
         int recruitBonus = 0;              // 원정 리더일 때 만난 사람 영입 확률 +/-% (다정한 · 수다쟁이 같은 사교적인 성격)
-        std::vector<std::string> conflicts;   // 같이 가질 수 없는 특성 id (용감한 ↔ 겁 많은)
+        std::vector<std::string> conflicts;   // 같이 가질 수 없는 특성 id (용감한 ↔ 겁 많은). 두 사람 사이라면 부딪힌다
+        std::vector<std::string> likes;       // 이런 특성을 가진 사람에게 끌린다 (궁합 +)
+        std::vector<std::string> dislikes;    // 이런 특성을 가진 사람과 부딪힌다 (궁합 -)
     };
 
     // 모닥불 대화
@@ -211,6 +250,7 @@ namespace vc::sim
         std::string id;
         int minLevel = 0;                // 필요한 관계 단계 (relationLevels 번호)
         int maxLevel = -1;               // 이 단계까지만 (-1 = 끝없음). 낯선 사이의 어색한 대화가 친해진 뒤엔 안 나오게
+        bool bad = false;                // "tone": "bad" = 다투는 대화 (친밀도 -), 아니면 좋은 대화 (+)
         std::vector<std::string> jobs;   // 비어 있으면 아무 두 사람, 아니면 이 두 직업의 조합만
         // 특성 조건 (0~2개): A가 traits[0]을, B가 traits[1]을 가져야 한다. 순서가 반대면 A · B를 바꿔 맞춘다
         std::vector<std::string> traits;
@@ -276,7 +316,8 @@ namespace vc::sim
         LootRules lootRules;
 
         std::vector<RelationLevelDef> relationLevels;
-        int affinityPerExpedition = 1;
+        int neutralRelationLevel = 0;        // minAffinity가 0인 단계 (낯선 사이) 번호
+        RelationRules relationRules;
 
         std::vector<TraitDef> traits;
         int maxTraits = 3;                   // 모험가 한 명이 가질 수 있는 특성 수
@@ -317,6 +358,7 @@ namespace vc::sim
         int FindFacilityIndex(const std::string& id) const { return FindIndexById(facilities, id); }
         int FindEquipmentIndex(const std::string& id) const { return FindIndexById(equipment, id); }
         int FindLootIndex(const std::string& id) const { return FindIndexById(lootItems, id); }
+        int FindRelationLevelIndex(const std::string& id) const { return FindIndexById(relationLevels, id); }
 
         // ── 칸의 아이템 번호 (ItemStack::item): 장비 = 장비 번호, 전리품 = kLootItemBase + 전리품 번호 ──
         bool IsEquipmentItem(int item) const { return item >= 0 && item < static_cast<int>(equipment.size()); }

@@ -762,7 +762,7 @@ namespace vc::app
             if (dialogue < 0) return false;
             if (!apply) return true;
             m_scene.StartTalk(who, partner, m_camp.BuildDialogue(dialogue, who, partner), data.dialogueLineSec);
-            m_camp.RecordDialogue(dialogue, who, partner);
+            m_camp.RecordDialogue(dialogue, who, partner, m_rng());   // 분위기대로 가끔 친밀도 ±1
             ScheduleNextTalk(appTime);   // 저절로 시작하는 대화는 그만큼 뒤로
             return true;
         }
@@ -1415,7 +1415,7 @@ namespace vc::app
 
                 m_scene.StartTalk(idle[x], idle[y], m_camp.BuildDialogue(dialogue, idle[x], idle[y]),
                     m_camp.GetData().dialogueLineSec);
-                m_camp.RecordDialogue(dialogue, idle[x], idle[y]);   // 일지 → dirty → 저장
+                m_camp.RecordDialogue(dialogue, idle[x], idle[y], m_rng());   // 일지 · 가끔 친밀도 ±1 → dirty → 저장
                 return;
             }
         }

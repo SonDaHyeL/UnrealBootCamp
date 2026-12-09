@@ -1,25 +1,42 @@
 ﻿{
-  "affinityPerExpedition": 1,
+  "minAffinity": -12,
+  "maxAffinity": 15,
+
+  "chance": {
+    "base": 50,
+    "min": 10,
+    "max": 90,
+    "bigPercent": 15,
+    "sameTrait": 5,
+    "like": 10,
+    "dislike": 10,
+    "conflict": 12,
+    "socialPerPoint": 8
+  },
+
+  "expedition": {
+    "rolls": 2,
+    "clearShift": 20,
+    "retreatShift": -10,
+    "failShift": -3,
+    "crisisBigPercent": 35
+  },
+
+  "talk": { "changePercent": 30 },
+
+  "daily": {
+    "intervalSec": 3600,
+    "chancePercent": 10,
+    "driftAfterSec": 86400
+  },
+
   "levels": [
-    {
-      "name": "낯선 사이",
-      "minAffinity": 0,
-      "partyBonus": 0
-    },
-    {
-      "name": "동료",
-      "minAffinity": 2,
-      "partyBonus": 0
-    },
-    {
-      "name": "친구",
-      "minAffinity": 5,
-      "partyBonus": 1
-    },
-    {
-      "name": "전우",
-      "minAffinity": 9,
-      "partyBonus": 2
-    }
+    { "id": "nemesis",   "name": "원수",       "minAffinity": -9, "partyBonus": -2, "fatiguePercent": 25, "chanceShift": -10 },
+    { "id": "rival",     "name": "앙숙",       "minAffinity": -5, "partyBonus": -1, "fatiguePercent": 10, "chanceShift": -5 },
+    { "id": "awkward",   "name": "서먹한 사이", "minAffinity": -2, "partyBonus": 0 },
+    { "id": "stranger",  "name": "낯선 사이",   "minAffinity": 0,  "partyBonus": 0 },
+    { "id": "colleague", "name": "동료",       "minAffinity": 2,  "partyBonus": 0 },
+    { "id": "friend",    "name": "친구",       "minAffinity": 5,  "partyBonus": 1, "chanceShift": 5 },
+    { "id": "comrade",   "name": "전우",       "minAffinity": 9,  "partyBonus": 2, "chanceShift": 5 }
   ]
 }

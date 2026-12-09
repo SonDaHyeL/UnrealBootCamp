@@ -54,6 +54,9 @@
       <Filter>src\Presentation</Filter>
     </ClCompile>
     <ClCompile Include="src\Simulation\CampSave.cpp" />
+    <ClCompile Include="src\Simulation\CampRelations.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
     <ClCompile Include="src\Data\DataLoader.cpp" />
     <ClCompile Include="src\Presentation\CampPanel.cpp" />
     <ClCompile Include="src\App\Game.cpp" />
