@@ -13,15 +13,15 @@
 #include "Platform/StripWindow.h"
 #include "Platform/TrayIcon.h"
 
-#include "Presentation/CampPanel.h"
-#include "Presentation/Hud.h"
-#include "Presentation/ImGuiLayer.h"
-#include "Presentation/StripScene.h"
-#include "Presentation/BackgroundLayer.h"
+#include "Presentation/Ui/Panel/CampPanel.h"
+#include "Presentation/Ui/Hud.h"
+#include "Presentation/Ui/ImGuiLayer.h"
+#include "Presentation/Scene/StripScene.h"
+#include "Presentation/Scene/BackgroundLayer.h"
 #include "Presentation/DisplaySettings.h"
-#include "Presentation/SkyLayer.h"
-#include "Presentation/SoundScape.h"
-#include "Presentation/MusicPlayer.h"
+#include "Presentation/Scene/SkyLayer.h"
+#include "Presentation/Sound/SoundScape.h"
+#include "Presentation/Sound/MusicPlayer.h"
 
 #include "Simulation/Camp.h"
 

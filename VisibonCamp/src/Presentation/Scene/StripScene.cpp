@@ -1,4 +1,4 @@
-﻿#include "StripScene.h"
+﻿#include "Presentation/Scene/StripScene.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +11,7 @@
 #include <SDL3_image/SDL_image.h>
 
 #include "Core/Paths.h"
-#include "Presentation/SceneEffects.h"
+#include "Presentation/Scene/SceneEffects.h"
 #include "Presentation/RenderConstants.h"
 
 namespace vc::presentation

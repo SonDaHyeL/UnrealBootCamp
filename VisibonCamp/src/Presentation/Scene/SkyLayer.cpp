@@ -1,10 +1,10 @@
-﻿#include "SkyLayer.h"
+﻿#include "Presentation/Scene/SkyLayer.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstring>
 
-#include "Presentation/Lighting.h"   // LerpColor
+#include "Presentation/Scene/Lighting.h"   // LerpColor
 
 namespace vc::presentation
 {

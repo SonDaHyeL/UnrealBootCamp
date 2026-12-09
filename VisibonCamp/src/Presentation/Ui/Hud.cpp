@@ -1,4 +1,4 @@
-﻿#include "Presentation/Hud.h"
+﻿#include "Presentation/Ui/Hud.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -6,7 +6,7 @@
 #include <imgui.h>
 #include <imgui_internal.h>   // 열린 팝업 창 목록 (RememberPopupRects)
 
-#include "Presentation/ResourceTab.h"
+#include "Presentation/Ui/ResourceTab.h"
 
 namespace vc::presentation
 {

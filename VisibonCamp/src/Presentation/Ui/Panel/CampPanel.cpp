@@ -1,4 +1,4 @@
-﻿#include "CampPanel.h"
+﻿#include "Presentation/Ui/Panel/CampPanel.h"
 
 #include <algorithm>
 #include <array>

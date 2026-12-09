@@ -11,10 +11,10 @@
 #include <SDL3/SDL.h>
 
 #include "Presentation/ArtDefs.h"
-#include "Presentation/Lighting.h"
+#include "Presentation/Scene/Lighting.h"
 #include "Presentation/RenderConstants.h"   // StripLayout
-#include "Presentation/SpriteSheet.h"
-#include "Presentation/Walker.h"
+#include "Presentation/Scene/SpriteSheet.h"
+#include "Presentation/Scene/Walker.h"
 #include "Simulation/Camp.h"
 
 struct ImDrawList;

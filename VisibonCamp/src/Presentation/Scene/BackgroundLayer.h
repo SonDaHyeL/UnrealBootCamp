@@ -7,9 +7,9 @@
 #include <SDL3/SDL.h>
 
 #include "Presentation/DisplaySettings.h"
-#include "Presentation/Lighting.h"
+#include "Presentation/Scene/Lighting.h"
 #include "Presentation/RenderConstants.h"   // StripLayout
-#include "Presentation/SpriteSheet.h"
+#include "Presentation/Scene/SpriteSheet.h"
 
 namespace vc::presentation
 {

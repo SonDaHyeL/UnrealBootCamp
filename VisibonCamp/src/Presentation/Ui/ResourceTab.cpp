@@ -1,4 +1,4 @@
-#include "Presentation/ResourceTab.h"
+#include "Presentation/Ui/ResourceTab.h"
 
 #include <algorithm>
 #include <string>

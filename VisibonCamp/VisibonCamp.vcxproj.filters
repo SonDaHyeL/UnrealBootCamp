@@ -4,11 +4,35 @@
     <Filter Include="src">
       <UniqueIdentifier>{4FC737F1-C7A5-4376-A066-2A32D752A2FF}</UniqueIdentifier>
     </Filter>
+    <Filter Include="src\App">
+      <UniqueIdentifier>{003ead3f-1807-4de5-a272-217d0301fb6a}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Core">
+      <UniqueIdentifier>{836fdc2a-dffc-417f-aed2-f7573651b4d3}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Data">
+      <UniqueIdentifier>{5d9aea89-a983-4f7a-bfe6-85647279b9f6}</UniqueIdentifier>
+    </Filter>
     <Filter Include="src\Platform">
       <UniqueIdentifier>{93995380-89BD-4b04-88EB-625FBE52EBFB}</UniqueIdentifier>
     </Filter>
     <Filter Include="src\Presentation">
       <UniqueIdentifier>{B1E5C2A4-6D3F-4E8B-9A71-3C2D5F8E0A14}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Presentation\Scene">
+      <UniqueIdentifier>{3d293b32-8a2e-4ef3-a8bb-eb2070a3a3f6}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Presentation\Sound">
+      <UniqueIdentifier>{82c88df5-c28a-4296-a676-471daec5d6fa}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Presentation\Ui">
+      <UniqueIdentifier>{fc87a790-da97-4899-bfd5-cc58d07eb62c}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Presentation\Ui\Panel">
+      <UniqueIdentifier>{d4757232-8580-4ced-93e8-d4b5c1a2955d}</UniqueIdentifier>
+    </Filter>
+    <Filter Include="src\Simulation">
+      <UniqueIdentifier>{eb622633-3748-40de-bbe3-ebf1a9f60e33}</UniqueIdentifier>
     </Filter>
     <Filter Include="assets">
       <UniqueIdentifier>{C7A9D3E1-2B4F-4A6C-8E15-9F0B1D2C3E47}</UniqueIdentifier>
@@ -16,13 +40,31 @@
     <Filter Include="config">
       <UniqueIdentifier>{67DA6AB6-F800-4c08-8B7A-83BB121AAD01}</UniqueIdentifier>
     </Filter>
-    <Filter Include="src\Simulation">
-      <UniqueIdentifier>{eb622633-3748-40de-bbe3-ebf1a9f60e33}</UniqueIdentifier>
-    </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\App\Game.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
+    <ClCompile Include="src\App\SettingsFile.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Core\Paths.cpp">
+      <Filter>src\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Core\SaveFile.cpp">
+      <Filter>src\Core</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Data\DataLoader.cpp">
+      <Filter>src\Data</Filter>
+    </ClCompile>
     <ClCompile Include="src\main.cpp">
       <Filter>src</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Platform\AppPaths.cpp">
+      <Filter>src\Platform</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Platform\Audio.cpp">
+      <Filter>src\Platform</Filter>
     </ClCompile>
     <ClCompile Include="src\Platform\StripWindow.cpp">
       <Filter>src\Platform</Filter>
@@ -30,106 +72,167 @@
     <ClCompile Include="src\Platform\TrayIcon.cpp">
       <Filter>src\Platform</Filter>
     </ClCompile>
-    <ClCompile Include="src\Presentation\SpriteSheet.cpp">
-      <Filter>src\Presentation</Filter>
+    <ClCompile Include="src\Presentation\Scene\BackgroundLayer.cpp">
+      <Filter>src\Presentation\Scene</Filter>
     </ClCompile>
-    <ClCompile Include="src\Presentation\Walker.cpp">
-      <Filter>src\Presentation</Filter>
+    <ClCompile Include="src\Presentation\Scene\SceneEffects.cpp">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Scene\SkyLayer.cpp">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Scene\SpriteSheet.cpp">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Scene\StripScene.cpp">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Scene\Walker.cpp">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Sound\MusicPlayer.cpp">
+      <Filter>src\Presentation\Sound</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Sound\SoundScape.cpp">
+      <Filter>src\Presentation\Sound</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\Hud.cpp">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\ImGuiLayer.cpp">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\Panel\CampPanel.cpp">
+      <Filter>src\Presentation\Ui\Panel</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\ResourceTab.cpp">
+      <Filter>src\Presentation\Ui</Filter>
     </ClCompile>
     <ClCompile Include="src\Simulation\Camp.cpp">
       <Filter>src\Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="src\Simulation\KoreanText.cpp" />
-    <ClCompile Include="src\Simulation\Events.cpp" />
-    <ClCompile Include="src\Simulation\Inventory.cpp" />
-    <ClCompile Include="src\Core\SaveFile.cpp" />
-    <ClCompile Include="src\Core\Paths.cpp" />
-    <ClCompile Include="src\Platform\AppPaths.cpp">
-      <Filter>src\Platform</Filter>
-    </ClCompile>
-    <ClCompile Include="src\Platform\Audio.cpp">
-      <Filter>src\Platform</Filter>
-    </ClCompile>
-    <ClCompile Include="src\Presentation\SceneEffects.cpp">
-      <Filter>src\Presentation</Filter>
-    </ClCompile>
-    <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\CampRelations.cpp">
       <Filter>src\Simulation</Filter>
     </ClCompile>
-    <ClCompile Include="src\Data\DataLoader.cpp" />
-    <ClCompile Include="src\Presentation\CampPanel.cpp" />
-    <ClCompile Include="src\App\Game.cpp" />
-    <ClCompile Include="src\App\SettingsFile.cpp" />
-    <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
-    <ClCompile Include="src\Presentation\StripScene.cpp" />
-    <ClCompile Include="src\Presentation\BackgroundLayer.cpp" />
-    <ClCompile Include="src\Presentation\SkyLayer.cpp" />
-    <ClCompile Include="src\Presentation\SoundScape.cpp" />
-    <ClCompile Include="src\Presentation\MusicPlayer.cpp" />
-    <ClCompile Include="src\Presentation\ResourceTab.cpp" />
-    <ClCompile Include="src\Presentation\Hud.cpp" />
+    <ClCompile Include="src\Simulation\CampSave.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Simulation\Events.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Simulation\Inventory.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
+    <ClCompile Include="src\Simulation\KoreanText.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
-    <ClInclude Include="src\Platform\StripWindow.h">
-      <Filter>src\Platform</Filter>
+    <ClInclude Include="src\App\Game.h">
+      <Filter>src\App</Filter>
     </ClInclude>
-    <ClInclude Include="src\Platform\TrayIcon.h">
-      <Filter>src\Platform</Filter>
+    <ClInclude Include="src\App\SettingsFile.h">
+      <Filter>src\App</Filter>
     </ClInclude>
-    <ClInclude Include="src\Presentation\SpriteSheet.h">
-      <Filter>src\Presentation</Filter>
+    <ClInclude Include="src\Core\Paths.h">
+      <Filter>src\Core</Filter>
     </ClInclude>
-    <ClInclude Include="src\Presentation\Walker.h">
-      <Filter>src\Presentation</Filter>
+    <ClInclude Include="src\Core\SaveFile.h">
+      <Filter>src\Core</Filter>
     </ClInclude>
-    <ClInclude Include="src\Simulation\GameTime.h">
-      <Filter>src\Simulation</Filter>
+    <ClInclude Include="src\Data\DataLoader.h">
+      <Filter>src\Data</Filter>
     </ClInclude>
-    <ClInclude Include="src\Simulation\Adventurer.h">
-      <Filter>src\Simulation</Filter>
-    </ClInclude>
-    <ClInclude Include="src\Simulation\Expedition.h">
-      <Filter>src\Simulation</Filter>
-    </ClInclude>
-    <ClInclude Include="src\Simulation\Camp.h">
-      <Filter>src\Simulation</Filter>
-    </ClInclude>
-    <ClInclude Include="src\Simulation\Random.h" />
-    <ClInclude Include="src\Simulation\KoreanText.h" />
-    <ClInclude Include="src\Simulation\Events.h" />
-    <ClInclude Include="src\Simulation\Inventory.h" />
-    <ClInclude Include="src\Simulation\Item.h" />
-    <ClInclude Include="src\Core\SaveFile.h" />
-    <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Platform\AppPaths.h">
       <Filter>src\Platform</Filter>
     </ClInclude>
     <ClInclude Include="src\Platform\Audio.h">
       <Filter>src\Platform</Filter>
     </ClInclude>
-    <ClInclude Include="src\Presentation\SceneEffects.h">
+    <ClInclude Include="src\Platform\StripWindow.h">
+      <Filter>src\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Platform\TrayIcon.h">
+      <Filter>src\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\ArtDefs.h">
+      <Filter>src\Presentation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\DisplaySettings.h">
       <Filter>src\Presentation</Filter>
     </ClInclude>
     <ClInclude Include="src\Presentation\RenderConstants.h">
       <Filter>src\Presentation</Filter>
     </ClInclude>
-    <ClInclude Include="src\Simulation\GameData.h" />
-    <ClInclude Include="src\Data\DataLoader.h" />
-    <ClInclude Include="src\Presentation\CampPanel.h" />
-    <ClInclude Include="src\App\Game.h" />
-    <ClInclude Include="src\App\SettingsFile.h" />
-    <ClInclude Include="src\Presentation\ImGuiLayer.h" />
-    <ClInclude Include="src\Presentation\StripScene.h" />
-    <ClInclude Include="src\Presentation\DisplaySettings.h" />
-    <ClInclude Include="src\Presentation\Lighting.h" />
-    <ClInclude Include="src\Presentation\BackgroundLayer.h" />
-    <ClInclude Include="src\Presentation\SkyLayer.h" />
-    <ClInclude Include="src\Presentation\SoundScape.h" />
-    <ClInclude Include="src\Presentation\MusicPlayer.h" />
-    <ClInclude Include="src\Presentation\ResourceTab.h" />
-    <ClInclude Include="src\Presentation\Hud.h" />
-    <ClInclude Include="src\Presentation\ArtDefs.h" />
+    <ClInclude Include="src\Presentation\Scene\BackgroundLayer.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Scene\Lighting.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Scene\SceneEffects.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Scene\SkyLayer.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Scene\SpriteSheet.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Scene\StripScene.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Scene\Walker.h">
+      <Filter>src\Presentation\Scene</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Sound\MusicPlayer.h">
+      <Filter>src\Presentation\Sound</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Sound\SoundScape.h">
+      <Filter>src\Presentation\Sound</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Ui\Hud.h">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Ui\ImGuiLayer.h">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Ui\Panel\CampPanel.h">
+      <Filter>src\Presentation\Ui\Panel</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Ui\ResourceTab.h">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Adventurer.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Camp.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Events.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Expedition.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\GameData.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\GameTime.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Inventory.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Item.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\KoreanText.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Simulation\Random.h">
+      <Filter>src\Simulation</Filter>
+    </ClInclude>
   </ItemGroup>
   <ItemGroup>
     <None Include="vcpkg.json">

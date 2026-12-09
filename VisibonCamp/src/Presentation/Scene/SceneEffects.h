@@ -1,11 +1,10 @@
 ﻿#pragma once
 // 장면 효과: 스프라이트 위 · 뒤에 덧그리는 것들 (빛 번짐 · 유물 칸 · 말풍선 · 그림 없음 표시)
-// (예전 PlaceholderArt: 도형으로 그리던 임시 건물 · 장식은 모두 실제 그림으로 바뀌어 지웠다)
 
 #include <vector>
 
 #include <SDL3/SDL.h>
-#include "Presentation/Lighting.h"
+#include "Presentation/Scene/Lighting.h"
 
 struct ImDrawList;   // 전방 선언: 포인터로만 받으니 imgui.h 전체가 필요 없다
 

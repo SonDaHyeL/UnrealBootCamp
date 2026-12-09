@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL.h>
 
-#include "Presentation/CampPanel.h"
+#include "Presentation/Ui/Panel/CampPanel.h"
 #include "Presentation/DisplaySettings.h"
 #include "Presentation/RenderConstants.h"
 #include "Simulation/Camp.h"

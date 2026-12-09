@@ -1,11 +1,11 @@
-﻿#include "SceneEffects.h"
+﻿#include "Presentation/Scene/SceneEffects.h"
 
 #include <algorithm>
 #include <cmath>
 
 #include <imgui.h>
 
-#include "RenderConstants.h"
+#include "Presentation/RenderConstants.h"
 
 namespace vc::presentation
 {
