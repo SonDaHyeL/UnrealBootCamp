@@ -311,7 +311,7 @@ namespace vc::app
             UpdatePress(mouse, appTime);   // 모험가를 누르고 있으면: 클릭인지 끌기인지, 들고 옮기기, 내려놓기
             m_hud.Update(layout, m_camp, m_panelState, mouse);   // 버튼 자리 · 안 읽은 일지 · 마우스가 올라간 버튼
             const bool overHud = m_hud.IsOverButtons();   // 오른쪽 위 버튼 · 탭들
-            const bool overPanel = m_hud.IsOverWindows(mouse, m_camp, m_noteFrames);
+            const bool overPanel = m_hud.IsOverWindows(mouse, m_camp, m_noteFrames) || m_devTools.Contains(mouse);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             sim::Resource hoverResource{};
             float hoverRowX = 0.0f;
@@ -379,6 +379,7 @@ namespace vc::app
                 break;
             case SDL_EVENT_KEY_DOWN:
                 if (e.key.key == SDLK_ESCAPE) m_running = false;
+                if (e.key.key == SDLK_F9 && !e.key.repeat) m_devTools.Toggle();   // 개발자 도구
                 break;
                 // 모니터 구성 · 해상도 · 작업 표시줄이 바뀌면 다시 하단에 붙인다
             case SDL_EVENT_DISPLAY_ADDED:
@@ -649,6 +650,7 @@ namespace vc::app
         {
         case platform::TrayIcon::kToggleVisible: m_userHidden = !m_userHidden; break;
         case platform::TrayIcon::kToggleOnTop:   m_display.alwaysOnTop = !m_display.alwaysOnTop; break;   // 설정에도 저장된다
+        case platform::TrayIcon::kToggleDevTools: m_devTools.Toggle(); break;
         default: break;
         }
     }
@@ -770,6 +772,7 @@ namespace vc::app
             m_scene.DrawOverlay(ImGui::GetForegroundDrawList(), appTime);
             hud = m_hud.DrawWindows(m_camp, RefreshPanelArt(), m_panelState, m_display, m_background.GetHour(),
                 m_noteFrames, nowSec);
+            m_devTools.Draw(m_camp, nowSec);
             m_imgui.EndFrame(r);
         }
         else
@@ -785,6 +788,7 @@ namespace vc::app
 
         // 누른 것은 화면을 다 그린 뒤에 실행한다 (전설로 남기기가 그림 텍스처를 다시 만들어서)
         ApplyHudResult(hud, nowSec);
+        m_devTools.Apply(m_camp);   // 개발자 도구: 바뀐 것은 다음 프레임의 Camp::Update · 저장이 이어 처리
     }
 
     void Game::ApplyHudResult(const presentation::HudResult& hud, sim::TimeSec nowSec)

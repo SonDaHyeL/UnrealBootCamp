@@ -225,6 +225,20 @@ namespace vc::sim {
 		int GetRelicCount(int relicIndex) const;   // 찾은 개수 (0 = 아직)
 		int GetRelicsFound() const;                // 도감에 등록된 종류 수
 
+		// ── 개발자 도구 (시연 · 테스트용, CampDev.cpp) ──
+		// 기다리지 않고 상태를 바꾼다. 비용 · 조건을 무시하므로 게임 UI에서는 부르지 않는다
+		void DevSkipTime(TimeSec seconds);          // 그만큼 시간이 흐른 것으로 (저장된 시각들을 앞당긴다. 다음 Update가 처리)
+		void DevFinishExpeditions();                // 진행 중인 원정을 모두 지금 돌아오게 (다음 Update에서 귀환)
+		void DevSetCampStage(int stage);            // 캠프 단계를 바로 바꾼다 (범위 밖이면 끝으로 맞춤)
+		void DevUnlockAllRegions();                 // 모든 지역을 연다 (필요한 캠프 단계로 올리고, 앞 지역 완주 횟수를 채운다)
+		void DevAddResources(const ResourceBag& bag);
+		void DevRestAll();                          // 모두 피로 0 · 부상 회복
+		void DevRefreshCandidates();                // 모집 후보를 지금 새로 (비용 없이)
+		void DevSpawnMercenary();                   // 용병을 지금 부른다 (이미 와 있으면 안 온다)
+		void DevBuildAllFacilities();               // 지금 단계에서 열린 시설을 모두 무료로 짓는다
+		void DevMaxFacilities();                    // 지은 시설을 모두 최고 단계로
+		void DevTriggerEnding();                    // 용을 쓰러뜨린 것으로 → 엔딩 화면
+		void DevAddEmbers(int amount);              // 전설의 불씨
 		// ── 읽기 ──
 		int GetAdventurerCount() const { return static_cast<int>(m_adventurers.size()); }
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
@@ -283,7 +297,7 @@ namespace vc::sim {
 		void FinishExpedition(const Expedition& expedition);   // 원정 한 건의 귀환 처리
 		void RecoverOverTime(TimeSec now, TimeSec elapsed);    // 피로 회복 · 부상 회복
 		// 저장된 모든 시각을 delta초만큼 옮긴다 (시계가 뒤로 갔을 때, delta < 0). 많이 갔으면 일지에 한 줄
-		void ShiftTimes(TimeSec delta);
+		void ShiftTimes(TimeSec delta, bool announce = true);   // announce = false: 일지에 안 남김 (개발자 도구)
 
 		std::vector<bool> UnlockSnapshot() const;                    // 지금 열린 지역들
 		void AnnounceNewUnlocks(const std::vector<bool>& before);    // 새로 열린 지역을 일지에
