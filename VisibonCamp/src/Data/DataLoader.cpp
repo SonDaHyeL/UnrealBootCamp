@@ -256,6 +256,7 @@ namespace vc::data
                 }
                 def.rightSide = (side == "right");
                 def.flipArt = fj.value("flip", false);
+                def.storagePages = std::clamp(fj.value("storagePages", 0), 0, 9);   // 창고 확장 (쪽 수)
                 if (def.requiredStage < 0 || def.requiredStage >= static_cast<int>(data.campStages.size()))
                 {
                     throw std::runtime_error("시설 " + def.id + "의 requiredStage가 범위 밖");
@@ -270,6 +271,9 @@ namespace vc::data
                     level.value = uj.at("value").get<int>();
                     level.requiredStage = std::max(prevStage, uj.value("requiredStage", prevStage));
                     level.description = uj.value("description", std::string{});
+                    // 창고 확장: 이 단계의 전체 쪽 수 (없으면 앞 단계 그대로)
+                    const int prevPages = def.upgrades.empty() ? def.storagePages : def.upgrades.back().storagePages;
+                    level.storagePages = std::clamp(uj.value("storagePages", prevPages), 0, 9);
                     if (level.requiredStage >= static_cast<int>(data.campStages.size()))
                     {
                         throw std::runtime_error("시설 " + def.id + "의 업그레이드 requiredStage가 범위 밖");

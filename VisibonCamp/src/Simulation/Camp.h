@@ -121,6 +121,7 @@ namespace vc::sim {
 		bool CanMoveItem(const SlotRef& from, const SlotRef& to, int count = 0) const;   // 드래그 대상 표시용
 		ItemStack GetSlot(const SlotRef& ref) const;             // 칸 내용 (잘못된 주소면 빈 칸)
 		const std::vector<ItemStack>& GetStorage() const { return m_storage; }
+		int GetStoragePageCount() const;   // 창고 쪽 수 (한 쪽 = kStorageSlotCount칸, 창고 시설 단계로 늘어난다)
 		// 창고 정리: 같은 장비끼리 합치고 (칸마다 kMaxStack까지) 앞 칸부터 무기 → 방어구 → 장신구, 등급 높은 순으로
 		void SortStorage();
 		int StashBagSlot(int adventurerIndex, int bagSlot);   // 가방 칸 하나를 창고로 (들어가는 만큼). 옮긴 개수
@@ -286,7 +287,8 @@ namespace vc::sim {
 		std::vector<std::string> m_journal;
 		std::uint64_t m_journalTotal = 0;        // 지금까지 쓴 줄 수 (회차가 바뀌어도 계속 센다)
 		ResourceBag m_inventory;               // 캠프 창고의 자원
-		std::vector<ItemStack> m_storage;        // 캠프 창고 칸 (kStorageSlotCount개)
+		std::vector<ItemStack> m_storage;        // 캠프 창고 칸 (kStorageSlotCount × 쪽 수)
+		void FitStorageSize();                   // 시설 단계에 맞춰 창고 칸을 늘린다
 		std::vector<bool> m_built;               // 시설별로 지었는가 (m_data.facilities와 같은 순서)
 		std::vector<int> m_upgrades;             // 시설별로 업그레이드한 횟수 (0 = 막 지은 1단계)
 		std::vector<int> m_regionClears;         // 지역별 완주 횟수 (m_data.regions와 같은 순서)

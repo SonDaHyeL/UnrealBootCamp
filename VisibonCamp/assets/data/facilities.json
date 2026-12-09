@@ -53,8 +53,8 @@
         "value": 25
       },
       "upgrades": [
-        { "cost": { "gold": 40, "wood": 6 }, "value": 40, "requiredStage": 1, "description": "원정 금화 +40%" },
-        { "cost": { "gold": 100, "ore": 6 }, "value": 60, "requiredStage": 2, "description": "원정 금화 +60%" }
+        { "cost": { "gold": 40, "wood": 6 }, "value": 40, "storagePages": 1, "requiredStage": 1, "description": "원정 금화 +40%, 창고 2쪽" },
+        { "cost": { "gold": 100, "ore": 6 }, "value": 60, "storagePages": 2, "requiredStage": 2, "description": "원정 금화 +60%, 창고 3쪽" }
       ]
     },
 

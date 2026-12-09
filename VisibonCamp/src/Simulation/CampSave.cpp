@@ -405,10 +405,14 @@ namespace vc::sim
             }
 
             // 창고: v5는 칸 그대로, v4는 장비별 개수를 칸에 나눠 담는다
+            // 칸 수 = 저장된 칸 수 (창고 확장으로 늘었을 수 있다), 최소 기본 한 쪽. 아래에서 시설 단계에 맞춰 다시 늘린다
             std::vector<ItemStack> storage(kStorageSlotCount);
             if (j.contains("storage"))
             {
-                SlotsFromJson(j.at("storage"), storage.data(), storage.size(), m_data);
+                const json& sj = j.at("storage");
+                if (sj.is_array() && sj.size() > storage.size())
+                    storage.resize(std::min<size_t>(sj.size(), kStorageSlotCount * 10));
+                SlotsFromJson(sj, storage.data(), storage.size(), m_data);
             }
             else
             {
@@ -487,6 +491,7 @@ namespace vc::sim
             m_built = std::move(built);
             m_upgrades = std::move(upgrades);
             m_storage = std::move(storage);
+            FitStorageSize();   // 창고 시설 단계만큼 칸을 늘린다 (줄이지는 않는다)
             m_stage = stage;
             m_candidates = std::move(candidates);
             m_candidatesRefreshAt = candidatesRefreshAt;

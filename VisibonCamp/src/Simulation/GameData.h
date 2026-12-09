@@ -73,6 +73,7 @@ namespace vc::sim
         int value = 0;               // 이 단계의 효과 값 (더하는 값이 아니라 이 단계의 "전체" 값)
         int requiredStage = 0;       // 이 단계로 올리려면 필요한 캠프 단계
         std::string description;     // 이 단계의 효과 설명 (비어 있으면 시설 설명 그대로)
+        int storagePages = 0;        // 이 단계에서 창고에 더해 주는 쪽 수 (전체 값, 한 쪽 = kStorageSlotCount칸)
     };
 
     struct FacilityDef
@@ -91,6 +92,7 @@ namespace vc::sim
         bool rightSide = false;     // 띠에서 모닥불 오른쪽(목책과 성벽 사이)에 세우나 (facilities.json "side": "right")
         bool flipArt = false;       // 그림을 좌우반전해서 그리나 (facilities.json "flip")
         std::vector<FacilityLevelDef> upgrades;   // 2단계부터 (비어 있으면 업그레이드 없음). 최고 단계 = 1 + upgrades.size()
+        int storagePages = 0;       // 1단계에서 창고에 더해 주는 쪽 수 (facilities.json "storagePages")
     };
 
     // 장비 정의

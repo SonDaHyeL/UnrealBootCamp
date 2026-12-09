@@ -1003,11 +1003,12 @@ namespace vc::presentation
 
         constexpr BookmarkDef kBookmarks[] =
         {
-            { PanelTab::Expedition, "원정", IM_COL32(163,  59,  43, 255) },
-            { PanelTab::Companions, "제작", IM_COL32(62, 107,  74, 255) },
-            { PanelTab::Build,      "건설", IM_COL32(122,  90,  46, 255) },
-            { PanelTab::Records,    "창고", IM_COL32(61,  82, 118, 255) },
-            { PanelTab::Legend,     "전설", IM_COL32(176, 138,  46, 255) },   // 설정은 톱니바퀴 버튼 → 따로 창
+            // 팔레트: #7f5539 #a68a64 #ede0d4 #656d4a #414833
+            { PanelTab::Expedition, "원정", IM_COL32(127,  85,  57, 255) },   // #7f5539 나무 갈색
+            { PanelTab::Companions, "제작", IM_COL32(166, 138, 100, 255) },   // #a68a64 모래 갈색
+            { PanelTab::Build,      "건설", IM_COL32(237, 224, 212, 255) },   // #ede0d4 바랜 아이보리 (글자는 어둡게)
+            { PanelTab::Records,    "창고", IM_COL32(101, 109,  74, 255) },   // #656d4a 올리브
+            { PanelTab::Legend,     "전설", IM_COL32( 65,  72,  51, 255) },   // #414833 짙은 이끼   (설정은 톱니바퀴 버튼 → 따로 창)
         };
 
         // color를 toward 쪽으로 t만큼 섞는다 (안 고른 책갈피 = 살짝 바랜 색)
@@ -1082,14 +1083,24 @@ namespace vc::presentation
             dl->AddRectFilled(ImVec2(x0, top.y), ImVec2(x1, bodyBottom), fill);
             dl->AddTriangleFilled(ImVec2(x0, bodyBottom), ImVec2(xm, bodyBottom), ImVec2(x0, tip), fill);
             dl->AddTriangleFilled(ImVec2(xm, bodyBottom), ImVec2(x1, bodyBottom), ImVec2(x1, tip), fill);
+            // 테두리: UI 기본 테두리색으로 몸통 + V자 꼬리 둘레 (위쪽은 책에 꽂힌 쪽이라 열어 둔다)
+            {
+                const ImVec2 outline[] = { ImVec2(x0 + 0.5f, top.y), ImVec2(x0 + 0.5f, tip - 0.5f), ImVec2(xm, bodyBottom),
+                                           ImVec2(x1 - 0.5f, tip - 0.5f), ImVec2(x1 - 0.5f, top.y) };
+                dl->AddPolyline(outline, static_cast<int>(std::size(outline)), ImGui::GetColorU32(ImGuiCol_Border),
+                    ImDrawFlags_None, 1.0f);
+            }
+            // 밝은 책갈피 (바랜 금색 등)는 글자 · 바느질을 어둡게
+            const ImVec4 c = ImGui::ColorConvertU32ToFloat4(def.color);
+            const bool light = 0.299f * c.x + 0.587f * c.y + 0.114f * c.z > 0.6f;
             // 천 결: 양옆 바느질 선
-            const ImU32 stitch = IM_COL32(255, 240, 210, selected ? 70 : 45);
+            const ImU32 stitch = light ? IM_COL32(70, 45, 20, selected ? 70 : 45) : IM_COL32(255, 240, 210, selected ? 70 : 45);
             dl->AddLine(ImVec2(x0 + 3.0f, top.y), ImVec2(x0 + 3.0f, bodyBottom), stitch);
             dl->AddLine(ImVec2(x1 - 4.0f, top.y), ImVec2(x1 - 4.0f, bodyBottom), stitch);
             // 글자 (몸통 가운데)
             const ImVec2 ts = ImGui::CalcTextSize(def.label);
             dl->AddText(ImVec2(xm - ts.x * 0.5f, top.y + (bodyBottom - top.y - ts.y) * 0.5f + 1.0f),
-                IM_COL32(248, 236, 210, selected ? 255 : 220), def.label);
+                light ? IM_COL32(64, 40, 18, selected ? 255 : 220) : IM_COL32(248, 236, 210, selected ? 255 : 220), def.label);
             return clicked;
         }
 
@@ -2601,14 +2612,45 @@ namespace vc::presentation
                 if (on) ImGui::PopStyleColor();
             }
 
-            // 창고 칸 (남은 높이에서 아래 팔기 자리를 뺀 만큼, 따로 스크롤) → 아래에 폭 가득 팔기 자리
+            // 쪽 넘김 [1][2][3] (고르기 줄 오른쪽 끝, 두 쪽 이상일 때). 아이템을 끈 채 올려 두면 그 쪽으로 넘어간다
+            const int pages = camp.GetStoragePageCount();
+            state.storagePage = std::clamp(state.storagePage, 0, pages - 1);
+            if (pages > 1)
+            {
+                const float buttonW = ImGui::GetFrameHeight();
+                SameLineRight(pages * buttonW + (pages - 1) * 4.0f);
+                for (int p = 0; p < pages; ++p)
+                {
+                    if (p > 0) ImGui::SameLine(0.0f, 4.0f);
+                    const bool on = state.storagePage == p;
+                    // 그 쪽에 든 칸 수 (꽉 찼으면 빨간 글씨)
+                    int filled = 0;
+                    for (int i = p * kStorageSlotCount; i < (p + 1) * kStorageSlotCount && i < static_cast<int>(storage.size()); ++i)
+                        if (!storage[i].IsEmpty()) ++filled;
+                    if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+                    if (filled >= kStorageSlotCount) ImGui::PushStyleColor(ImGuiCol_Text, kRed);
+                    ImGui::PushID(p);
+                    if (ImGui::Button(std::to_string(p + 1).c_str(), ImVec2(buttonW, 0.0f))) state.storagePage = p;
+                    ImGui::PopID();
+                    if (filled >= kStorageSlotCount) ImGui::PopStyleColor();
+                    if (on) ImGui::PopStyleColor();
+                    // 끌고 가다 쪽 단추 위에 올리면 그 쪽을 연다 (다른 쪽으로 옮기기)
+                    if (ImGui::GetDragDropPayload() && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+                        state.storagePage = p;
+                    else if (ImGui::IsItemHovered()) ImGui::SetTooltip("%d / %d칸", filled, kStorageSlotCount);
+                }
+            }
+
+            // 창고 칸: 지금 쪽의 24칸 (남은 높이에서 아래 팔기 자리를 뺀 만큼, 따로 스크롤) → 아래에 폭 가득 팔기 자리
             const float sellH = 40.0f;
             const float gridH = std::max(kSlotSize, ImGui::GetContentRegionAvail().y - sellH - ImGui::GetStyle().ItemSpacing.y);
             ImGui::BeginChild("storageGrid", ImVec2(0.0f, gridH));
-            const GridEvents grid = ItemGrid(camp, static_cast<int>(storage.size()), [](int i) { return SlotRef::Storage(i); },
+            const int first = state.storagePage * kStorageSlotCount;
+            const int pageCount = std::clamp(static_cast<int>(storage.size()) - first, 0, kStorageSlotCount);
+            const GridEvents grid = ItemGrid(camp, pageCount, [first](int i) { return SlotRef::Storage(first + i); },
                 action, FitColumns(), state.storageFilter, compareWith);
-            if (grid.hovered >= 0) hoveredItem = storage[grid.hovered].item;
-            if (grid.doubleClicked >= 0) QuickEquip(camp, SlotRef::Storage(grid.doubleClicked), compareWith, action);
+            if (grid.hovered >= 0) hoveredItem = storage[first + grid.hovered].item;
+            if (grid.doubleClicked >= 0) QuickEquip(camp, SlotRef::Storage(first + grid.doubleClicked), compareWith, action);
             ImGui::EndChild();
             DrawSellZone(camp, action, sellH);
             ImGui::EndChild();

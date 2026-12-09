@@ -88,6 +88,7 @@ namespace vc::presentation
         int selectedRegion = 0;
         int equipFilter = -1;      // 장비 목록: -1 = 전체, 아니면 EquipSlot 번호
         int craftSelected = 0;     // 제작 탭에서 고른 장비 (오른쪽 상세)
+        int storagePage = 0;       // 창고 탭에서 보고 있는 쪽 (0부터)
         int bagSelectOwner = -1;   // 가방 다중 선택 (Ctrl+클릭): 누구의 가방인가
         unsigned bagSelectMask = 0;     // 고른 가방 칸 (비트 i = i번 칸)
         double craftSelectedAt = 0.0;   // 고른 시각 (ImGui 시간) → 설명 흐르기를 처음부터

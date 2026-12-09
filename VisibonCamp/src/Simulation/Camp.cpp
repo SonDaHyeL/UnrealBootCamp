@@ -966,6 +966,7 @@ namespace vc::sim
 
         AddJournal(FillToken("캠프에 {시설을} 지었다!", "시설", def.name));
         AddJournal("  사용: " + def.cost.Describe() + " / 효과: " + def.description);
+        FitStorageSize();
         return true;
     }
 
@@ -1022,7 +1023,32 @@ namespace vc::sim
         const int level = GetFacilityLevel(facilityIndex);
         AddJournal(FillToken("{시설을} " + std::to_string(level) + "단계로 올렸다!", "시설", def.name));
         AddJournal("  사용: " + next.cost.Describe() + " / 효과: " + GetFacilityLevelText(facilityIndex, level));
+        FitStorageSize();   // 창고 확장 단계면 칸이 늘어난다
         return true;
+    }
+
+    // 창고 쪽 수 (FitStorageSize가 칸 수를 쪽 단위로 맞춰 둔다)
+    int Camp::GetStoragePageCount() const
+    {
+        return std::max(1, static_cast<int>(m_storage.size()) / kStorageSlotCount);
+    }
+
+    // 칸을 시설 단계에 맞게 늘린다: 기본 한 쪽 + 지은 시설들이 지금 단계에서 더해 주는 쪽
+    // 줄이지는 않는다 (저장에서 더 많이 읽어 왔으면 든 것을 잃지 않게 그대로)
+    void Camp::FitStorageSize()
+    {
+        int pages = 1;
+        for (int i = 0; i < static_cast<int>(m_data.facilities.size()); ++i)
+        {
+            if (!IsBuilt(i)) continue;
+            const FacilityDef& def = m_data.facilities[i];
+            const int upgrades = m_upgrades[i];
+            pages += upgrades > 0 ? def.upgrades[upgrades - 1].storagePages : def.storagePages;
+        }
+        const size_t want = static_cast<size_t>(pages) * kStorageSlotCount;
+        if (m_storage.size() < want) m_storage.resize(want);
+        else if (m_storage.size() % kStorageSlotCount != 0)   // 쪽 단위로 맞춘다
+            m_storage.resize((m_storage.size() / kStorageSlotCount + 1) * kStorageSlotCount);
     }
     int Camp::GetFacilityBonus(FacilityEffect effect) const
     {
