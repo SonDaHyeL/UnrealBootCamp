@@ -646,11 +646,10 @@ namespace vc::app
 
     void Game::SyncPanelHeight()
     {
-        // 패널(X 버튼으로 닫힌 경우 포함)과 머리 공간 설정을 창 높이에 반영. 바뀔 때만
-        // 큰 책 · 쪽지 > 펼친 재화 탭(위로 늘어나는 만큼만) > 없음
-        int wantPanel = 0;
-        if (AnyUiOpen()) wantPanel = kPanelHeight;
-        else if (m_resourcesOpen) wantPanel = static_cast<int>(SDL_ceilf(presentation::ResourceTabExtraHeight()));
+        // 패널 칸은 늘 열어 둔다 (큰 책 · 쪽지가 없어도). 열고 닫을 때마다 창 높이를 바꾸면
+        // 크기가 바뀌는 순간 띠가 깜빡여서. 빈 곳은 투명하고 클릭도 바탕화면으로 통과한다
+        // 머리 공간 · 게임 크기만 창 높이를 바꾼다 (설정을 바꿀 때뿐)
+        const int wantPanel = kPanelHeight;
         if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
 
         const int wantHeadroom = m_display.headroom ? ScaledPx(kHeadroom) : 0;
