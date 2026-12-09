@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <ctime>
 #include <string>
 
 #include <imgui.h>
@@ -138,24 +139,73 @@ namespace vc::app
             return true;
         }
 
-        // 세이브 불러오기. 실패하면 깨진 파일을 .broken으로 보관하고 새 게임으로 계속
-        void LoadCampOrBackup(sim::Camp& camp, const std::filesystem::path& savePath)
+        std::string PathToUtf8(const std::filesystem::path& path)
         {
-            if (!std::filesystem::exists(savePath)) return;
+            const std::u8string s = path.u8string();
+            return std::string(s.begin(), s.end());
+        }
 
-            const auto loaded = core::ReadJson(savePath);
-            if (loaded && camp.LoadFromJson(*loaded))
+        std::filesystem::path WithSuffix(const std::filesystem::path& path, const std::string& suffix)
+        {
+            std::filesystem::path out = path;
+            out += suffix;
+            return out;
+        }
+
+        bool TryLoadCamp(sim::Camp& camp, const std::filesystem::path& path)
+        {
+            const auto loaded = core::ReadJson(path);
+            return loaded && camp.LoadFromJson(*loaded);   // 실패하면 camp는 그대로 (새 게임 상태)
+        }
+
+        // 세이브 불러오기
+        //  성공 → save.json.bak에 복사해 둔다 (마지막으로 잘 읽힌 세이브)
+        //  실패 → 깨진 파일을 save.json.broken-<시각>으로 보관 (덮어쓰지 않음) → .bak으로 다시 시도
+        //         → 그래도 안 되면 새 게임. 어느 쪽이든 알림 창으로 알린다 (조용히 새로 시작하지 않게)
+        void LoadCampOrBackup(sim::Camp& camp, const std::filesystem::path& savePath, SDL_Window* window)
+        {
+            const std::filesystem::path backupPath = WithSuffix(savePath, ".bak");
+            std::error_code ec;
+            const bool hasSave = std::filesystem::exists(savePath, ec);
+            const bool hasBackup = std::filesystem::exists(backupPath, ec);
+            if (!hasSave && !hasBackup) return;   // 처음 하는 게임
+
+            if (hasSave && TryLoadCamp(camp, savePath))
             {
+                std::filesystem::copy_file(savePath, backupPath, std::filesystem::copy_options::overwrite_existing, ec);
+                if (ec) SDL_Log("[세이브] 백업 실패: %s", ec.message().c_str());
                 const long long awaySec = static_cast<long long>(sim::NowSec() - camp.GetLastSeenTime());
                 SDL_Log("[세이브] 불러옴 (자리 비운 시간 %lld초)", awaySec);
                 return;
             }
 
-            std::filesystem::path broken = savePath;
-            broken += ".broken";
-            std::error_code ec;
-            std::filesystem::copy_file(savePath, broken, std::filesystem::copy_options::overwrite_existing, ec);
-            SDL_Log("[세이브] 불러오기 실패 → 새로 시작 (save.json.broken에 보관)");
+            // 읽지 못한 세이브는 지우지 않고 시각을 붙여 따로 둔다 (다음 실패가 덮어쓰지 않게)
+            std::string keptNote;
+            if (hasSave)
+            {
+                char stamp[32] = "unknown";
+                const std::time_t t = std::time(nullptr);
+                std::tm local{};
+                if (localtime_s(&local, &t) == 0) std::strftime(stamp, sizeof(stamp), "%Y%m%d-%H%M%S", &local);
+                const std::filesystem::path broken = WithSuffix(savePath, std::string(".broken-") + stamp);
+                std::filesystem::copy_file(savePath, broken, std::filesystem::copy_options::overwrite_existing, ec);
+                keptNote = ec ? std::string("\n\n(원래 파일을 따로 보관하지 못했습니다)")
+                              : "\n\n원래 파일은 지우지 않고 보관해 두었습니다:\n" + PathToUtf8(broken);
+            }
+
+            if (hasBackup && TryLoadCamp(camp, backupPath))
+            {
+                SDL_Log("[세이브] save.json을 읽지 못해 save.json.bak으로 불러옴");
+                const std::string message = "세이브 파일을 읽지 못해, 마지막으로 정상이던 백업에서 불러왔습니다.\n"
+                    "그 뒤에 한 진행은 빠져 있을 수 있습니다." + keptNote;
+                SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Visibon Camp", message.c_str(), window);
+                return;
+            }
+
+            SDL_Log("[세이브] 불러오기 실패 → 새로 시작");
+            const std::string message = "세이브 파일을 읽지 못해 새 캠프로 시작합니다.\n"
+                "더 새로운 버전에서 저장했거나 파일이 손상되었을 수 있습니다." + keptNote;
+            SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "Visibon Camp", message.c_str(), window);
         }
 
         presentation::SoundAnchor ParseAnchor(const std::string& s)
@@ -362,7 +412,7 @@ namespace vc::app
 
         m_camp.Init(gameData);   // Camp가 데이터를 복사해 가지므로 gameData는 지역 변수로 충분
         m_savePath = platform::GetSavePath();
-        LoadCampOrBackup(m_camp, m_savePath);
+        LoadCampOrBackup(m_camp, m_savePath, m_strip.GetWindow());
         m_panelState.journalSeenTotal = m_camp.GetJournalTotal();   // 켜기 전 일지는 읽은 것으로 (뱃지는 켠 뒤 새 소식부터)
 
         m_tray.Create();   // 실패해도 게임은 계속 (로그만)
