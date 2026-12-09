@@ -18,22 +18,25 @@
     {
       "id": "kind",
       "name": "다정한",
-      "description": "누구와도 금방 가까워진다.",
+      "description": "누구와도 금방 가까워진다. (원정 리더일 때 영입 확률 +15%)",
       "affinityBonus": 1,
+      "recruitBonus": 15,
       "conflicts": [ "grumpy" ]
     },
     {
       "id": "grumpy",
       "name": "까칠한",
-      "description": "말수는 적지만 눈치가 빠르다.",
+      "description": "말수는 적지만 눈치가 빠르다. (원정 리더일 때 영입 확률 -10%)",
       "bonus": { "cunning": 1 },
+      "recruitBonus": -10,
       "conflicts": [ "kind", "chatty" ]
     },
     {
       "id": "chatty",
       "name": "수다쟁이",
-      "description": "모닥불 가에서 이야기가 끊이지 않는다.",
+      "description": "모닥불 가에서 이야기가 끊이지 않는다. (원정 리더일 때 영입 확률 +10%)",
       "affinityBonus": 1,
+      "recruitBonus": 10,
       "conflicts": [ "grumpy" ]
     },
     {

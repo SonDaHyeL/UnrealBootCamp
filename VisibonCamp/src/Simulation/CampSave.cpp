@@ -260,7 +260,9 @@ namespace vc::sim
             for (int t : w.person.traits) traits.push_back(m_data.traits[t].id);
             wanderers.push_back({ { "name", w.person.name }, { "job", m_data.jobs[w.person.job].id },
                 { "stats", StatsToJson(w.person.stats) }, { "traits", traits },
-                { "leaveAt", w.leaveAt }, { "metAt", w.metAt } });
+                { "leaveAt", w.leaveAt }, { "metAt", w.metAt },
+                { "asked", w.asked }, { "chancePercent", w.chancePercent }, { "leaderName", w.leaderName },
+                { "leaderBonus", w.leaderBonus }, { "seed", w.seed } });
         }
         j["wanderers"] = wanderers;
         j["nextMercenaryAt"] = m_nextMercenaryAt;
@@ -439,7 +441,13 @@ namespace vc::sim
             std::vector<Wanderer> wanderers;   // v8 이전엔 없음
             for (const json& wj : j.value("wanderers", json::array()))
             {
-                wanderers.push_back(Wanderer{ parsePerson(wj), wj.value("leaveAt", TimeSec{ 0 }), wj.value("metAt", std::string{}) });
+                Wanderer w{ parsePerson(wj), wj.value("leaveAt", TimeSec{ 0 }), wj.value("metAt", std::string{}) };
+                w.asked = wj.value("asked", true);   // 예전 저장 = 따라온 사람 → 받아들이기만 하면 된다
+                w.chancePercent = w.asked ? 100 : std::clamp(wj.value("chancePercent", 50), 0, 100);
+                w.leaderName = wj.value("leaderName", std::string{});
+                w.leaderBonus = wj.value("leaderBonus", 0);
+                w.seed = wj.value("seed", std::uint64_t{ 0 });
+                wanderers.push_back(std::move(w));
             }
             const TimeSec nextMercenaryAt = j.value("nextMercenaryAt", TimeSec{ 0 });
 

@@ -54,7 +54,9 @@ namespace vc::presentation
             return 2.0f + static_cast<float>((facilityIndex * 3) % 4);   // 2, 5, 4, 3, 2, 5, ...
         }
         constexpr float kRelicShelfOffset = -235.0f;   // 유물 진열대: 모닥불 왼쪽, 첫 건물(-310) 앞
-        constexpr float kTentOffsets[] = { 280.0f, 380.0f };   // 캠프 단계: 천막 (오른쪽)
+        // 캠프 단계: 표지판 (작은 마을부터 게시판). 모닥불 오른쪽, 앉는 자리(170)와 천막 사이. 누르면 동료 모집 쪽지
+        constexpr float kNoticeBoardOffset = 228.0f;
+        constexpr float kTentOffsets[] = { 312.0f, 396.0f };   // 캠프 단계: 천막 (오른쪽, 게시판 뒤로 조금 밀었다)
         constexpr float kFenceStart = 480.0f;                  // 작은 마을: 목책
         // 변두리 성: 성벽 3칸 + 망루 (목책 오른쪽)
         constexpr float kWallStart = 920.0f;
@@ -122,6 +124,7 @@ namespace vc::presentation
         constexpr const char* kDecorFiles[] = {
             "campfire.png", "tent.png", "fence.png", "wall.png", "wall_gate.png",
             "tower.png", "tower_flag.png", "relic_shelf.png", "torch.png",
+            "sign.png", "notice_board.png",
         };
         constexpr double kArtFps = 6.0;   // 여러 프레임인 건물 · 장식 그림의 애니메이션 빠르기
 
@@ -769,21 +772,49 @@ namespace vc::presentation
         return targets;
     }
 
+    namespace
+    {
+        // 그림 첫 칸의 윗부분 가운데 16x16 = 얼굴
+        bool FaceFromSheet(const SpriteSheet* sheet, SDL_Texture*& outTexture, SDL_FRect& outSrc)
+        {
+            if (!sheet || !sheet->GetTexture()) return false;
+            constexpr float kFace = 16.0f;
+            const float frameW = static_cast<float>(sheet->GetFrameWidth());
+            const float frameH = static_cast<float>(sheet->GetFrameHeight());
+            const float top = std::min(static_cast<float>(sheet->GetTopRow()), std::max(0.0f, frameH - kFace));
+            outTexture = sheet->GetTexture();
+            outSrc = { std::max(0.0f, (frameW - kFace) * 0.5f), top, std::min(kFace, frameW), std::min(kFace, frameH) };
+            return true;
+        }
+    }
+
     bool StripScene::GetPortrait(int adventurerIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const
     {
         if (adventurerIndex < 0 || adventurerIndex >= static_cast<int>(m_views.size())) return false;
         const AdventurerView& view = m_views[adventurerIndex];
-        const SpriteSheet* sheet = view.sprites[static_cast<int>(vc::sim::SpritePose::Idle)].sheet;
-        if (!sheet || !sheet->GetTexture()) return false;
-
-        constexpr float kFace = 16.0f;
-        const float frameW = static_cast<float>(sheet->GetFrameWidth());
-        const float frameH = static_cast<float>(sheet->GetFrameHeight());
-        const float top = std::min(static_cast<float>(sheet->GetTopRow()), std::max(0.0f, frameH - kFace));
-        outTexture = sheet->GetTexture();
-        outSrc = { std::max(0.0f, (frameW - kFace) * 0.5f), top, std::min(kFace, frameW), std::min(kFace, frameH) };
         outTint = view.tint;   // 대체 그림이면 직업 색
-        return true;
+        return FaceFromSheet(view.sprites[static_cast<int>(vc::sim::SpritePose::Idle)].sheet, outTexture, outSrc);
+    }
+
+    bool StripScene::GetJobPortrait(const vc::sim::GameData& data, int job,
+        SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const
+    {
+        // 모험가 그림과 같은 기준: 그 직업의 서 있기 → 걷기 그림, 없으면 대체 그림 + 직업 색
+        const SpriteSheet* sheet = nullptr;
+        if (job >= 0 && job < static_cast<int>(m_jobSheets.size()))
+        {
+            const JobSheets& own = *m_jobSheets[job];
+            const SpriteSheet& idle = own[static_cast<int>(vc::sim::SpritePose::Idle)];
+            const SpriteSheet& walk = own[static_cast<int>(vc::sim::SpritePose::Walk)];
+            if (walk.IsLoaded()) sheet = idle.IsLoaded() ? &idle : &walk;
+        }
+        outTint = SDL_Color{ 255, 255, 255, 255 };
+        if (!sheet && m_fallbackSheet.IsLoaded())
+        {
+            sheet = &m_fallbackSheet;
+            outTint = JobTint(data, job);
+        }
+        return FaceFromSheet(sheet, outTexture, outSrc);
     }
 
     bool StripScene::SitOnSeat(int index, int seat)
@@ -982,8 +1013,15 @@ namespace vc::presentation
         m_buildingSheets.clear();
         for (const vc::sim::FacilityDef& def : data.facilities)
         {
-            m_buildingSheets.push_back(std::make_unique<SpriteSheet>());
-            tryLoad(*m_buildingSheets.back(), "sprites/buildings/" + def.id + ".png", def.artWidth);   // 건물마다 폭이 다르다
+            // 단계별 그림: 1단계 = {id}.png, n단계 = {id}_lvn.png. 폭은 모든 단계가 artWidth (배치가 바뀌지 않게)
+            auto& levels = m_buildingSheets.emplace_back();
+            const int maxLevel = 1 + static_cast<int>(def.upgrades.size());
+            for (int level = 1; level <= maxLevel; ++level)
+            {
+                const std::string file = level == 1 ? def.id + ".png" : def.id + "_lv" + std::to_string(level) + ".png";
+                levels.push_back(std::make_unique<SpriteSheet>());
+                tryLoad(*levels.back(), "sprites/buildings/" + file, def.artWidth);   // 건물마다 폭이 다르다
+            }
         }
         for (int i = 0; i < kDecorArtCount; ++i)
         {
@@ -1006,7 +1044,13 @@ namespace vc::presentation
         case SceneObject::Kind::Building:
             if (object.facilityIndex >= 0 && object.facilityIndex < static_cast<int>(m_buildingSheets.size()))
             {
-                sheet = m_buildingSheets[object.facilityIndex].get();
+                // 지금 단계부터 아래로 내려가며 처음 있는 그림 (단계 그림이 없으면 1단계 그림)
+                const auto& levels = m_buildingSheets[object.facilityIndex];
+                for (int i = std::min(object.level, static_cast<int>(levels.size())) - 1; i >= 0; --i)
+                {
+                    if (levels[i]->IsLoaded()) return levels[i].get();
+                }
+                return nullptr;
             }
             break;
         case SceneObject::Kind::Campfire:   sheet = decor(DecorArt::Campfire, DecorArt::Campfire); break;
@@ -1019,6 +1063,9 @@ namespace vc::presentation
             sheet = object.variant ? decor(DecorArt::TowerFlag, DecorArt::Tower) : decor(DecorArt::Tower, DecorArt::Tower);
             break;
         case SceneObject::Kind::RelicShelf: sheet = decor(DecorArt::RelicShelf, DecorArt::RelicShelf); break;
+        case SceneObject::Kind::NoticeBoard:   // 게시판 그림이 없으면 표지판 그림으로
+            sheet = object.variant ? decor(DecorArt::NoticeBoard, DecorArt::Sign) : decor(DecorArt::Sign, DecorArt::Sign);
+            break;
         case SceneObject::Kind::Torch:      sheet = decor(DecorArt::Torch, DecorArt::Torch); break;
         }
         return (sheet && sheet->IsLoaded()) ? sheet : nullptr;
@@ -1097,6 +1144,7 @@ namespace vc::presentation
                 const Interaction interaction = def.interactive ? Interaction::Click : Interaction::Scroll;
                 SceneObject object{ Kind::Building, interaction, centerX, ArtRect(centerX, bottom, 4, 7, 28), i };
                 object.flip = def.flipArt;
+                object.level = camp.GetFacilityLevel(i);
                 m_objects.push_back(object);
             };
 
@@ -1119,8 +1167,15 @@ namespace vc::presentation
         // 캠프 단계 장식: 모닥불 오른쪽 (모두 장식)
         namespace Stage = vc::sim::CampStage;
         const int stage = camp.GetCampStage();
-        if (stage >= Stage::Camp)   // 캠프: 천막
+        if (stage >= Stage::Camp)   // 캠프: 표지판 (작은 마을부터 게시판) + 천막
         {
+            const float boardX = fire + kNoticeBoardOffset;
+            const bool board = stage >= Stage::Village;
+            SceneObject notice{ Kind::NoticeBoard, Interaction::Click, boardX,
+                                board ? ArtRect(boardX, bottom, 5, 7, 27) : ArtRect(boardX, bottom, 9, 11, 24) };
+            notice.variant = board;
+            m_objects.push_back(notice);   // 누르면 동료 모집 쪽지
+
             for (float offset : kTentOffsets)
             {
                 m_objects.push_back({ Kind::Tent, Interaction::Scroll, fire + offset,
@@ -1251,7 +1306,8 @@ namespace vc::presentation
                 case SceneObject::Kind::Campfire:   hit.kind = StripHit::Kind::Campfire; break;
                 case SceneObject::Kind::Building:   hit.kind = StripHit::Kind::Building; break;
                 case SceneObject::Kind::RelicShelf: hit.kind = StripHit::Kind::RelicShelf; break;
-                default:                            hit.kind = StripHit::Kind::Decoration; break;
+                case SceneObject::Kind::NoticeBoard: hit.kind = StripHit::Kind::NoticeBoard; break;
+                default:                           hit.kind = StripHit::Kind::Decoration; break;
                 }
                 hit.interaction = object.interaction;
                 hit.facilityIndex = object.facilityIndex;
@@ -1266,6 +1322,19 @@ namespace vc::presentation
         for (const SceneObject& object : m_objects)
         {
             if (object.kind == SceneObject::Kind::RelicShelf)
+            {
+                outX = ToWindowX(ToScreenX(object.centerX));
+                return true;
+            }
+        }
+        return false;
+    }
+
+    bool StripScene::GetNoticeBoardScreenX(float& outX) const
+    {
+        for (const SceneObject& object : m_objects)
+        {
+            if (object.kind == SceneObject::Kind::NoticeBoard)
             {
                 outX = ToWindowX(ToScreenX(object.centerX));
                 return true;
@@ -1360,6 +1429,10 @@ namespace vc::presentation
             case SceneObject::Kind::Tower:    DrawPlaceholderTower(r, x, l.fireBottomY, object.variant, light, fireX); break;
             case SceneObject::Kind::RelicShelf:
                 DrawPlaceholderRelicShelf(r, x, l.fireBottomY, relicFound(), appTime, light, fireX);
+                break;
+            case SceneObject::Kind::NoticeBoard:
+                if (object.variant) DrawPlaceholderNoticeBoard(r, x, l.fireBottomY, light, fireX);
+                else DrawPlaceholderSign(r, x, l.fireBottomY, light, fireX);
                 break;
             case SceneObject::Kind::Torch:
                 DrawTorchGlow(r, x, l.fireBottomY, light.glow);
@@ -1470,6 +1543,12 @@ namespace vc::presentation
             {
                 text = "유물 진열대 — " + std::to_string(camp.GetRelicsFound()) + " / " +
                     std::to_string(camp.GetData().relics.size());
+            }
+            else if (hit.kind == StripHit::Kind::NoticeBoard)
+            {
+                const bool board = camp.GetCampStage() >= vc::sim::CampStage::Village;
+                text = std::string(board ? "게시판" : "표지판") + " — 동료 모집 (" +
+                    std::to_string(camp.GetMemberCount()) + " / " + std::to_string(camp.GetAdventurerCapacity()) + "명)";
             }
         }
 

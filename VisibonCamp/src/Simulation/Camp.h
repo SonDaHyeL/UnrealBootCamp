@@ -26,13 +26,22 @@ namespace vc::sim {
 		std::string text;
 	};
 
-	// 원정에서 우연히 만나 캠프까지 따라온 사람 (모집 쪽에서 무료로 맞이할 수 있다)
+	// 원정에서 우연히 만난 사람 (무료). 일지 옆 알림창에서 영입하거나 지나친다
+	//  asked = true : 상대가 "같이 가자"고 했다 → 받아들이면 반드시 합류
+	//  asked = false: 우리가 영입을 시도한다 → chancePercent 확률 (리더의 성격에 따라 +/-)
 	struct Wanderer
 	{
 		Adventurer person;
-		TimeSec leaveAt = 0;   // 이때까지 맞이하지 않으면 떠난다
+		TimeSec leaveAt = 0;   // 이때까지 정하지 않으면 떠난다
 		std::string metAt;     // 만난 곳 (지역 이름)
+		bool asked = false;
+		int chancePercent = 100;      // 영입 성공 확률 (asked면 100)
+		std::string leaderName;       // 그때 원정 리더 (알림창 · 일지용)
+		int leaderBonus = 0;          // 리더 성격으로 붙은 확률 (알림창에 따로 보여 준다)
+		std::uint64_t seed = 0;       // 영입 판정 (다시 불러와도 결과가 같게)
 	};
+
+	enum class InviteResult { Joined, Refused, Failed };   // 합류 · 거절당함 · 할 수 없음 (자리 없음 등)
 
 	// 전설: 회차가 바뀌어도 남는 것
 	struct LegacyState
@@ -121,10 +130,11 @@ namespace vc::sim {
 		bool CanRerollCandidates() const;
 		bool RerollCandidates(TimeSec now);         // 금화를 내고 지금 바로 새 후보
 
-		// 원정에서 만나 따라온 사람 (무료, 자리만 있으면)
+		// 원정에서 만난 사람 (무료, 자리만 있으면). 영입하기 = 확률 판정 (같이 가자고 했으면 100%)
 		const std::vector<Wanderer>& GetWanderers() const { return m_wanderers; }
 		bool CanAcceptWanderer(int wandererIndex) const;
-		bool AcceptWanderer(int wandererIndex);
+		InviteResult AcceptWanderer(int wandererIndex);
+		bool DismissWanderer(int wandererIndex);        // 지나치기
 
 		// ── 용병 ── (모험가 목록 안에 mercenary = true로 들어 있다)
 		int GetMercenaryFee() const;                    // 원정 1회 계약금

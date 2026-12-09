@@ -30,6 +30,7 @@ namespace vc::data
             { "duration_reduction_percent", FacilityEffect::DurationReductionPercent },
             { "gold_bonus_percent",         FacilityEffect::GoldBonusPercent },
             { "expedition_slots",           FacilityEffect::ExpeditionSlots },
+            { "adventurer_slots",           FacilityEffect::AdventurerSlots },
         };
 
         // 어떤 표든 받는 템플릿: T = enum 타입, N = 표의 칸 수 (컴파일러가 알아서 채움)
@@ -351,6 +352,7 @@ namespace vc::data
                                    b.value("intellect", 0), b.value("vitality", 0) };
                 def.fatiguePercent = tj.value("fatiguePercent", 0);
                 def.affinityBonus = tj.value("affinityBonus", 0);
+                def.recruitBonus = tj.value("recruitBonus", 0);
                 def.conflicts = tj.value("conflicts", std::vector<std::string>{});
                 if (def.fatiguePercent <= -100) throw std::runtime_error("특성 " + def.id + "의 fatiguePercent는 -100보다 커야 함");
                 if (data.FindTraitIndex(def.id) >= 0) throw std::runtime_error("특성 id가 겹침: " + def.id);
@@ -383,6 +385,8 @@ namespace vc::data
                 const json& ej = recruit.at("encounter");
                 rr.encounterChancePercent = std::clamp(ej.value("chancePercent", 15), 0, 100);
                 rr.encounterWaitSec = ej.value("waitSec", TimeSec{ 1800 });
+                rr.encounterAskPercent = std::clamp(ej.value("askPercent", 40), 0, 100);
+                rr.encounterInvitePercent = std::clamp(ej.value("inviteChancePercent", 50), 0, 100);
             }
             if (recruit.contains("mercenary"))
             {

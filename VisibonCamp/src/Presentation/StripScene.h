@@ -32,7 +32,7 @@ namespace vc::presentation
     // 마우스 아래에 무엇이 있나
     struct StripHit
     {
-        enum class Kind { None, Campfire, Building, Decoration, Adventurer, RelicShelf };
+        enum class Kind { None, Campfire, Building, Decoration, Adventurer, RelicShelf, NoticeBoard };
         Kind kind = Kind::None;
         Interaction interaction = Interaction::None;
         int adventurerIndex = -1;
@@ -125,10 +125,14 @@ namespace vc::presentation
         // 지은 시설의 지금 창 x (그림 가운데, 카메라 · 게임 크기 적용). 안 지어졌으면 false. 마지막 Update 기준
         bool GetBuildingScreenX(int facilityIndex, float& outX) const;
         bool GetRelicShelfScreenX(float& outX) const;   // 진열대가 없으면 (유물을 아직 못 찾음) false
+        bool GetNoticeBoardScreenX(float& outX) const;  // 표지판 · 게시판이 없으면 (캠프 단계 전) false
         // 모험가의 지금 화면 x (그림 가운데). 원정을 떠나 화면 밖(Away)이면 false
         bool GetAdventurerScreenX(int adventurerIndex, float& outX) const;
         // 패널에 쓸 얼굴 그림: 서 있기(대기) 그림 첫 칸의 위쪽 가운데 16x16 (머리 꼭대기부터). 그림이 없으면 false
         bool GetPortrait(int adventurerIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
+        // 직업의 얼굴 (아직 캠프에 없는 모집 후보용)
+        bool GetJobPortrait(const vc::sim::GameData& data, int job,
+            SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
 
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };
@@ -177,25 +181,28 @@ namespace vc::presentation
         // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)
         struct SceneObject
         {
-            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower, RelicShelf, Torch };
+            enum class Kind { Campfire, Building, Tent, Fence, Wall, Tower, RelicShelf, Torch, NoticeBoard };
             Kind kind = Kind::Campfire;
             Interaction interaction = Interaction::Scroll;
             float centerX = 0.0f;       // 세계 좌표 (그리기용)
             SDL_FRect hitRect{};        // 세계 좌표, 그림이 있는 부분만 (판정용)
             int facilityIndex = -1;     // Building일 때
-            bool variant = false;       // Wall: 성문 / Tower: 깃발
+            bool variant = false;       // Wall: 성문 / Tower: 깃발 / NoticeBoard: 게시판 (false = 표지판)
             bool flip = false;          // 그림 좌우반전 (Building일 때 FacilityDef::flipArt)
+            int level = 1;              // Building일 때 업그레이드 단계 (단계별 그림이 있으면 그것으로)
         };
         std::vector<SceneObject> m_objects;
 
         void BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout);
 
         // ── 건물 · 장식 그림 (파일이 없으면 임시 그림) ──
-        enum class DecorArt { Campfire, Tent, Fence, Wall, WallGate, Tower, TowerFlag, RelicShelf, Torch, Count };
+        enum class DecorArt { Campfire, Tent, Fence, Wall, WallGate, Tower, TowerFlag, RelicShelf, Torch, Sign, NoticeBoard, Count };
         static constexpr int kDecorArtCount = static_cast<int>(DecorArt::Count);
 
         std::array<SpriteSheet, kDecorArtCount> m_decorSheets;
-        std::vector<std::unique_ptr<SpriteSheet>> m_buildingSheets;   // 시설 순서. SpriteSheet는 복사 · 이동이 안 돼서 포인터로
+        // [시설][단계 - 1]. 1단계 = {id}.png, 2단계부터 = {id}_lv2.png … (없는 단계는 그 아래 단계 그림)
+        // SpriteSheet는 복사 · 이동이 안 돼서 포인터로
+        std::vector<std::vector<std::unique_ptr<SpriteSheet>>> m_buildingSheets;
 
         void LoadObjectArt(SDL_Renderer* renderer, const vc::sim::GameData& data);
         const SpriteSheet* ArtFor(const SceneObject& object) const;   // 이 물체의 그림 (없으면 nullptr)

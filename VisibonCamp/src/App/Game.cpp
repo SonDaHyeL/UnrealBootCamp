@@ -298,7 +298,13 @@ namespace vc::app
             if (action.upgradeCamp && camp.UpgradeCamp())                       audio.Play("camp_upgrade");
             if (action.hireCandidate >= 0 && camp.Hire(action.hireCandidate))   audio.Play("recruit");   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
             if (action.rerollCandidates)    camp.RerollCandidates(now);
-            if (action.acceptWanderer >= 0 && camp.AcceptWanderer(action.acceptWanderer)) audio.Play("recruit");
+            if (action.acceptWanderer >= 0)   // 영입 시도: 합류 = 모집 소리, 거절 = 쪽지 소리
+            {
+                const sim::InviteResult result = camp.AcceptWanderer(action.acceptWanderer);
+                if (result == sim::InviteResult::Joined) audio.Play("recruit");
+                else if (result == sim::InviteResult::Refused) audio.Play("note");
+            }
+            if (action.dismissWanderer >= 0) camp.DismissWanderer(action.dismissWanderer);
             if (action.contractMercenary >= 0) camp.Contract(action.contractMercenary);
             if (action.enlistMercenary >= 0 && camp.Enlist(action.enlistMercenary)) audio.Play("recruit");
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
@@ -643,6 +649,11 @@ namespace vc::app
             presentation::ToggleNote(m_panelState, presentation::kRelicShelfNoteId);   // 진열대 = 유물 도감 쪽지
             m_audio.Play("note", PanForScreenX(point.x));
         }
+        else if (hit.kind == StripHit::Kind::NoticeBoard)
+        {
+            presentation::ToggleNote(m_panelState, presentation::kNoticeBoardNoteId);   // 표지판 · 게시판 = 동료 모집 쪽지
+            m_audio.Play("note", PanForScreenX(point.x));
+        }
         else if (hit.kind == StripHit::Kind::Building)
         {
             presentation::ToggleNote(m_panelState, hit.facilityIndex);   // 건물 클릭 = 그 건물의 쪽지 열기/닫기
@@ -952,8 +963,9 @@ namespace vc::app
             if (m_panelOpen) DrawPanel(layout, nowSec);
             if (m_journalOpen) DrawJournal(layout);
             if (m_settingsOpen) DrawSettings(layout);
+            if (HasEncounter()) DrawEncounter(layout, nowSec);
             for (const presentation::PanelAction& action :
-                presentation::DrawFacilityNotes(m_camp, m_panelState, m_noteFrames, nowSec))
+                presentation::DrawFacilityNotes(m_camp, m_panelState, m_noteFrames, nowSec, MakePortraits(), MakeJobPortraits()))
             {
                 ApplyPanelAction(m_camp, action, nowSec, m_audio);
             }
@@ -985,14 +997,8 @@ namespace vc::app
         if (ImGui::Begin("모닥불 캠프", nullptr, flags))
         {
             const presentation::PanelTab tabBefore = m_panelState.tab;
-            std::vector<presentation::Portrait> portraits(m_camp.GetAdventurerCount());   // 원정 쪽 얼굴 그림
-            for (int i = 0; i < static_cast<int>(portraits.size()); ++i)
-            {
-                presentation::Portrait& p = portraits[i];
-                if (!m_scene.GetPortrait(i, p.texture, p.src, p.tint)) p.texture = nullptr;
-            }
             const presentation::PanelAction action =
-                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, portraits);
+                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, MakePortraits());
             if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
             if (action.closePanel)
@@ -1160,6 +1166,60 @@ namespace vc::app
         ImGui::End();
     }
 
+    std::vector<presentation::Portrait> Game::MakePortraits() const
+    {
+        std::vector<presentation::Portrait> portraits(m_camp.GetAdventurerCount());   // 모험가 번호 = 얼굴 그림
+        for (int i = 0; i < static_cast<int>(portraits.size()); ++i)
+        {
+            presentation::Portrait& p = portraits[i];
+            if (!m_scene.GetPortrait(i, p.texture, p.src, p.tint)) p.texture = nullptr;
+        }
+        return portraits;
+    }
+
+    std::vector<presentation::Portrait> Game::MakeJobPortraits() const
+    {
+        const sim::GameData& data = m_camp.GetData();
+        std::vector<presentation::Portrait> portraits(data.jobs.size());   // 직업 번호 = 얼굴 그림 (모집 후보용)
+        for (int j = 0; j < static_cast<int>(portraits.size()); ++j)
+        {
+            presentation::Portrait& p = portraits[j];
+            if (!m_scene.GetJobPortrait(data, j, p.texture, p.src, p.tint)) p.texture = nullptr;
+        }
+        return portraits;
+    }
+
+    SDL_FRect Game::EncounterRect(const StripLayout& layout) const
+    {
+        // 일지 버튼 위 (오른쪽을 맞춘다). 일지 · 큰 책 · 설정 창이 열려 있으면 그 왼쪽으로 비켜 선다
+        const SDL_FRect button = JournalButtonRect(layout);
+        float right = button.x + button.w;
+        if (m_journalOpen) right = std::min(right, JournalRect(layout).x - kJournalGap);
+        else if (m_panelOpen) right = std::min(right, PanelRect(layout).x - kJournalGap);
+        else if (m_settingsOpen) right = std::min(right, SettingsRect(layout).x - kJournalGap);
+        const float w = presentation::kEncounterWidth;
+        const float h = presentation::kEncounterHeight;
+        const float x = std::max(kPanelRightMargin, right - w);
+        const float y = std::max(0.0f, button.y - kJournalGap - h);
+        return SDL_FRect{ x, y, w, h };
+    }
+
+    void Game::DrawEncounter(const StripLayout& layout, sim::TimeSec nowSec)
+    {
+        const SDL_FRect rect = EncounterRect(layout);
+        ImGui::SetNextWindowPos(ImVec2(rect.x, rect.y));
+        ImGui::SetNextWindowSize(ImVec2(rect.w, rect.h));
+        const ImGuiWindowFlags flags =
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse |
+            ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse |
+            ImGuiWindowFlags_NoSavedSettings;
+        if (ImGui::Begin("만남##encounter", nullptr, flags))
+        {
+            ApplyPanelAction(m_camp, presentation::DrawEncounterWindow(m_camp, nowSec), nowSec, m_audio);
+        }
+        ImGui::End();
+    }
+
     void Game::TogglePanel()
     {
         m_panelOpen = !m_panelOpen;
@@ -1175,6 +1235,7 @@ namespace vc::app
                 float x = 0.0f;
                 // 대상이 없으면 닫는다: 안 지어진 건물 · 원정을 떠나 화면 밖으로 나간(또는 없는) 모험가
                 const bool found = presentation::IsRelicShelfNote(noteId) ? m_scene.GetRelicShelfScreenX(x)
+                    : presentation::IsNoticeBoardNote(noteId) ? m_scene.GetNoticeBoardScreenX(x)
                     : presentation::IsAdventurerNote(noteId)
                     ? m_scene.GetAdventurerScreenX(presentation::NoteAdventurer(noteId), x)
                     : m_scene.GetBuildingScreenX(noteId, x);
@@ -1202,6 +1263,11 @@ namespace vc::app
         {
             const SDL_FRect settingsRect = SettingsRect(layout);
             if (SDL_PointInRectFloat(&mouse, &settingsRect)) return true;
+        }
+        if (HasEncounter())
+        {
+            const SDL_FRect encounterRect = EncounterRect(layout);
+            if (SDL_PointInRectFloat(&mouse, &encounterRect)) return true;
         }
         for (const auto& [fi, frame] : m_noteFrames)
         {

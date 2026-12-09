@@ -163,7 +163,15 @@ namespace vc::app
 
         // ── 큰 책 · 건물 쪽지 ──
         void PlaceNotes(const presentation::StripLayout& layout);   // 열린 쪽지의 이번 프레임 자리
-        bool AnyUiOpen() const { return m_panelOpen || m_journalOpen || m_settingsOpen || !m_panelState.openNotes.empty(); }
+        bool AnyUiOpen() const
+        {
+            return m_panelOpen || m_journalOpen || m_settingsOpen || !m_panelState.openNotes.empty() || HasEncounter();
+        }
+        bool HasEncounter() const { return !m_camp.GetWanderers().empty(); }   // 원정에서 만난 사람 → 알림창
+        SDL_FRect EncounterRect(const presentation::StripLayout& layout) const;
+        std::vector<presentation::Portrait> MakePortraits() const;      // 모험가 번호 → 얼굴
+        std::vector<presentation::Portrait> MakeJobPortraits() const;   // 직업 번호 → 얼굴
+        void DrawEncounter(const presentation::StripLayout& layout, sim::TimeSec nowSec);
         bool IsOverUi(const presentation::StripLayout& layout, SDL_FPoint mouse) const;
 
         std::vector<presentation::PlacedNote> m_noteFrames;   // 매 프레임 다시 계산

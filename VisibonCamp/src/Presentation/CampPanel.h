@@ -43,7 +43,8 @@ namespace vc::presentation
 
         int hireCandidate = -1;         // 고용할 모집 후보 번호
         bool rerollCandidates = false;  // 금화를 내고 새 후보 찾기
-        int acceptWanderer = -1;        // 맞이할 따라온 사람 번호
+        int acceptWanderer = -1;        // 영입을 시도할 · 받아들일 만난 사람 번호
+        int dismissWanderer = -1;       // 지나칠 만난 사람 번호
         int contractMercenary = -1;     // 원정 1회 계약할 용병 (모험가 번호)
         int enlistMercenary = -1;       // 정식 동료로 영입할 용병 (모험가 번호)
 
@@ -80,7 +81,6 @@ namespace vc::presentation
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
 
         PanelTab tab = PanelTab::Expedition;
-        int companionsPage = 0;   // 동료: 0 장비 · 1 모집
 
         std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)
         int focusNote = -1;           // 다음 프레임에 맨 앞으로 올릴 쪽지
@@ -104,17 +104,27 @@ namespace vc::presentation
 
     // ── 모험 일지 창 (큰 책과 따로). ImGui::Begin() ~ ImGui::End() 사이에서. [접기]를 누르면 true ──
     bool DrawJournalWindow(const vc::sim::Camp& camp, CampPanelState& state);
+    // ── 만남 알림창 (원정에서 누군가를 만났을 때만, 일지 버튼 위). ImGui::Begin() ~ End() 사이에서 ──
+    // 맨 앞 한 사람을 보여 준다: [영입하기] → acceptWanderer, [지나치기] → dismissWanderer
+    PanelAction DrawEncounterWindow(const vc::sim::Camp& camp, vc::sim::TimeSec now);
+    constexpr float kEncounterWidth = 300.0f;
+    constexpr float kEncounterHeight = 196.0f;
+
     // seenTotal 뒤로 새로 쓴 소식 수 (들여 쓴 세부 줄은 세지 않는다)
     int CountUnreadJournal(const vc::sim::Camp& camp, std::uint64_t seenTotal);
 
     // ── 쪽지 (건물 · 모험가 · 유물 진열대) ──
-    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지, kRelicShelfNoteId = 유물 진열대
+    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지, kRelicShelfNoteId = 유물 진열대,
+    // kNoticeBoardNoteId = 표지판 · 게시판 (동료 모집)
     constexpr int kAdventurerNoteBase = 100000;
     inline int AdventurerNoteId(int adventurerIndex) { return kAdventurerNoteBase + adventurerIndex; }
     // 유물 진열대 쪽지 (유물 도감). 모험가 번호 칸보다 뒤
     constexpr int kRelicShelfNoteId = 200000;
     inline bool IsAdventurerNote(int noteId) { return noteId >= kAdventurerNoteBase && noteId < kRelicShelfNoteId; }
     inline bool IsRelicShelfNote(int noteId) { return noteId == kRelicShelfNoteId; }
+    // 표지판 · 게시판 쪽지 (동료 모집)
+    constexpr int kNoticeBoardNoteId = 300000;
+    inline bool IsNoticeBoardNote(int noteId) { return noteId == kNoticeBoardNoteId; }
     inline int NoteAdventurer(int noteId) { return noteId - kAdventurerNoteBase; }
 
     struct NoteFrame
@@ -137,6 +147,8 @@ namespace vc::presentation
     void OnAdventurerRemoved(CampPanelState& state, int index);
 
     // 열린 쪽지들을 각자의 창으로 그린다 (ImGui 프레임 안에서). 눌린 버튼들을 돌려준다
+    // portraits[모험가 번호], jobPortraits[직업 번호] = 얼굴 (동료 모집 쪽지에서)
     std::vector<PanelAction> DrawFacilityNotes(const vc::sim::Camp& camp, CampPanelState& state,
-        const std::vector<PlacedNote>& notes, vc::sim::TimeSec now);
+        const std::vector<PlacedNote>& notes, vc::sim::TimeSec now,
+        const std::vector<Portrait>& portraits, const std::vector<Portrait>& jobPortraits);
 }

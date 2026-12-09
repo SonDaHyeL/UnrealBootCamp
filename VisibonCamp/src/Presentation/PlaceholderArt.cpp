@@ -140,6 +140,46 @@ namespace vc::presentation
         FillPixels(r, originX, originY, 4, 26, 24, 2);
     }
 
+    void DrawPlaceholderSign(SDL_Renderer* r, float centerX, float bottomY, const Lighting& light, float fireX)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        SetLitColor(r, { 96, 66, 40, 255 }, light, centerX, fireX);    // 기둥
+        FillPixels(r, originX, originY, 15, 16, 2, 14);
+        SetLitColor(r, { 156, 112, 66, 255 }, light, centerX, fireX);  // 판자 (오른쪽 끝이 화살표)
+        FillPixels(r, originX, originY, 9, 12, 12, 5);
+        FillPixels(r, originX, originY, 21, 13, 1, 3);
+        FillPixels(r, originX, originY, 22, 14, 1, 1);
+        SetLitColor(r, { 92, 62, 38, 255 }, light, centerX, fireX);    // 판자에 새긴 글씨 (짧은 줄 둘)
+        FillPixels(r, originX, originY, 11, 13, 7, 1);
+        FillPixels(r, originX, originY, 11, 15, 5, 1);
+    }
+
+    void DrawPlaceholderNoticeBoard(SDL_Renderer* r, float centerX, float bottomY, const Lighting& light, float fireX)
+    {
+        const float originX = centerX - 16.0f * kPixelScale;
+        const float originY = bottomY - 32.0f * kPixelScale;
+
+        SetLitColor(r, { 96, 66, 40, 255 }, light, centerX, fireX);    // 기둥 둘
+        FillPixels(r, originX, originY, 7, 12, 2, 18);
+        FillPixels(r, originX, originY, 23, 12, 2, 18);
+        SetLitColor(r, { 130, 60, 44, 255 }, light, centerX, fireX);   // 작은 지붕
+        FillPixels(r, originX, originY, 5, 8, 22, 2);
+        FillPixels(r, originX, originY, 7, 7, 18, 1);
+        SetLitColor(r, { 156, 112, 66, 255 }, light, centerX, fireX);  // 판
+        FillPixels(r, originX, originY, 6, 10, 20, 11);
+        SetLitColor(r, { 236, 222, 186, 255 }, light, centerX, fireX); // 붙은 종이
+        FillPixels(r, originX, originY, 8, 12, 4, 5);
+        FillPixels(r, originX, originY, 14, 11, 5, 4);
+        FillPixels(r, originX, originY, 20, 13, 4, 6);
+        FillPixels(r, originX, originY, 13, 16, 4, 4);
+        SetLitColor(r, { 190, 60, 50, 255 }, light, centerX, fireX);   // 종이를 꽂은 핀
+        FillPixels(r, originX, originY, 9, 12, 1, 1);
+        FillPixels(r, originX, originY, 16, 11, 1, 1);
+        FillPixels(r, originX, originY, 21, 13, 1, 1);
+    }
+
     void DrawPlaceholderRelicShelf(SDL_Renderer* r, float centerX, float bottomY,
         const std::vector<bool>& found, double timeSec, const Lighting& light, float fireX)
     {

@@ -49,6 +49,11 @@ namespace vc::presentation
     void DrawRelicGems(SDL_Renderer* r, float centerX, float bottomY,
         const std::vector<bool>& found, double timeSec, const Lighting& light, float fireX);
 
+    // 표지판 (캠프 단계): 기둥 하나 + 화살표 모양 판자. 누르면 동료 모집
+    void DrawPlaceholderSign(SDL_Renderer* r, float centerX, float bottomY, const Lighting& light, float fireX);
+    // 게시판 (작은 마을부터): 기둥 둘 + 작은 지붕 + 종이 몇 장 붙은 판
+    void DrawPlaceholderNoticeBoard(SDL_Renderer* r, float centerX, float bottomY, const Lighting& light, float fireX);
+
     // 유물 진열대: found[i] = i번 유물을 찾았나. 찾은 칸은 고유 색으로 은은하게 빛난다 (최대 12칸)
     void DrawPlaceholderRelicShelf(SDL_Renderer* r,
         float centerX, float bottomY,

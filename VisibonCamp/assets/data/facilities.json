@@ -133,7 +133,10 @@
       "effect": {
         "type": "expedition_slots",
         "value": 1
-      }
+      },
+      "upgrades": [
+        { "cost": { "gold": 300, "wood": 25, "mana_shard": 4 }, "value": 2, "requiredStage": 4, "description": "동시 원정 +2" }
+      ]
     },
     {
       "id": "wall_storehouse",
@@ -172,6 +175,27 @@
         "type": "roll_bonus",
         "value": 1
       }
+    },
+    {
+      "id": "lodging",
+      "artWidth": 48,
+      "name": "숙소",
+      "interactive": true,
+      "side": "right",
+      "description": "캠프 인원 한도 +2",
+      "requiredStage": 1,
+      "cost": {
+        "gold": 60,
+        "wood": 10
+      },
+      "effect": {
+        "type": "adventurer_slots",
+        "value": 2
+      },
+      "upgrades": [
+        { "cost": { "gold": 180, "wood": 20 }, "value": 5, "requiredStage": 2, "description": "캠프 인원 한도 +5" },
+        { "cost": { "gold": 450, "ore": 20, "mana_shard": 4 }, "value": 10, "requiredStage": 4, "description": "캠프 인원 한도 +10" }
+      ]
     }
 
   ]

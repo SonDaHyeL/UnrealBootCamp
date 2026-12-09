@@ -12,7 +12,8 @@ namespace vc::sim
     namespace {
         constexpr size_t kMaxJournalLines = 200;   // 메모리에 남길 일지 줄 수
         constexpr size_t kJournalTrimChunk = 50;   // 넘치면 한 번에 50줄씩 지운다 
-        constexpr int kMaxExpeditionSlots = 3; //최대 동시 원정 가능 수
+        constexpr int kMaxExpeditionSlots = 5; //최대 동시 원정 가능 수 (건물 업그레이드까지 다 하면)
+        constexpr int kMaxAdventurers = 20;    //캠프 인원(정식 동료) 최대 (캠프 단계 + 숙소 업그레이드까지 다 하면)
 
         //각각의 원정마다 새 시드를 지정함. random_device = OS가 주는 랜덤값.(미리 결정할 필요 없는 지점)
         std::uint64_t MakeSeed() {
@@ -342,9 +343,24 @@ namespace vc::sim
             {
                 Wanderer wanderer{ MakeCandidate(rng(), UsedNames()),
                     expedition.returnAt + m_data.recruit.encounterWaitSec, region.name };
+                wanderer.seed = rng();
+                wanderer.asked = std::uniform_int_distribution<int>(1, 100)(rng) <= m_data.recruit.encounterAskPercent;
+
+                // 리더(첫 번째)의 성격이 영입 확률을 바꾼다 (다정한 · 수다쟁이 +, 까칠한 -)
+                if (!expedition.members.empty())
+                {
+                    const Adventurer& leader = m_adventurers[expedition.members.front()];
+                    wanderer.leaderName = leader.name;
+                    for (int t : leader.traits) wanderer.leaderBonus += m_data.traits[t].recruitBonus;
+                }
+                wanderer.chancePercent = wanderer.asked ? 100
+                    : std::clamp(m_data.recruit.encounterInvitePercent + wanderer.leaderBonus, 5, 95);
+
                 const JobDef* job = m_data.FindJob(wanderer.person.job);
-                AddJournal("  ☆ " + FillToken(FillToken("{지역}에서 만난 {이름이} 캠프까지 따라왔다.", "지역", region.name),
-                    "이름", wanderer.person.name) + " (" + (job ? job->name : std::string("?")) + " · 모집 쪽에서 맞이할 수 있다)");
+                const char* line = wanderer.asked ? "{지역}에서 만난 {이름이} 함께 가고 싶어 한다."
+                                                  : "{지역}에서 {이름과} 마주쳤다.";
+                AddJournal("  ☆ " + FillToken(FillToken(line, "지역", region.name), "이름", wanderer.person.name) +
+                    " (" + (job ? job->name : std::string("?")) + ")");
                 m_wanderers.push_back(std::move(wanderer));
             }
         }
@@ -498,7 +514,9 @@ namespace vc::sim
     int Camp::GetAdventurerCapacity() const
     {
         if (m_data.campStages.empty()) return GetAdventurerCount();
-        return m_data.campStages[m_stage].maxAdventurers;
+        // 캠프 단계 한도 + 숙소 같은 건물 효과. 다 합쳐도 kMaxAdventurers까지
+        const int capacity = m_data.campStages[m_stage].maxAdventurers + GetFacilityBonus(FacilityEffect::AdventurerSlots);
+        return std::clamp(capacity, 1, kMaxAdventurers);
     }
 
     int Camp::GetMemberCount() const
@@ -557,12 +575,28 @@ namespace vc::sim
         return wandererIndex >= 0 && wandererIndex < static_cast<int>(m_wanderers.size()) && HasRoom();
     }
 
-    bool Camp::AcceptWanderer(int wandererIndex)
+    InviteResult Camp::AcceptWanderer(int wandererIndex)
     {
-        if (!CanAcceptWanderer(wandererIndex)) return false;
-        Adventurer person = m_wanderers[wandererIndex].person;
+        if (!CanAcceptWanderer(wandererIndex)) return InviteResult::Failed;
+        const Wanderer w = m_wanderers[wandererIndex];
         m_wanderers.erase(m_wanderers.begin() + wandererIndex);
-        AddMember(std::move(person));
+
+        std::mt19937_64 rng(w.seed);   // 만날 때 정해진 운 (다시 불러와도 같은 결과)
+        const bool joined = w.asked || std::uniform_int_distribution<int>(1, 100)(rng) <= w.chancePercent;
+        if (!joined)
+        {
+            AddJournal(FillToken("{이름이} 고개를 젓고 제 갈 길을 갔다.", "이름", w.person.name));
+            return InviteResult::Refused;
+        }
+        AddMember(w.person);
+        return InviteResult::Joined;
+    }
+
+    bool Camp::DismissWanderer(int wandererIndex)
+    {
+        if (wandererIndex < 0 || wandererIndex >= static_cast<int>(m_wanderers.size())) return false;
+        AddJournal(FillToken("{이름과} 인사를 나누고 헤어졌다.", "이름", m_wanderers[wandererIndex].person.name));
+        m_wanderers.erase(m_wanderers.begin() + wandererIndex);
         return true;
     }
 

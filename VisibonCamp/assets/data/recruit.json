@@ -7,7 +7,9 @@
   "statVariance": 1,
   "encounter": {
     "chancePercent": 15,
-    "waitSec": 1800
+    "waitSec": 1800,
+    "askPercent": 40,
+    "inviteChancePercent": 50
   },
   "mercenary": {
     "intervalSec": [ 600, 1500 ],

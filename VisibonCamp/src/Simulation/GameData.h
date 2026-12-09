@@ -61,6 +61,7 @@ namespace vc::sim
         DurationReductionPercent,   // 원정 시간 -value%
         GoldBonusPercent,           // 원정 금화 +value%
         ExpeditionSlots,            // 동시 원정 +value
+        AdventurerSlots,            // 캠프 인원 한도 +value (캠프 단계 한도에 더해진다)
     };
 
     //건물 정의
@@ -123,9 +124,11 @@ namespace vc::sim
         int statVariance = 1;            // 직업 기본 능력치에서 ± 이만큼 흔들린다
         std::vector<std::string> names;  // 후보 이름 (이미 있는 이름은 피한다)
 
-        // 원정에서 우연히 만난 사람: 완주한 원정 뒤 이 확률로 따라와 모집 쪽에서 기다린다 (무료)
+        // 원정에서 우연히 만난 사람: 완주한 원정 뒤 이 확률로 만난다 (무료). 일지 옆 알림창에서 정한다
         int encounterChancePercent = 15;
         TimeSec encounterWaitSec = 1800;   // 이만큼 기다리다 떠난다
+        int encounterAskPercent = 40;      // 만남 중 상대가 "같이 가자"고 하는 비율 (받아들이면 100% 합류)
+        int encounterInvitePercent = 50;   // 그 밖엔 우리가 영입을 시도: 기본 성공 확률 (+ 리더 특성의 recruitBonus)
     };
 
     // 용병 (recruit.json의 "mercenary")
@@ -159,6 +162,7 @@ namespace vc::sim
         Stats bonus{ 0, 0, 0, 0 };         // 능력치 +/- (음수 가능)
         int fatiguePercent = 0;            // 원정 피로 +/-% (튼튼한 -30 → 피로를 30% 덜 받는다)
         int affinityBonus = 0;             // 함께 원정을 다녀올 때 친밀도 추가 +
+        int recruitBonus = 0;              // 원정 리더일 때 만난 사람 영입 확률 +/-% (다정한 · 수다쟁이 같은 사교적인 성격)
         std::vector<std::string> conflicts;   // 같이 가질 수 없는 특성 id (용감한 ↔ 겁 많은)
     };
 
