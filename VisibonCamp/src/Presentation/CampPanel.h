@@ -98,9 +98,9 @@ namespace vc::presentation
         SDL_Color tint{ 255, 255, 255, 255 };   // 곱할 색
     };
 
-    // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출. portraits[모험가 번호] = 얼굴
+    // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출. portraits[모험가 번호] = 얼굴, buildingArt[시설 번호] = 건물 그림
     PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
-        const std::vector<Portrait>& portraits);
+        const std::vector<Portrait>& portraits, const std::vector<Portrait>& buildingArt);
 
     // ── 설정 창 (톱니바퀴 버튼). ImGui::Begin() ~ ImGui::End() 사이에서. 바꾸면 바로 적용 · 저장 ──
     // [접기] → Close, [게임 종료] 확인 → Quit (실제 종료 · 저장은 Game이)

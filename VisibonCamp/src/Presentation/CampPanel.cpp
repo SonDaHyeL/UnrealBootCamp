@@ -288,74 +288,6 @@ namespace vc::presentation
             DrawRelationsHint(camp);
         }
 
-        // ─────────────────────────── 페이지: 건설 ───────────────────────────
-
-        void DrawBuildPage(const Camp& camp, PanelAction& action)
-        {
-            // ── 캠프 단계 ──
-            const std::vector<CampStageDef>& stages = camp.GetData().campStages;
-            const int stage = camp.GetCampStage();
-            ImGui::Text("캠프 단계: %s (%d / %d)", stages[stage].name.c_str(), stage + 1, static_cast<int>(stages.size()));
-            ImGui::TextDisabled("%s", stages[stage].description.c_str());
-
-            if (stage + 1 < static_cast<int>(stages.size()))
-            {
-                const CampStageDef& next = stages[stage + 1];
-                ImGui::Text("다음 단계: %s — 비용 %s", next.name.c_str(), next.upgradeCost.Describe().c_str());
-                ImGui::SameLine();
-                ImGui::BeginDisabled(!camp.CanUpgradeCamp());
-                if (ImGui::Button("성장")) action.upgradeCamp = true;
-                ImGui::EndDisabled();
-            }
-            else
-            {
-                ImGui::TextDisabled("최고 단계예요.");
-            }
-            ImGui::Separator();
-            ImGui::TextWrapped("현재 효과: 판정 +%d · 원정 시간 -%d%% · 금화 +%d%% · 동시 원정 %d · 인원 한도 %d",
-                camp.GetFacilityBonus(FacilityEffect::RollBonus),
-                camp.GetFacilityBonus(FacilityEffect::DurationReductionPercent),
-                camp.GetFacilityBonus(FacilityEffect::GoldBonusPercent),
-                camp.GetMaxExpeditions(),
-                camp.GetAdventurerCapacity());
-            ImGui::Separator();
-
-            const std::vector<FacilityDef>& facilities = camp.GetData().facilities;
-            for (int i = 0; i < static_cast<int>(facilities.size()); ++i)
-            {
-                const FacilityDef& def = facilities[i];
-                ImGui::PushID(i);
-
-                ImGui::TextUnformatted(def.name.c_str());
-                ImGui::SameLine();
-                ImGui::TextDisabled("— %s", camp.GetFacilityLevelText(i, std::max(1, camp.GetFacilityLevel(i))).c_str());
-
-                if (camp.IsBuilt(i))
-                {
-                    // 업그레이드는 건물을 눌러 뜨는 쪽지에서
-                    if (camp.GetFacilityMaxLevel(i) > 1)
-                        ImGui::TextColored(kGreen, "  지음 · %d / %d단계", camp.GetFacilityLevel(i), camp.GetFacilityMaxLevel(i));
-                    else
-                        ImGui::TextColored(kGreen, "  지음");
-                }
-                else if (!camp.IsFacilityUnlocked(i))
-                {
-                    ImGui::TextDisabled("  잠김: [%s] 단계부터", stages[def.requiredStage].name.c_str());
-                }
-                else
-                {
-                    ImGui::Text("  비용: %s", def.cost.Describe().c_str());
-                    ImGui::SameLine();
-                    ImGui::BeginDisabled(!camp.CanBuild(i));
-                    if (ImGui::Button("짓기")) action.buildFacility = i;
-                    ImGui::EndDisabled();
-                }
-
-                ImGui::Spacing();
-                ImGui::PopID();
-            }
-        }
-
         // ─────────────────────────── 페이지: 기록 (인벤토리 · 도감 · 일지) ───────────────────────────
 
         // ── 아이템 칸: 그림 + 끌어서 옮기기 ──
@@ -1460,11 +1392,12 @@ namespace vc::presentation
         constexpr float kCardPad = 6.0f;
         constexpr float kCardFace = 32.0f;
 
-        Card BeginCard()
+        // width > 0: 그 폭 (두 줄로 늘어놓을 때). 아니면 남은 폭 전부
+        Card BeginCard(float width = 0.0f)
         {
             Card card;
             card.start = ImGui::GetCursorScreenPos();
-            card.width = ImGui::GetContentRegionAvail().x;
+            card.width = width > 0.0f ? width : ImGui::GetContentRegionAvail().x;
             card.innerWidth = card.width - kCardPad * 2.0f;
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1497,11 +1430,12 @@ namespace vc::presentation
         }
 
         // 바탕 · 테두리를 그리고 카드 아래로. 돌려주는 값 = 카드의 오른쪽 아래 (마우스 판정용)
-        ImVec2 EndCard(const Card& card, ImU32 border, ImU32 fill = IM_COL32(222, 204, 164, 255))
+        // minHeight: 카드의 최소 높이 (나란히 놓은 카드끼리 높이를 맞출 때)
+        ImVec2 EndCard(const Card& card, ImU32 border, ImU32 fill = IM_COL32(222, 204, 164, 255), float minHeight = 0.0f)
         {
             ImGui::PopTextWrapPos();
             ImGui::EndGroup();
-            const float bottom = ImGui::GetItemRectMax().y + kCardPad;
+            const float bottom = std::max(ImGui::GetItemRectMax().y + kCardPad, card.start.y + minHeight);
 
             ImDrawList* dl = ImGui::GetWindowDrawList();
             dl->ChannelsSetCurrent(0);
@@ -1969,6 +1903,276 @@ namespace vc::presentation
             state.hoverEquipment = hovered;   // 다음 프레임의 미리보기 (능력치 꼬리표 · 장착 칸 금테)
         }
 
+        // ─────────────────────────── 페이지: 건설 ───────────────────────────
+        // 위 (서 있음): 캠프 단계 카드 (■■□ · 설명 · 다음 단계 비용 + [성장]) → 지금 효과 타일 5개
+        // 아래 (따로 스크롤): 시설 카드 두 줄 (그림 | 이름 / 효과 / 상태 · 비용 + [짓기] 또는 [보기])
+        // 순서: 지을 수 있는 것 → 지은 것 → 잠긴 것
+
+        // 단계 칸: ■■□ (filled / total). 글 한 줄 높이
+        void DrawPips(int filled, int total)
+        {
+            const float lineH = ImGui::GetTextLineHeight();
+            const float box = lineH - 4.0f;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            for (int i = 0; i < total; ++i)
+            {
+                const ImVec2 p0(p.x + static_cast<float>(i) * (box + 3.0f), p.y + 2.0f);
+                const ImVec2 p1(p0.x + box, p0.y + box);
+                if (i < filled) dl->AddRectFilled(p0, p1, ImGui::GetColorU32(kGold), 2.0f);
+                dl->AddRect(p0, p1, IM_COL32(140, 104, 64, 255), 2.0f);
+            }
+            ImGui::Dummy(ImVec2(static_cast<float>(total) * (box + 3.0f), lineH));
+        }
+
+        // 건물 그림을 box 칸 안에 비율 그대로 (바닥에 붙여서). 그림이 없으면 이름 첫 글자
+        void DrawArtFit(ImDrawList* dl, const Portrait* art, ImVec2 p0, float box, bool dim, const std::string& name)
+        {
+            const ImVec2 p1(p0.x + box, p0.y + box);
+            dl->AddRectFilled(p0, p1, IM_COL32(205, 184, 142, 255), 3.0f);
+            if (art && art->texture && art->src.w > 0.0f && art->src.h > 0.0f)
+            {
+                float tw = 1.0f;
+                float th = 1.0f;
+                SDL_GetTextureSize(art->texture, &tw, &th);
+                const SDL_FRect& s = art->src;
+                float scale = std::min((box - 4.0f) / s.w, (box - 4.0f) / s.h);
+                if (scale >= 1.0f) scale = std::floor(scale);   // 도트가 고르게 (정수 배)
+                const float w = s.w * scale;
+                const float h = s.h * scale;
+                const ImVec2 a0(std::floor(p0.x + (box - w) * 0.5f), std::floor(p1.y - 2.0f - h));
+                const ImU32 col = IM_COL32(255, 255, 255, dim ? 110 : 255);
+                const ImGuiPlatformIO& io = ImGui::GetPlatformIO();   // 도트 그대로 (DrawFace와 같은 이유)
+                if (io.DrawCallback_SetSamplerNearest) dl->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
+                dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(art->texture)), a0, ImVec2(a0.x + w, a0.y + h),
+                    ImVec2(s.x / tw, s.y / th), ImVec2((s.x + s.w) / tw, (s.y + s.h) / th), col);
+                if (io.DrawCallback_SetSamplerLinear) dl->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
+            }
+            else
+            {
+                const std::string glyph = FirstGlyph(name);
+                const ImVec2 gs = ImGui::CalcTextSize(glyph.c_str());
+                dl->AddText(ImVec2(std::floor((p0.x + p1.x - gs.x) * 0.5f), std::floor((p0.y + p1.y - gs.y) * 0.5f)),
+                    IM_COL32(90, 64, 40, dim ? 120 : 255), glyph.c_str());
+            }
+            dl->AddRect(p0, p1, IM_COL32(140, 104, 64, 255), 3.0f);
+        }
+
+        // 캠프 단계 카드
+        void DrawCampStageCard(const Camp& camp, PanelAction& action)
+        {
+            const std::vector<CampStageDef>& stages = camp.GetData().campStages;
+            const int stage = camp.GetCampStage();
+            const int count = static_cast<int>(stages.size());
+            const bool hasNext = stage + 1 < count;
+
+            const Card card = BeginCard();
+            ImGui::TextColored(kGold, "%s", stages[stage].name.c_str());
+            ImGui::SameLine();
+            DrawPips(stage + 1, count);
+            ImGui::SameLine();
+            ImGui::TextDisabled("캠프 %d / %d단계", stage + 1, count);
+            if (!stages[stage].description.empty()) TextDisabledWrapped("%s", stages[stage].description.c_str());
+
+            if (hasNext)
+            {
+                const CampStageDef& next = stages[stage + 1];
+                ImGui::TextUnformatted("다음 단계");
+                ImGui::SameLine();
+                ImGui::TextColored(kGold, "%s", next.name.c_str());
+                ChipFlow flow(card.Right());
+                CostChips(flow, next.upgradeCost, camp.GetInventory());
+
+                const char* tip = camp.GetInventory().Covers(next.upgradeCost) ? "아직 올릴 수 없어요" : "자원이 모자라요";
+                if (CardButton(card, "성장", camp.CanUpgradeCamp(), tip)) action.upgradeCamp = true;
+            }
+            else
+            {
+                ImGui::TextColored(kGold, "최고 단계예요.");
+            }
+            EndCard(card, ImGui::GetColorU32(kGold));
+        }
+
+        // 지금 효과: 타일 5개 (큰 값 / 작은 이름). 마우스를 올리면 설명
+        void DrawEffectTiles(const Camp& camp)
+        {
+            struct Tile
+            {
+                std::string value;
+                bool active;
+                const char* label;
+                const char* tip;
+            };
+            const int roll = camp.GetFacilityBonus(FacilityEffect::RollBonus);
+            const int faster = camp.GetFacilityBonus(FacilityEffect::DurationReductionPercent);
+            const int gold = camp.GetFacilityBonus(FacilityEffect::GoldBonusPercent);
+            const Tile tiles[] = {
+                { "+" + std::to_string(roll), roll > 0, "판정", "원정 중 사건 판정에 더해져요" },
+                { "-" + std::to_string(faster) + "%", faster > 0, "원정 시간", "원정에 걸리는 시간이 줄어요" },
+                { "+" + std::to_string(gold) + "%", gold > 0, "금화", "원정에서 얻는 금화가 늘어요" },
+                { std::to_string(camp.GetMaxExpeditions()), true, "동시 원정", "한 번에 보낼 수 있는 원정 수" },
+                { std::to_string(camp.GetAdventurerCapacity()) + "명", true, "인원 한도", "캠프에 머물 수 있는 정식 동료 수" },
+            };
+            const int kCount = static_cast<int>(std::size(tiles));
+            constexpr float kGap = 4.0f;
+            const float lineH = ImGui::GetTextLineHeight();
+            const ImVec2 start = ImGui::GetCursorScreenPos();
+            const float tileW = std::floor((ImGui::GetContentRegionAvail().x - kGap * (kCount - 1)) / kCount);
+            const float tileH = lineH * 2.0f + 8.0f;
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            for (int k = 0; k < kCount; ++k)
+            {
+                if (k > 0) ImGui::SameLine();
+                ImGui::SetCursorScreenPos(ImVec2(start.x + static_cast<float>(k) * (tileW + kGap), start.y));
+                ImGui::PushID(k);
+                ImGui::InvisibleButton("tile", ImVec2(tileW, tileH));
+                ImGui::PopID();
+                const ImVec2 p0 = ImGui::GetItemRectMin();
+                const ImVec2 p1 = ImGui::GetItemRectMax();
+                dl->AddRectFilled(p0, p1, IM_COL32(214, 194, 152, 255), 3.0f);
+                dl->AddRect(p0, p1, IM_COL32(140, 104, 64, 200), 3.0f);
+
+                const Tile& tile = tiles[k];
+                const ImVec2 vs = ImGui::CalcTextSize(tile.value.c_str());
+                dl->AddText(ImVec2(std::floor((p0.x + p1.x - vs.x) * 0.5f), p0.y + 4.0f),
+                    tile.active ? ImGui::GetColorU32(kGold) : ImGui::GetColorU32(ImGuiCol_TextDisabled), tile.value.c_str());
+                const ImVec2 ls = ImGui::CalcTextSize(tile.label);
+                MarqueeText(dl, ImVec2(std::floor(p0.x + std::max(2.0f, (tileW - ls.x) * 0.5f)), p0.y + 4.0f + lineH), tileW - 4.0f,
+                    ImGui::GetColorU32(ImGuiCol_TextDisabled), tile.label);
+                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tile.tip);
+            }
+        }
+
+        constexpr float kFacilityArt = 48.0f;
+
+        // 시설 카드 하나 (폭 width)
+        void DrawFacilityCard(const Camp& camp, CampPanelState& state, int index, const Portrait* art, float width,
+            PanelAction& action)
+        {
+            const FacilityDef& def = camp.GetData().facilities[index];
+            const std::vector<CampStageDef>& stages = camp.GetData().campStages;
+            const bool built = camp.IsBuilt(index);
+            const bool unlocked = camp.IsFacilityUnlocked(index);
+            const int level = std::max(1, camp.GetFacilityLevel(index));
+            const int maxLevel = camp.GetFacilityMaxLevel(index);
+            const float spacing = ImGui::GetStyle().ItemSpacing.x;
+            const float lineH = ImGui::GetTextLineHeight();
+            const char* buttonLabel = built ? "보기" : unlocked ? "짓기" : nullptr;
+            const float buttonW = buttonLabel ? SmallButtonWidth(buttonLabel) + spacing : 0.0f;
+
+            ImGui::PushID(index);
+            const Card card = BeginCard(width);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+
+            // 그림
+            DrawArtFit(dl, art, ImGui::GetCursorScreenPos(), kFacilityArt, !built, def.name);
+            ImGui::Dummy(ImVec2(kFacilityArt, kFacilityArt));
+            ImGui::SameLine(0.0f, 8.0f);
+
+            ImGui::BeginGroup();
+            // 이름 (지은 것 = 금, 잠긴 것 = 흐리게)
+            {
+                const ImVec2 pos = ImGui::GetCursorScreenPos();
+                const float nameW = card.Right() - pos.x - buttonW;
+                const ImU32 ink = built ? ImGui::GetColorU32(kGold)
+                    : ImGui::GetColorU32(unlocked ? ImGuiCol_Text : ImGuiCol_TextDisabled);
+                MarqueeText(dl, pos, nameW, ink, def.name);
+                ImGui::Dummy(ImVec2(std::max(1.0f, nameW), lineH));
+            }
+            // 효과 (지금 단계, 안 지었으면 1단계)
+            {
+                const ImVec2 pos = ImGui::GetCursorScreenPos();
+                const float textW = card.Right() - pos.x;
+                MarqueeText(dl, pos, textW, ImGui::GetColorU32(ImGuiCol_TextDisabled), camp.GetFacilityLevelText(index, level));
+                ImGui::Dummy(ImVec2(std::max(1.0f, textW), lineH));
+            }
+            // 상태 또는 비용
+            {
+                ChipFlow flow(card.Right());
+                if (built)
+                {
+                    flow.Add(maxLevel > 1 ? "지음 · " + std::to_string(level) + " / " + std::to_string(maxLevel) + "단계" : "지음",
+                        InkChip(kGreen));
+                    if (camp.CanUpgradeFacility(index))
+                    {
+                        if (flow.Add("올릴 수 있어요", InkChip(kGold))) ImGui::SetTooltip("[보기]를 눌러 쪽지에서 업그레이드");
+                    }
+                }
+                else if (!unlocked)
+                {
+                    flow.Add("잠김 · [" + stages[def.requiredStage].name + "] 단계부터", DimChip());
+                }
+                else
+                {
+                    CostChips(flow, def.cost, camp.GetInventory());
+                }
+            }
+            ImGui::EndGroup();
+
+            if (built)
+            {
+                if (CardButton(card, "보기", true, nullptr))   // 그 건물의 쪽지 (업그레이드는 쪽지에서)
+                {
+                    if (std::find(state.openNotes.begin(), state.openNotes.end(), index) == state.openNotes.end())
+                        ToggleNote(state, index);
+                    else
+                        state.focusNote = index;
+                }
+            }
+            else if (unlocked)
+            {
+                if (CardButton(card, "짓기", camp.CanBuild(index), "자원이 모자라요")) action.buildFacility = index;
+            }
+
+            ImU32 border = IM_COL32(140, 104, 64, 255);                  // 지을 수 있지만 자원이 모자람
+            ImU32 fill = IM_COL32(222, 204, 164, 255);
+            if (built) border = IM_COL32(86, 128, 76, 255);              // 지음: 초록
+            else if (camp.CanBuild(index)) border = ImGui::GetColorU32(kGold);   // 지금 지을 수 있음: 금
+            else if (!unlocked)                                          // 잠김: 흐리게
+            {
+                border = IM_COL32(140, 104, 64, 110);
+                fill = IM_COL32(214, 196, 158, 200);
+            }
+            EndCard(card, border, fill, kFacilityArt + kCardPad * 2.0f);
+            ImGui::PopID();
+        }
+
+        void DrawBuildPage(const Camp& camp, CampPanelState& state, PanelAction& action, const std::vector<Portrait>& buildingArt)
+        {
+            DrawCampStageCard(camp, action);
+            DrawEffectTiles(camp);
+            ImGui::Spacing();
+
+            // 순서: 지을 수 있는 것 → 지은 것 → 잠긴 것 (같은 묶음 안에서는 데이터 순서)
+            const int total = static_cast<int>(camp.GetData().facilities.size());
+            std::vector<int> order(total);
+            for (int i = 0; i < total; ++i) order[i] = i;
+            const auto group = [&](int i) { return camp.IsBuilt(i) ? 1 : camp.IsFacilityUnlocked(i) ? 0 : 2; };
+            std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return group(a) < group(b); });
+            const int builtCount = static_cast<int>(std::count_if(order.begin(), order.end(), [&](int i) { return camp.IsBuilt(i); }));
+            SectionTitle("시설", "지음 " + std::to_string(builtCount) + " / " + std::to_string(total));
+
+            // ── 시설 카드: 두 줄, 따로 스크롤 ──
+            ImGui::BeginChild("facilities", ImVec2(0.0f, 0.0f));
+            const float gap = ImGui::GetStyle().ItemSpacing.x;
+            const float x0 = ImGui::GetCursorScreenPos().x;
+            const float colW = std::floor((ImGui::GetContentRegionAvail().x - gap) * 0.5f);
+            float rowTop = ImGui::GetCursorScreenPos().y;
+            float rowBottom = rowTop;
+            for (int k = 0; k < total; ++k)
+            {
+                const int col = k % 2;
+                if (col == 0 && k > 0) rowTop = rowBottom;
+                ImGui::SetCursorScreenPos(ImVec2(x0 + static_cast<float>(col) * (colW + gap), rowTop));
+                const int i = order[k];
+                DrawFacilityCard(camp, state, i, i < static_cast<int>(buildingArt.size()) ? &buildingArt[i] : nullptr, colW, action);
+                rowBottom = std::max(rowBottom, ImGui::GetCursorScreenPos().y);
+            }
+            ImGui::SetCursorScreenPos(ImVec2(x0, rowBottom));
+            ImGui::Dummy(ImVec2(0.0f, 0.0f));
+            ImGui::EndChild();
+        }
+
         void DrawRecruitPage(const Camp& camp, TimeSec now, PanelAction& action,
             const std::vector<Portrait>& portraits, const std::vector<Portrait>& jobPortraits)
         {
@@ -2382,7 +2586,8 @@ namespace vc::presentation
 
     // ─────────────────────────── 공개 함수 ───────────────────────────
 
-    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now, const std::vector<Portrait>& portraits)
+    PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now, const std::vector<Portrait>& portraits,
+        const std::vector<Portrait>& buildingArt)
     {
         PanelAction action;
         DrawParchmentBackground();
@@ -2405,7 +2610,7 @@ namespace vc::presentation
         case PanelTab::Companions:   // 동료 모집은 표지판 · 게시판 쪽지로 옮겼다
             DrawEquipmentPage(camp, state, now, action, portraits);   // 아래 목록이 남은 높이를 다 쓴다 → 뒤에 아무것도 두지 않는다
             break;
-        case PanelTab::Build:      DrawBuildPage(camp, action); break;
+        case PanelTab::Build:      DrawBuildPage(camp, state, action, buildingArt); break;
         case PanelTab::Records:
             // 모험 일지 = 일지 버튼, 유물 도감 = 진열대 쪽지 → 여기엔 인벤토리만
             DrawInventoryPage(camp, state, action, true);

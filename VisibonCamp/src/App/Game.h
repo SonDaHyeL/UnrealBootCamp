@@ -171,6 +171,7 @@ namespace vc::app
         SDL_FRect EncounterRect(const presentation::StripLayout& layout) const;
         std::vector<presentation::Portrait> MakePortraits() const;      // 모험가 번호 → 얼굴
         std::vector<presentation::Portrait> MakeJobPortraits() const;   // 직업 번호 → 얼굴
+        std::vector<presentation::Portrait> MakeBuildingArt() const;    // 시설 번호 → 지금 단계 건물 그림 (안 지었으면 1단계)
         void DrawEncounter(const presentation::StripLayout& layout, sim::TimeSec nowSec);
         bool IsOverUi(const presentation::StripLayout& layout, SDL_FPoint mouse) const;
 

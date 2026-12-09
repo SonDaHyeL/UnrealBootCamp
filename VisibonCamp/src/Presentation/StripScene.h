@@ -133,6 +133,8 @@ namespace vc::presentation
         // 직업의 얼굴 (아직 캠프에 없는 모집 후보용)
         bool GetJobPortrait(const vc::sim::GameData& data, int job,
             SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
+        // 패널에 쓸 건물 그림: 그 단계 그림의 첫 칸 (그 단계 그림이 없으면 아래 단계). 그림이 없으면 false
+        bool GetBuildingArt(int facilityIndex, int level, SDL_Texture*& outTexture, SDL_FRect& outSrc) const;
 
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };

@@ -1006,7 +1006,7 @@ namespace vc::app
         {
             const presentation::PanelTab tabBefore = m_panelState.tab;
             const presentation::PanelAction action =
-                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, MakePortraits());
+                presentation::DrawCampPanel(m_camp, m_panelState, nowSec, MakePortraits(), MakeBuildingArt());
             if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
             if (action.closePanel)
@@ -1200,6 +1200,17 @@ namespace vc::app
             if (!m_scene.GetJobPortrait(data, j, p.texture, p.src, p.tint)) p.texture = nullptr;
         }
         return portraits;
+    }
+
+    std::vector<presentation::Portrait> Game::MakeBuildingArt() const
+    {
+        std::vector<presentation::Portrait> art(m_camp.GetData().facilities.size());   // 시설 번호 = 건물 그림 (건설 탭)
+        for (int i = 0; i < static_cast<int>(art.size()); ++i)
+        {
+            presentation::Portrait& p = art[i];
+            if (!m_scene.GetBuildingArt(i, std::max(1, m_camp.GetFacilityLevel(i)), p.texture, p.src)) p.texture = nullptr;
+        }
+        return art;
     }
 
     SDL_FRect Game::EncounterRect(const StripLayout& layout) const

@@ -796,6 +796,21 @@ namespace vc::presentation
         return FaceFromSheet(view.sprites[static_cast<int>(vc::sim::SpritePose::Idle)].sheet, outTexture, outSrc);
     }
 
+    bool StripScene::GetBuildingArt(int facilityIndex, int level, SDL_Texture*& outTexture, SDL_FRect& outSrc) const
+    {
+        if (facilityIndex < 0 || facilityIndex >= static_cast<int>(m_buildingSheets.size())) return false;
+        const auto& levels = m_buildingSheets[facilityIndex];
+        for (int l = std::min(level, static_cast<int>(levels.size())); l >= 1; --l)   // 그 단계 → 아래 단계
+        {
+            const SpriteSheet& sheet = *levels[l - 1];
+            if (!sheet.IsLoaded()) continue;
+            outTexture = sheet.GetTexture();
+            outSrc = SDL_FRect{ 0.0f, 0.0f, static_cast<float>(sheet.GetFrameWidth()), static_cast<float>(sheet.GetFrameHeight()) };
+            return true;
+        }
+        return false;
+    }
+
     bool StripScene::GetJobPortrait(const vc::sim::GameData& data, int job,
         SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const
     {
