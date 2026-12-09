@@ -1293,16 +1293,15 @@ namespace vc::sim
         return true;
     }
 
-    int Camp::StashBag(int adventurerIndex)
+    int Camp::StashBagSlot(int adventurerIndex, int bagSlot)
     {
-        if (!IsValidAdventurer(adventurerIndex)) return 0;
+        if (!IsValidAdventurer(adventurerIndex) || bagSlot < 0 || bagSlot >= kBagSlotCount) return 0;
         Adventurer& a = m_adventurers[adventurerIndex];
         if (a.mercenary || a.state == AdventurerState::OnExpedition) return 0;
 
         int moved = 0;
-        for (int b = 0; b < kBagSlotCount; ++b)
         {
-            const SlotRef bag = SlotRef::Bag(adventurerIndex, b);
+            const SlotRef bag = SlotRef::Bag(adventurerIndex, bagSlot);
             ItemStack stack = GetSlot(bag);
             // 같은 종류의 덜 찬 칸부터 채우고, 남으면 빈 칸으로 (창고가 차면 남은 만큼 가방에 그대로)
             while (!stack.IsEmpty())

@@ -139,6 +139,8 @@ namespace vc::presentation
             SDL_Texture*& outTexture, SDL_FRect& outSrc, SDL_Color& outTint) const;
         // 패널에 쓸 건물 그림: 그 단계 그림의 첫 칸 (그 단계 그림이 없으면 아래 단계). 그림이 없으면 false
         bool GetBuildingArt(int facilityIndex, int level, SDL_Texture*& outTexture, SDL_FRect& outSrc) const;
+        // 패널에 쓸 장비 그림 (sprites/equips/{icon}.png). src = 그림이 있는 부분만 (투명한 둘레는 잘라 낸다). 없으면 false
+        bool GetEquipmentIcon(int equipmentIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc) const;
 
     private:
         enum class Visual { Patrol, Leaving, Away, Arriving };
@@ -209,6 +211,10 @@ namespace vc::presentation
         // [시설][단계 - 1]. 1단계 = {id}.png, 2단계부터 = {id}_lv2.png … (없는 단계는 그 아래 단계 그림)
         // SpriteSheet는 복사 · 이동이 안 돼서 포인터로
         std::vector<std::vector<std::unique_ptr<SpriteSheet>>> m_buildingSheets;
+        // [장비 번호] 그림 (없으면 texture = nullptr). 텍스처는 Destroy에서 직접 지운다
+        struct ItemIcon { SDL_Texture* texture = nullptr; SDL_FRect src{}; };
+        std::vector<ItemIcon> m_equipmentIcons;
+        void DestroyEquipmentIcons();
 
         void LoadObjectArt(SDL_Renderer* renderer, const vc::sim::GameData& data);
         const SpriteSheet* ArtFor(const SceneObject& object) const;   // 이 물체의 그림 (없으면 nullptr)

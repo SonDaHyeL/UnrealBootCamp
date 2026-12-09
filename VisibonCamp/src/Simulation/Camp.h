@@ -121,7 +121,7 @@ namespace vc::sim {
 		const std::vector<ItemStack>& GetStorage() const { return m_storage; }
 		// 창고 정리: 같은 장비끼리 합치고 (칸마다 kMaxStack까지) 앞 칸부터 무기 → 방어구 → 장신구, 등급 높은 순으로
 		void SortStorage();
-		int StashBag(int adventurerIndex);   // 가방 짐을 전부 창고로 (들어가는 만큼). 옮긴 개수
+		int StashBagSlot(int adventurerIndex, int bagSlot);   // 가방 칸 하나를 창고로 (들어가는 만큼). 옮긴 개수
 
 		// ── 모집 ──
 		// 캠프를 찾아온 후보들 (Update가 refreshSec마다 새 얼굴로 바꾼다)

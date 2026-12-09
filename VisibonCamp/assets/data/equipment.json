@@ -2,6 +2,7 @@
   "equipment": [
     {
       "id": "wooden_club",
+      "icon": "wooden_club",
       "name": "나무 몽둥이",
       "description": "단단한 참나무 가지를 깎아 만든 몽둥이. 투박하지만 첫 원정에는 이만한 게 없다.",
       "slot": "weapon",
@@ -14,6 +15,7 @@
     },
     {
       "id": "hunting_bow",
+      "icon": "bow",
       "name": "사냥 활",
       "description": "숲 사냥꾼들이 쓰던 짧은 활. 가볍고 다루기 쉬워 먼저 보고 먼저 쏘는 데 좋다.",
       "slot": "weapon",
@@ -27,6 +29,7 @@
     },
     {
       "id": "apprentice_staff",
+      "icon": "tree_branch",
       "name": "견습 지팡이",
       "description": "마석 하나를 박아 넣은 지팡이. 끝이 희미하게 빛나며 생각을 맑게 해 준다.",
       "slot": "weapon",
@@ -40,6 +43,7 @@
     },
     {
       "id": "iron_sword",
+      "icon": "iron_sword",
       "name": "철검",
       "description": "광석을 녹여 두드려 만든 곧은 검. 날이 잘 서 있어 웬만한 짐승 가죽은 단번에 벤다.",
       "slot": "weapon",
@@ -52,6 +56,7 @@
     },
     {
       "id": "rune_staff",
+      "icon": "staff",
       "name": "룬 지팡이",
       "description": "룬을 새긴 마석 세 개가 서로 공명한다. 쥐고 있으면 오래된 주문이 귓가에 맴돈다.",
       "slot": "weapon",
@@ -62,9 +67,38 @@
       },
       "bonus": { "intellect": 2 }
     },
+    {
+      "id": "woodcutter_axe",
+      "icon": "axe",
+      "name": "벌목 도끼",
+      "description": "나무꾼이 쓰던 손도끼에 날을 새로 세웠다. 덤불을 헤치며 길을 내고, 여차하면 짐승도 쫓아낸다.",
+      "slot": "weapon",
+      "tier": 2,
+      "cost": {
+        "gold": 90,
+        "wood": 6,
+        "ore": 4
+      },
+      "bonus": { "might": 1, "cunning": 1 }
+    },
+    {
+      "id": "war_hammer",
+      "icon": "hammer",
+      "name": "전투 망치",
+      "description": "대장간 망치를 무겁게 다시 벼린 것. 한 번 휘두를 때마다 팔이 저리지만, 버티는 힘도 함께 붙는다.",
+      "slot": "weapon",
+      "tier": 2,
+      "cost": {
+        "gold": 100,
+        "wood": 2,
+        "ore": 6
+      },
+      "bonus": { "might": 1, "vitality": 1 }
+    },
 
     {
       "id": "leather_armor",
+      "icon": "shirts",
       "name": "가죽 갑옷",
       "description": "무두질한 가죽을 겹겹이 꿰매 만든 갑옷. 움직이기 편하고 긁힌 상처쯤은 막아 준다.",
       "slot": "armor",
@@ -77,6 +111,7 @@
     },
     {
       "id": "chain_mail",
+      "icon": "chain_armor",
       "name": "사슬 갑옷",
       "description": "쇠고리 수천 개를 엮은 갑옷. 무겁지만 입고 있으면 쉽게 쓰러지지 않는다.",
       "slot": "armor",
@@ -87,9 +122,51 @@
       },
       "bonus": { "vitality": 2 }
     },
+    {
+      "id": "wooden_shield",
+      "icon": "wooden_shield",
+      "name": "나무 방패",
+      "description": "두꺼운 판자를 쇠테로 묶은 둥근 방패. 가죽이 모자랄 때 나무만으로 몸을 지킬 수 있다.",
+      "slot": "armor",
+      "tier": 1,
+      "cost": {
+        "gold": 35,
+        "wood": 10
+      },
+      "bonus": { "vitality": 1 }
+    },
+    {
+      "id": "priest_robe",
+      "icon": "priestly_robe",
+      "name": "사제의 로브",
+      "description": "기도문을 수놓은 두툼한 로브. 안감에 꿰맨 마석 가루가 입은 이의 마음을 가라앉힌다.",
+      "slot": "armor",
+      "tier": 2,
+      "cost": {
+        "gold": 100,
+        "leather": 3,
+        "mana_shard": 2
+      },
+      "bonus": { "intellect": 1, "vitality": 1 }
+    },
+    {
+      "id": "plate_armor",
+      "icon": "iron_armor",
+      "name": "판금 갑옷",
+      "description": "두들겨 편 철판을 몸에 맞춰 이은 갑옷. 혼자서는 입기도 힘들지만, 입고 나면 무엇도 두렵지 않다.",
+      "slot": "armor",
+      "tier": 3,
+      "cost": {
+        "gold": 200,
+        "ore": 14,
+        "leather": 4
+      },
+      "bonus": { "might": 1, "vitality": 2 }
+    },
 
     {
       "id": "lucky_charm",
+      "icon": "lucky_charm",
       "name": "행운의 부적",
       "description": "나무를 깎아 만든 작은 부적. 효험은 아무도 모르지만, 지니고 다니면 왠지 일이 잘 풀린다.",
       "slot": "accessory",
@@ -102,6 +179,7 @@
     },
     {
       "id": "mana_ring",
+      "icon": "mana_ring",
       "name": "마나 반지",
       "description": "마석을 갈아 박은 반지. 손가락이 따뜻해지며 머리와 몸이 함께 가벼워진다.",
       "slot": "accessory",
@@ -114,6 +192,45 @@
         "intellect": 1,
         "vitality": 1
       }
+    },
+    {
+      "id": "guide_torch",
+      "icon": "torch",
+      "name": "길잡이 횃불",
+      "description": "기름 먹인 천을 감은 횃불. 어두운 굴 속에서도 벽에 새겨진 표식을 놓치지 않게 해 준다.",
+      "slot": "accessory",
+      "tier": 1,
+      "cost": {
+        "gold": 25,
+        "wood": 4
+      },
+      "bonus": { "intellect": 1 }
+    },
+    {
+      "id": "leather_boots",
+      "icon": "leather_boots",
+      "name": "가죽 장화",
+      "description": "밑창을 두 겹으로 덧댄 장화. 발소리가 작아 먼저 다가가고 먼저 빠져나올 수 있다.",
+      "slot": "accessory",
+      "tier": 1,
+      "cost": {
+        "gold": 45,
+        "leather": 3
+      },
+      "bonus": { "cunning": 1 }
+    },
+    {
+      "id": "iron_helmet",
+      "icon": "iron_helmet",
+      "name": "철 투구",
+      "description": "얼굴까지 덮는 묵직한 투구. 시야는 좁아지지만, 머리 위로 떨어지는 것쯤은 걱정하지 않아도 된다.",
+      "slot": "accessory",
+      "tier": 2,
+      "cost": {
+        "gold": 90,
+        "ore": 6
+      },
+      "bonus": { "vitality": 2 }
     }
   ]
 }

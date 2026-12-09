@@ -264,9 +264,38 @@ namespace vc::presentation
             return text.substr(0, std::min(len, text.size()));
         }
 
-        // 장비 그림: 등급 색 네모 + 가운데 첫 글자 (나중에 아이콘 그림으로 바꿀 자리)
+        std::unordered_map<std::string, Portrait> g_equipmentIcons;   // SetEquipmentIcons로 받은 장비 그림
+
+        // 장비 그림: 그림이 있으면 옅은 바탕 + 등급 색 테두리 위에 도트 그대로 (정수 배로 키워 가운데),
+        // 없으면 등급 색 네모 + 가운데 첫 글자
         void DrawItemIcon(ImDrawList* dl, const EquipmentDef& def, ImVec2 p0, ImVec2 p1)
         {
+            if (const auto it = g_equipmentIcons.find(def.id); it != g_equipmentIcons.end() && it->second.texture)
+            {
+                const Portrait& icon = it->second;
+                const ImU32 tier = TierColor(def.tier);
+                dl->AddRectFilled(p0, p1, IM_COL32(236, 224, 196, 255), 2.0f);
+                dl->AddRect(p0, p1, tier, 2.0f, 0, 1.5f);
+
+                const float boxW = p1.x - p0.x - 4.0f;
+                const float boxH = p1.y - p0.y - 4.0f;
+                const SDL_FRect& s = icon.src;
+                float scale = std::min(boxW / s.w, boxH / s.h);
+                if (scale >= 1.0f) scale = std::floor(scale);   // 도트가 고르게 (1배 이상이면 정수 배)
+                const float w = s.w * scale;
+                const float h = s.h * scale;
+                const ImVec2 a0(std::floor((p0.x + p1.x - w) * 0.5f), std::floor((p0.y + p1.y - h) * 0.5f));
+
+                float tw = 1.0f;
+                float th = 1.0f;
+                SDL_GetTextureSize(icon.texture, &tw, &th);
+                const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
+                if (io.DrawCallback_SetSamplerNearest) dl->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
+                dl->AddImage(static_cast<ImTextureID>(reinterpret_cast<std::uintptr_t>(icon.texture)), a0, ImVec2(a0.x + w, a0.y + h),
+                    ImVec2(s.x / tw, s.y / th), ImVec2((s.x + s.w) / tw, (s.y + s.h) / th));
+                if (io.DrawCallback_SetSamplerLinear) dl->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
+                return;
+            }
             dl->AddRectFilled(p0, p1, TierColor(def.tier), 2.0f);
             const std::string glyph = FirstGlyph(def.name);
             const ImVec2 gs = ImGui::CalcTextSize(glyph.c_str());
@@ -303,6 +332,7 @@ namespace vc::presentation
         {
             bool hovered = false;         // 아이템이 든 칸에 마우스가 올라가 있다
             bool doubleClicked = false;   // 아이템이 든 칸을 두 번 눌렀다
+            bool rightClicked = false;    // 아이템이 든 칸을 오른쪽 클릭했다
         };
 
         // 칸 하나. emptyLabel: 빈 칸에 흐리게 쓸 글 (장착 칸의 "무기" 등)
@@ -354,6 +384,7 @@ namespace vc::presentation
                 {
                     events.hovered = true;
                     events.doubleClicked = ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+                    events.rightClicked = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
                     ImGui::BeginTooltip();
                     ItemTooltipBody(camp, stack.item, stack.count, compareWith);
                     ImGui::EndTooltip();
@@ -397,6 +428,7 @@ namespace vc::presentation
         {
             int hovered = -1;
             int doubleClicked = -1;
+            int rightClicked = -1;
         };
 
         // 칸 count개를 columns칸씩 줄지어 (columns <= 0이면 kGridColumns). refAt(i) = i번째 칸 주소
@@ -412,8 +444,18 @@ namespace vc::presentation
                 const SlotEvents slot = ItemSlot(camp, refAt(i), action, nullptr, filterSlot, compareWith);
                 if (slot.hovered) events.hovered = i;
                 if (slot.doubleClicked) events.doubleClicked = i;
+                if (slot.rightClicked) events.rightClicked = i;
             }
             return events;
+        }
+
+        // 가방 칸 오른쪽 클릭 = 그 칸 짐을 창고로 (원정 중이면 잠겨 있다)
+        void StashOnRightClick(const Camp& camp, int adventurer, const GridEvents& bag, PanelAction& action)
+        {
+            if (bag.rightClicked < 0) return;
+            if (camp.GetAdventurer(adventurer).state == AdventurerState::OnExpedition) return;
+            action.stashBag = adventurer;
+            action.stashBagSlot = bag.rightClicked;
         }
 
         // 두 번 눌러 바로 장착: 창고 → Camp::Equip (끼던 것은 창고로), 가방 → 장착 칸으로 1개 옮김 (끼던 것과 바꿈)
@@ -686,7 +728,7 @@ namespace vc::presentation
             ImGui::Checkbox("조명", &display.lighting);
             ImGui::Checkbox("하늘", &display.sky);
             ImGui::Checkbox("원경", &display.farView);
-            ImGui::Checkbox("머리 공간 (해 · 달 · 새)", &display.headroom);
+            ImGui::Checkbox("상단 확장", &display.headroom);
 
             ImGui::SeparatorText("시간");
             const int hour = static_cast<int>(currentHour);
@@ -1191,8 +1233,16 @@ namespace vc::presentation
                 const ImU32 ink = ImGui::GetColorU32(dim ? ImGuiCol_TextDisabled : ImGuiCol_Text);
                 const std::string title = a.name + " (" + (job ? job->name : std::string("?")) + ")";
                 dl->AddText(ImVec2(textX, textY), ink, title.c_str());
-                dl->AddText(ImVec2(textX, textY + lineH), ImGui::GetColorU32(ImGuiCol_TextDisabled),
-                    ShortStatus(camp, i, now).c_str());
+                // 용병: 떠나기까지 남은 시간은 이름 바로 옆에, 아랫줄은 "용병"만 (오른쪽 끝은 관계 · 파티 표시 자리)
+                std::string status = ShortStatus(camp, i, now);
+                if (a.mercenary && a.state != AdventurerState::OnExpedition)
+                {
+                    const std::string leave = a.contracted ? "계약됨" : FormatDuration(a.leaveAt - now) + " 뒤 떠남";
+                    dl->AddText(ImVec2(textX + ImGui::CalcTextSize(title.c_str()).x + 8.0f, textY),
+                        ImGui::GetColorU32(ImGuiCol_TextDisabled), leave.c_str());
+                    status = a.contracted ? "용병 · 다음 원정 1회" : "용병";
+                }
+                dl->AddText(ImVec2(textX, textY + lineH), ImGui::GetColorU32(ImGuiCol_TextDisabled), status.c_str());
 
                 std::string tag;
                 ImU32 tagColor = ImGui::GetColorU32(ImGuiCol_TextDisabled);
@@ -1380,8 +1430,9 @@ namespace vc::presentation
         // 사람 카드: 얼굴 | 이름 (직업) / 능력치 / 특성.
         // BeginPersonCard ~ EndPersonCard 사이에 줄을 더 넣을 수 있다 (용병 계약 버튼 등)
         // rightWidth = 오른쪽 위에 둘 버튼 자리 (이름 줄이 그 앞에서 흐르게)
+        // nameTag = 이름 줄 오른쪽 끝에 붙는 짧은 글 (흐르지 않는다. 용병의 "3분 뒤 떠남" 등)
         PersonCard BeginPersonCard(const GameData& data, const Adventurer& person, const Portrait* portrait,
-            const std::string& subtitle, float rightWidth)
+            const std::string& subtitle, float rightWidth, const std::string& nameTag = {})
         {
             const PersonCard card = BeginCard();
             ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -1398,7 +1449,15 @@ namespace vc::presentation
             const float lineH = ImGui::GetTextLineHeight();
             const std::string title = person.name + " (" + (job ? job->name : std::string("?")) + ")";
             ImVec2 pos = ImGui::GetCursorScreenPos();
-            MarqueeText(dl, pos, textW - rightWidth, ImGui::GetColorU32(kGold), title);
+            float nameW = textW - rightWidth;
+            if (!nameTag.empty())
+            {
+                const float tagW = ImGui::CalcTextSize(nameTag.c_str()).x;
+                nameW -= tagW + 8.0f;
+                dl->AddText(ImVec2(pos.x + textW - rightWidth - tagW, pos.y), ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                    nameTag.c_str());
+            }
+            MarqueeText(dl, pos, std::max(1.0f, nameW), ImGui::GetColorU32(kGold), title);
             ImGui::Dummy(ImVec2(textW, lineH));
             pos = ImGui::GetCursorScreenPos();
             MarqueeText(dl, pos, textW, ImGui::GetColorU32(ImGuiCol_TextDisabled),
@@ -2340,6 +2399,7 @@ namespace vc::presentation
                     FitColumns(), state.storageFilter, selected);
                 if (bag.hovered >= 0) hoveredItem = camp.GetSlot(SlotRef::Bag(selected, bag.hovered)).item;
                 if (bag.doubleClicked >= 0) QuickEquip(camp, SlotRef::Bag(selected, bag.doubleClicked), selected, action);
+                StashOnRightClick(camp, selected, bag, action);
             }
             ImGui::EndChild();
             ImGui::EndChild();
@@ -2372,7 +2432,7 @@ namespace vc::presentation
             if (ImGui::SmallButton("정리")) action.sortStorage = true;
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("같은 장비끼리 합치고 무기 → 방어구 → 장신구, 좋은 등급부터 앞으로");
+                ImGui::SetTooltip("같은 장비끼리 합치고, 무기, 방어구, 장신구 순서로, 좋은 등급부터 앞으로");
 
             // 고르기: 고른 종류만 또렷하게 (창고 · 가방 모두)
             const char* filters[] = { "전체", "무기", "방어구", "장신구" };
@@ -2433,8 +2493,9 @@ namespace vc::presentation
                 anyMercenary = true;
                 ImGui::PushID(10000 + i);
                 const Portrait* face = i < static_cast<int>(portraits.size()) ? &portraits[i] : nullptr;
-                const PersonCard card = BeginPersonCard(data, a, face,
-                    ShortStatus(camp, i, now) + " · " + StatsText(a.stats), 0.0f);
+                // 떠나기까지 남은 시간은 이름 옆에 (줄이 흐르지 않게), 둘째 줄은 능력치만
+                const std::string tag = a.contracted ? "계약됨" : FormatDuration(a.leaveAt - now) + " 뒤 떠남";
+                const PersonCard card = BeginPersonCard(data, a, face, StatsText(a.stats), 0.0f, tag);
                 DrawMercenaryControls(camp, i, action);
                 EndPersonCard(card, IM_COL32(150, 110, 40, 255));
                 ImGui::PopID();
@@ -2935,25 +2996,10 @@ namespace vc::presentation
             ImGui::TextColored(kGold, "가방");
             ImGui::SameLine();
             ImGui::TextDisabled("%d / %d칸", bagUsed, kBagSlotCount);
-            {
-                const char* label = "창고로";
-                SameLineRight(SmallButtonWidth(label));
-                const bool storageFull = std::none_of(camp.GetStorage().begin(), camp.GetStorage().end(),
-                    [](const ItemStack& s) { return s.IsEmpty(); });
-                ImGui::BeginDisabled(away || bagUsed == 0);
-                if (ImGui::SmallButton(label)) action.stashBag = index;
-                ImGui::EndDisabled();
-                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                {
-                    if (away) ImGui::SetTooltip("원정 중이에요");
-                    else if (bagUsed == 0) ImGui::SetTooltip("가방이 비어 있어요");
-                    else if (storageFull) ImGui::SetTooltip("창고가 가득 찼어요 · 같은 종류만 쌓여요");
-                    else ImGui::SetTooltip("가방 짐을 전부 창고로");
-                }
-            }
             const GridEvents bag = ItemGrid(camp, kBagSlotCount, [&](int i) { return SlotRef::Bag(index, i); }, action,
                 0, -1, index);
             if (bag.doubleClicked >= 0) QuickEquip(camp, SlotRef::Bag(index, bag.doubleClicked), index, action);
+            StashOnRightClick(camp, index, bag, action);
         }
 
         // 모험가 쪽지: 머리줄 (이름 · 직업) → [얼굴] | 상태 ... [작별] / 능력치 꼬리표 / 피로
@@ -3019,6 +3065,11 @@ namespace vc::presentation
     }
 
     // ─────────────────────────── 공개 함수 ───────────────────────────
+
+    void SetEquipmentIcons(std::unordered_map<std::string, Portrait> icons)
+    {
+        g_equipmentIcons = std::move(icons);
+    }
 
     PanelAction DrawCampPanel(const Camp& camp, CampPanelState& state, TimeSec now, const std::vector<Portrait>& portraits,
         const std::vector<Portrait>& buildingArt)

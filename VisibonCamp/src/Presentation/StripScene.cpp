@@ -8,6 +8,7 @@
 #include <string>
 
 #include <imgui.h>
+#include <SDL3_image/SDL_image.h>
 
 #include "Core/Paths.h"
 #include "Presentation/PlaceholderArt.h"
@@ -305,6 +306,7 @@ namespace vc::presentation
     {
         for (SpriteSheet& sheet : m_decorSheets) sheet.Destroy();
         m_buildingSheets.clear();   // unique_ptr가 지워지면서 SpriteSheet 소멸자가 텍스처를 정리
+        DestroyEquipmentIcons();
         m_jobSheets.clear();   // unique_ptr가 지워지면서 텍스처 정리
         m_fallbackSheet.Destroy();
         for (AdventurerView& view : m_views)
@@ -1052,6 +1054,64 @@ namespace vc::presentation
         {
             tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i], kSpriteSize);   // 장식은 32도트
         }
+
+        // 장비 그림: 16 · 32도트 등 크기가 섞여 있어도 같은 크기로 보이게, 투명하지 않은 부분만 잘라 쓴다
+        DestroyEquipmentIcons();
+        m_equipmentIcons.resize(data.equipment.size());
+        for (size_t i = 0; i < data.equipment.size(); ++i)
+        {
+            const std::string path = vc::core::AssetPath("sprites/equips/" + data.equipment[i].icon + ".png");
+            if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) continue;
+            SDL_Surface* loaded = IMG_Load(path.c_str());
+            if (!loaded) continue;
+            SDL_Surface* rgba = SDL_ConvertSurface(loaded, SDL_PIXELFORMAT_RGBA32);
+            SDL_DestroySurface(loaded);
+            if (!rgba) continue;
+
+            int minX = rgba->w, minY = rgba->h, maxX = -1, maxY = -1;
+            if (SDL_LockSurface(rgba))
+            {
+                for (int y = 0; y < rgba->h; ++y)
+                {
+                    const Uint8* row = static_cast<const Uint8*>(rgba->pixels) + static_cast<size_t>(y) * rgba->pitch;
+                    for (int x = 0; x < rgba->w; ++x)
+                    {
+                        if (row[x * 4 + 3] == 0) continue;
+                        minX = std::min(minX, x); maxX = std::max(maxX, x);
+                        minY = std::min(minY, y); maxY = std::max(maxY, y);
+                    }
+                }
+                SDL_UnlockSurface(rgba);
+            }
+            if (maxX < 0) { minX = 0; minY = 0; maxX = rgba->w - 1; maxY = rgba->h - 1; }   // 다 투명하면 통째로
+
+            ItemIcon& icon = m_equipmentIcons[i];
+            icon.texture = SDL_CreateTextureFromSurface(renderer, rgba);
+            SDL_DestroySurface(rgba);
+            if (!icon.texture) continue;
+            SDL_SetTextureScaleMode(icon.texture, SDL_SCALEMODE_NEAREST);
+            icon.src = SDL_FRect{ static_cast<float>(minX), static_cast<float>(minY),
+                                  static_cast<float>(maxX - minX + 1), static_cast<float>(maxY - minY + 1) };
+        }
+    }
+
+    void StripScene::DestroyEquipmentIcons()
+    {
+        for (ItemIcon& icon : m_equipmentIcons)
+        {
+            if (icon.texture) SDL_DestroyTexture(icon.texture);
+        }
+        m_equipmentIcons.clear();
+    }
+
+    bool StripScene::GetEquipmentIcon(int equipmentIndex, SDL_Texture*& outTexture, SDL_FRect& outSrc) const
+    {
+        if (equipmentIndex < 0 || equipmentIndex >= static_cast<int>(m_equipmentIcons.size())) return false;
+        const ItemIcon& icon = m_equipmentIcons[equipmentIndex];
+        if (!icon.texture) return false;
+        outTexture = icon.texture;
+        outSrc = icon.src;
+        return true;
     }
 
     const SpriteSheet* StripScene::ArtFor(const SceneObject& object) const

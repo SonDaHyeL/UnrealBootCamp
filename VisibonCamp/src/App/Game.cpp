@@ -297,7 +297,7 @@ namespace vc::app
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
             if (action.sortStorage)         camp.SortStorage();
-            if (action.stashBag >= 0)       camp.StashBag(action.stashBag);
+            if (action.stashBag >= 0)       camp.StashBagSlot(action.stashBag, action.stashBagSlot);
             if (action.upgradeCamp && camp.UpgradeCamp())                       audio.Play("camp_upgrade");
             if (action.hireCandidate >= 0 && camp.Hire(action.hireCandidate))   audio.Play("recruit");   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
             if (action.rerollCandidates)    camp.RerollCandidates(now);
@@ -359,6 +359,7 @@ namespace vc::app
         if (m_audio.Init()) LoadSounds(m_audio, m_soundscape, m_music);   // 실패해도 게임은 계속 (소리만 안 난다)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
+        PassEquipmentIcons();
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
 
         m_startNs = SDL_GetTicksNS();
@@ -386,6 +387,7 @@ namespace vc::app
             SDL_DestroyTexture(m_worldTarget);
             m_worldTarget = nullptr;
         }
+        presentation::SetEquipmentIcons({});   // 그림 텍스처가 지워지기 전에 놓는다
         m_scene.Destroy();
         m_background.Destroy();
         m_imgui.Shutdown();
@@ -1050,8 +1052,23 @@ namespace vc::app
         // 모험가가 처음 상태로 돌아갔으니 장면도 처음부터 (그림을 다시 읽는 건 이때 한 번뿐)
         m_panelState = presentation::CampPanelState{};   // 열린 쪽지도 함께 닫힌다
         m_noteFrames.clear();
+        presentation::SetEquipmentIcons({});   // 그림 텍스처가 지워지기 전에 놓는다
         m_scene.Destroy();
         m_scene.Init(m_strip.GetRenderer(), m_camp, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
+        PassEquipmentIcons();
+    }
+
+    void Game::PassEquipmentIcons()
+    {
+        // 장비 그림을 패널에 (장비 id → 그림). 그림이 없는 장비는 넣지 않는다 → 글자 아이콘
+        std::unordered_map<std::string, presentation::Portrait> icons;
+        const std::vector<sim::EquipmentDef>& defs = m_camp.GetData().equipment;
+        for (int i = 0; i < static_cast<int>(defs.size()); ++i)
+        {
+            presentation::Portrait p;
+            if (m_scene.GetEquipmentIcon(i, p.texture, p.src)) icons.emplace(defs[i].id, p);
+        }
+        presentation::SetEquipmentIcons(std::move(icons));
     }
 
     SDL_FRect Game::PanelRect(const StripLayout& layout) const

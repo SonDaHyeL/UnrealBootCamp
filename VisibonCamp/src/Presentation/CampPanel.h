@@ -5,6 +5,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <map>
+#include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -41,7 +43,8 @@ namespace vc::presentation
 
         bool upgradeCamp = false;   // 캠프 성장 버튼
         bool sortStorage = false;   // 창고 [정리]
-        int stashBag = -1;          // 이 모험가의 가방 짐을 전부 창고로 ([창고로])
+        int stashBag = -1;          // 이 모험가의 가방 칸 stashBagSlot을 창고로 (가방 칸 오른쪽 클릭)
+        int stashBagSlot = -1;
 
         int hireCandidate = -1;         // 고용할 모집 후보 번호
         bool rerollCandidates = false;  // 금화를 내고 새 후보 찾기
@@ -104,6 +107,10 @@ namespace vc::presentation
         SDL_FRect src{};                        // 텍스처에서 잘라낼 곳 (픽셀)
         SDL_Color tint{ 255, 255, 255, 255 };   // 곱할 색
     };
+
+    // 장비 그림 (장비 id → 그림). 아이템 칸 · 제작 카드 등 장비 아이콘이 쓴다. 없는 장비는 등급 색 네모 + 첫 글자
+    // 그림을 불러온 뒤 한 번 넘기면 된다 (텍스처가 그대로인 동안 유효)
+    void SetEquipmentIcons(std::unordered_map<std::string, Portrait> icons);
 
     // 큰 책. ImGui::Begin() ~ ImGui::End() 사이에서 호출. portraits[모험가 번호] = 얼굴, buildingArt[시설 번호] = 건물 그림
     PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
