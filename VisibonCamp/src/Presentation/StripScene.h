@@ -24,6 +24,7 @@ namespace vc::presentation
     enum class Interaction
     {
         None,     // 배경: 클릭 · 휠 모두 바탕화면으로
+        Wheel,    // 목책: 휠은 스크롤, 클릭은 받자마자 뒤의 창으로 넘긴다 (StripWindow::PassClickBehind)
         Scroll,   // 장식: 클릭은 막되 아무 일 없음, 휠은 스크롤
         Click,    // 활성: 클릭하면 동작
     };
@@ -61,7 +62,6 @@ namespace vc::presentation
         void Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime);
 
         StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준. point = 창 좌표
-
         // 게임 크기: 장면 화면 → 창 (x · 배율, y · 배율 + offsetY). 창 좌표를 받는 HitTest · 말풍선 · Get*ScreenX가 쓴다
         void SetViewTransform(float scale, float offsetY) { m_viewScale = scale; m_viewOffsetY = offsetY; }
         void Draw(SDL_Renderer* r, const vc::sim::Camp& camp, double appTime, vc::sim::TimeSec nowSec,

@@ -39,6 +39,12 @@ namespace vc::platform
         // 지금은 main에서 히트 영역(사각형) 밖일 때 켠다. 스프라이트가 생기면 알파 마스크로 정밀 판정 예정.
         void SetClickThrough(bool enabled);
 
+        // 방금 이 창이 받은 마우스 누르기를 뒤의 창(바탕화면 등)으로 넘긴다 (목책: 휠은 받고 클릭은 투과).
+        // 창을 투과로 바꾸고 같은 버튼 누르기를 다시 보낸다 → 손을 떼는 것은 원래대로 뒤의 창이 받는다.
+        // 버튼을 누르고 있는 동안은 투과를 유지한다 (UpdatePassingClick이 떼었는지 본다)
+        void PassClickBehind(Uint8 sdlButton);
+        bool UpdatePassingClick();   // 넘긴 클릭의 버튼을 아직 누르고 있으면 true (그동안 SetClickThrough(false)를 미룬다)
+
         // 설정 탭 · 트레이에서. 둘 다 값이 바뀔 때만 OS를 부른다 (매 프레임 불러도 됨)
         void SetAlwaysOnTop(bool on);
         void SetOpacity(float opacity);    // 창 전체 불투명도 0.5 ~ 1.0 (투명 픽셀은 그대로 투명)
@@ -62,6 +68,7 @@ namespace vc::platform
 
         void* m_hwnd = nullptr; //실제 타입은 HWND
         bool m_clickThrough = false;
+        bool m_passingClick = false;   // PassClickBehind로 넘긴 클릭의 버튼을 아직 누르고 있나
         bool m_alwaysOnTop = true;
         unsigned char m_alpha = 255;   // SetLayeredWindowAttributes에 넘긴 마지막 값
     };

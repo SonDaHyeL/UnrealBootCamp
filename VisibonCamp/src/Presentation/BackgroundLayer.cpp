@@ -342,8 +342,8 @@ namespace vc::presentation
         // ── 땅: 캠프 아래 한 줄 ──
         {
             // 땅은 캠프 전체에 깔리므로 모닥불 빛 없이 시간대 색만
-            const SDL_Color dirt = LitColor({ 90, 70, 50, 220 }, m_lighting, kFarFromFire, 0.0f);
-            const SDL_Color edge = LitColor({ 110, 90, 60, 230 }, m_lighting, kFarFromFire, 0.0f);
+            const SDL_Color dirt = LitColor({ 0x73, 0x4c, 0x39, 255 }, m_lighting, kFarFromFire, 0.0f);   // #734c39
+            const SDL_Color edge = LitColor({ 0x41, 0x69, 0x29, 255 }, m_lighting, kFarFromFire, 0.0f);   // 윗면: 풀 #416929
             const SDL_FRect ground{ left, layout.fireBottomY - 6.0f, width, 6.0f };
             const SDL_FRect top{ left, layout.fireBottomY - 6.0f, width, 2.0f };
             SDL_SetRenderDrawColor(r, dirt.r, dirt.g, dirt.b, dirt.a);

@@ -129,6 +129,37 @@ namespace vc::platform
         m_clickThrough = enabled;
     }
 
+    void StripWindow::PassClickBehind(Uint8 sdlButton)
+    {
+        DWORD down = 0;
+        switch (sdlButton)
+        {
+        case SDL_BUTTON_LEFT:   down = MOUSEEVENTF_LEFTDOWN; break;
+        case SDL_BUTTON_RIGHT:  down = MOUSEEVENTF_RIGHTDOWN; break;
+        case SDL_BUTTON_MIDDLE: down = MOUSEEVENTF_MIDDLEDOWN; break;
+        default: return;
+        }
+        if (!m_hwnd) return;
+
+        // 누른 순간 이 창이 마우스를 붙잡았으면(캡처) 놓아 준다. 안 그러면 다시 보낸 누르기도 이 창으로 온다
+        ReleaseCapture();
+        SetClickThrough(true);
+        m_passingClick = true;
+
+        INPUT input{};
+        input.type = INPUT_MOUSE;
+        input.mi.dwFlags = down;   // 위치는 지금 커서 그대로
+        SendInput(1, &input, sizeof(INPUT));
+    }
+
+    bool StripWindow::UpdatePassingClick()
+    {
+        if (!m_passingClick) return false;
+        const bool held = (GetAsyncKeyState(VK_LBUTTON) | GetAsyncKeyState(VK_RBUTTON) | GetAsyncKeyState(VK_MBUTTON)) & 0x8000;
+        if (!held) m_passingClick = false;
+        return m_passingClick;
+    }
+
     void StripWindow::SetAlwaysOnTop(bool on)
     {
         if (!m_window || on == m_alwaysOnTop) return;

@@ -910,8 +910,8 @@ namespace vc::presentation
             for (int k = 0; k < kFenceCount; ++k)
             {
                 const float x = fire + kFenceStart + kFenceSpacing * k;
-                // 목책은 클릭 · 휠 모두 투과 (Interaction::None → HitTest가 건너뛴다)
-                m_objects.push_back({ Kind::Fence, Interaction::None, x, ArtRect(x, bottom, 4, 20, 28) });
+                // 목책: 휠은 스크롤, 클릭은 뒤의 창으로 넘긴다 (Interaction::Wheel)
+                m_objects.push_back({ Kind::Fence, Interaction::Wheel, x, ArtRect(x, bottom, 4, 20, 28) });
             }
 
             // 왼쪽 끝: 마지막 왼쪽 건물(edge) 바깥에서 왼쪽으로. 오른쪽 목책의 거울 모양
@@ -920,7 +920,7 @@ namespace vc::presentation
             for (int k = 0; k < kLeftFenceCount; ++k)
             {
                 const float x = leftFirst - kFenceSpacing * k;
-                SceneObject fence{ Kind::Fence, Interaction::None, x, ArtRect(x, bottom, 4, 20, 28) };   // 투과
+                SceneObject fence{ Kind::Fence, Interaction::Wheel, x, ArtRect(x, bottom, 4, 20, 28) };   // 클릭 투과 · 휠 스크롤
                 fence.flip = true;
                 m_objects.push_back(fence);
             }
@@ -1017,7 +1017,7 @@ namespace vc::presentation
         }
 
         // 2) 장면 물체: 활성(Click) 먼저, 그다음 장식(Scroll)
-        for (const Interaction pass : { Interaction::Click, Interaction::Scroll })
+        for (const Interaction pass : { Interaction::Click, Interaction::Scroll, Interaction::Wheel })
         {
             for (const SceneObject& object : m_objects)
             {

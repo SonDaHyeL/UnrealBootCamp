@@ -515,6 +515,18 @@ namespace vc::app
                 continue;
             }
 
+            // 목책 누르기: 휠은 받지만 클릭은 바탕화면으로 넘긴다 (ImGui에도 안 보낸다: 뗀 것을 못 받아 눌린 채로 남으니까)
+            if (e.type == SDL_EVENT_MOUSE_BUTTON_DOWN && m_display.clickThrough && !m_overUi)
+            {
+                const SDL_FPoint mouse = GetMouseInWindow();
+                const bool overHud = m_menuHover || m_settingsHover || m_resourceHover || m_journalHover || m_expeditionHover;
+                if (!overHud && m_scene.HitTest(mouse).interaction == presentation::Interaction::Wheel)
+                {
+                    m_strip.PassClickBehind(e.button.button);
+                    continue;
+                }
+            }
+
             if (AnyUiOpen())   // 패널 · 쪽지가 열려 있을 때만 ImGui에 입력 전달
             {
                 // 클릭 통과가 막 풀린 창은 마우스 이동을 못 받아 ImGui가 옛 위치를 들고 있다
@@ -696,6 +708,8 @@ namespace vc::app
     {
         const bool overScene = m_scene.HitTest(mouse).kind != StripHit::Kind::None;
         // 아무것도 없으면 바탕화면으로. 설정에서 끄면 띠 전체가 클릭을 받는다
+        // 목책에서 뒤로 넘긴 클릭: 버튼을 뗄 때까지 투과를 유지한다 (떼는 것도 뒤의 창이 받아야 해서)
+        if (m_strip.UpdatePassingClick()) return;
         m_strip.SetClickThrough(m_display.clickThrough && !overPanel && !overScene);
     }
 
