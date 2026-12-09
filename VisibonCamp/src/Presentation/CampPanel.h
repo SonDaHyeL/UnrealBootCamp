@@ -94,7 +94,6 @@ namespace vc::presentation
         double craftSelectedAt = 0.0;   // 고른 시각 (ImGui 시간) → 설명 흐르기를 처음부터
         int storageFilter = -1;    // 창고 고르기: -1 = 전체, 아니면 EquipSlot 번호 (나머지는 흐리게)
         int hoverEquipment = -1;   // 지난 프레임에 마우스가 올라가 있던 장비 카드 (능력치 미리보기)
-        std::size_t lastJournalSize = 0;          // 일지 쪽지가 마지막으로 본 줄 수 (새 줄이 오면 맨 아래로)
         std::size_t journalWindowLastSize = 0;    // 일지 창이 마지막으로 본 줄 수 (0으로 두면 열 때 맨 아래로)
         std::uint64_t journalSeenTotal = 0;       // 읽은 것으로 친 일지 줄 수 (Camp::GetJournalTotal 기준) → 뱃지
 

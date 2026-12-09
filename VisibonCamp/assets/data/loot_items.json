@@ -5,7 +5,7 @@
   },
 
   "items": [
-    { "id": "acorn", "icon": "Acorn", "name": "도토리", "rarity": 1, "price": 3,
+    { "id": "acorn", "icon": "acorn", "name": "도토리", "rarity": 1, "price": 3,
       "description": "안개 숲 바닥에 수북한 도토리. 다람쥐가 미처 못 숨긴 것을 주워 왔다." },
     { "id": "thatch", "name": "짚단", "rarity": 1, "price": 2,
       "description": "잘 마른 풀을 묶은 짚단. 지붕을 이거나 불쏘시개로 쓰기 좋다." },

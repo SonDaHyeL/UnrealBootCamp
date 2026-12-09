@@ -41,9 +41,6 @@ namespace vc::sim
         constexpr int GreatCastle = 4;   // 거대한 성: 성문 · 깃발 · 원경 성(완성)
     }
 
-    // 건물을 누르면 뜨는 쪽지의 내용 (facilities.json의 "page")
-    enum class NotePage { None, Expedition, Equipment, Relations, Inventory, Journal, Codex };
-
     // id가 같은 항목의 번호. 없으면 -1 (T에 id 멤버만 있으면 된다)
     template <typename T>
     int FindIndexById(const std::vector<T>& items, const std::string& id)
@@ -88,7 +85,6 @@ namespace vc::sim
         int requiredStage = 0;
         bool interactive = false;   // 띠에서 클릭할 수 있는 건물인가 (false = 장식: 휠만)
         int artWidth = 32;          // 그림 한 프레임의 폭 (도트). 배치 간격도 이 폭을 따른다 (32 / 48 / 64)
-        NotePage page = NotePage::None;   // 띠에서 누르면 뜨는 쪽지 내용. 있으면 자동으로 interactive
         bool rightSide = false;     // 띠에서 모닥불 오른쪽(목책과 성벽 사이)에 세우나 (facilities.json "side": "right")
         bool flipArt = false;       // 그림을 좌우반전해서 그리나 (facilities.json "flip")
         std::vector<FacilityLevelDef> upgrades;   // 2단계부터 (비어 있으면 업그레이드 없음). 최고 단계 = 1 + upgrades.size()
@@ -353,7 +349,6 @@ namespace vc::sim
         // id → 번호. 없으면 -1
         int FindRegionIndex(const std::string& id) const { return FindIndexById(regions, id); }
         int FindEventIndex(const std::string& id) const { return FindIndexById(events, id); }
-        int FindRelicIndex(const std::string& id) const { return FindIndexById(relics, id); }
         int FindCampStageIndex(const std::string& id) const { return FindIndexById(campStages, id); }
         int FindFacilityIndex(const std::string& id) const { return FindIndexById(facilities, id); }
         int FindEquipmentIndex(const std::string& id) const { return FindIndexById(equipment, id); }
@@ -387,8 +382,6 @@ namespace vc::sim
             if (const int l = FindLootIndex(id); l >= 0) return kLootItemBase + l;
             return -1;
         }
-        int FindDialogueIndex(const std::string& id) const { return FindIndexById(dialogues, id); }
-        int FindPerkIndex(const std::string& id) const { return FindIndexById(perks, id); }
         int FindTraitIndex(const std::string& id) const { return FindIndexById(traits, id); }
     };
 }

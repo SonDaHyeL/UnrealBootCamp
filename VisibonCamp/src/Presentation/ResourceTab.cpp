@@ -252,11 +252,6 @@ namespace vc::presentation
         }
     }
 
-    float ResourceTabExtraHeight()
-    {
-        return static_cast<float>((kResourceCount - 1) * kRowDots) * kDot;
-    }
-
     SDL_FRect ResourceTabRect(float right, float centerY, const ResourceBag& inventory, bool open)
     {
         const int rows = open ? kResourceCount : 1;

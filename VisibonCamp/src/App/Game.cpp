@@ -341,12 +341,17 @@ namespace vc::app
             if (action.startExpedition && camp.StartExpedition(action.party, action.regionIndex, now)) audio.Play("depart");
             if (action.collect && camp.Collect(action.adventurerIndex))         audio.Play("loot");
             if (action.buildFacility >= 0 && camp.Build(action.buildFacility))  audio.Play("build");
-            if (action.upgradeFacility >= 0 && camp.UpgradeFacility(action.upgradeFacility)) audio.Play("complete");
-            if (action.craftEquipment >= 0 && camp.Craft(action.craftEquipment)) audio.Play("craft");
+            if (action.upgradeFacility >= 0 && camp.UpgradeFacility(action.upgradeFacility)) audio.Play("up");
+            if (action.craftEquipment >= 0 && camp.Craft(action.craftEquipment))
+            {
+                // 광석이 나무보다 많이 드는 장비 = 쇠를 두드리는 소리, 아니면 나무를 다듬는 소리
+                const sim::ResourceBag& cost = camp.GetData().equipment[action.craftEquipment].cost;
+                audio.Play(cost[sim::Resource::Ore] > cost[sim::Resource::Wood] ? "craft_steel" : "craft_wood");
+            }
             if (action.equipEquipment >= 0 && camp.Equip(action.adventurerIndex, action.equipEquipment)) audio.Play("equip");
             if (action.unequipSlot >= 0)    camp.Unequip(action.adventurerIndex, action.unequipSlot);
             if (action.moveItem)            camp.MoveItem(action.moveFrom, action.moveTo, action.moveCount);
-            if (action.sellItem && camp.SellItem(action.sellFrom, action.sellCount))   audio.Play("loot");
+            if (action.sellItem && camp.SellItem(action.sellFrom, action.sellCount))   audio.Play("coin");
             if (action.sortStorage)         camp.SortStorage();
             if (action.stashBag >= 0)   // 가방 → 창고: 고른 칸들 (Ctrl+클릭) 또는 오른쪽 클릭한 한 칸
             {
@@ -359,7 +364,7 @@ namespace vc::app
             }
             if (action.upgradeCamp && camp.UpgradeCamp())                       audio.Play("camp_upgrade");
             if (action.hireCandidate >= 0 && camp.Hire(action.hireCandidate))   audio.Play("recruit");   // 장면은 다음 Update에서 새 사람을 걸어 들어오게 한다
-            if (action.rerollCandidates)    camp.RerollCandidates(now);
+            if (action.rerollCandidates && camp.RerollCandidates(now)) audio.Play("coin");   // 금화를 내고 다시 찾기
             if (action.acceptWanderer >= 0)   // 영입 시도: 합류 = 모집 소리, 거절 = 쪽지 소리
             {
                 const sim::InviteResult result = camp.AcceptWanderer(action.acceptWanderer);
@@ -369,7 +374,7 @@ namespace vc::app
             if (action.dismissWanderer >= 0) camp.DismissWanderer(action.dismissWanderer);
             // 작별: 장면 · 쪽지 번호는 다음 프레임에 ConsumeDepartures로 맞춘다 (떠난 용병과 같은 길)
             if (action.farewellAdventurer >= 0 && camp.Farewell(action.farewellAdventurer)) audio.Play("note");
-            if (action.contractMercenary >= 0) camp.Contract(action.contractMercenary);
+            if (action.contractMercenary >= 0 && camp.Contract(action.contractMercenary)) audio.Play("coin");   // 계약금
             if (action.enlistMercenary >= 0 && camp.Enlist(action.enlistMercenary)) audio.Play("recruit");
             if (action.continueAfterEnding) camp.ContinueAfterEnding();
             if (action.buyPerk >= 0 && camp.BuyPerk(action.buyPerk))            audio.Play("perk");
@@ -427,6 +432,7 @@ namespace vc::app
         m_initialized = true;
 
         ScheduleNextTalk(0.0);
+        m_endingAnnounced = m_camp.IsEndingPending();   // 엔딩 선택을 남겨 두고 껐다 켠 경우엔 팡파르를 다시 울리지 않는다
         return true;
     }
 
@@ -514,7 +520,11 @@ namespace vc::app
                 }
             }
             m_scene.OnReturned(returned, appTime);   // (귀환 번호는 떠난 뒤 기준)
-            if (!returned.empty()) m_audio.Play("return");   // 모닥불이 타오르는 순간 (파티 여럿이 같이 와도 한 번)
+            // 귀환 소리: 모닥불이 타오르는 순간 (파티 여럿이 같이 와도 한 번). 용을 처음 쓰러뜨린 귀환이면 팡파르로
+            const bool endingNow = m_camp.IsEndingPending();
+            if (endingNow && !m_endingAnnounced) m_audio.Play("fanfare");
+            else if (!returned.empty()) m_audio.Play("return");
+            m_endingAnnounced = endingNow;
             // 배치 두 벌: layout = 실제 창 (큰 책 · 쪽지 · 버튼), world = 장면을 그리는 (창 / 게임 크기)짜리 화면
             const StripLayout layout = StripLayout::Make(static_cast<float>(m_strip.GetWidth()),
                 static_cast<float>(m_strip.GetPanelHeight()), static_cast<float>(m_strip.GetHeadroom()),

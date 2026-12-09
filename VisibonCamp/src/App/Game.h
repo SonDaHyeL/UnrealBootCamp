@@ -156,6 +156,7 @@ namespace vc::app
 
         std::mt19937 m_rng{ std::random_device{}() };   // 연출용 난수 (저장되지 않으니 시드가 필요 없다)
         double m_nextTalkTime = 0.0;
+        bool m_endingAnnounced = false;   // 엔딩(용 처치) 팡파르를 이미 울렸나
 
         // ── 혼잣말 ──
         void UpdateMonologue(double appTime);

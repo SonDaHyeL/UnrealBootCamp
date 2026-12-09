@@ -13,8 +13,8 @@ namespace vc::presentation
     namespace
     {
         // 한글 글꼴: Neo둥근모 Pro (픽셀 글꼴, assets/fonts). 16도트 글꼴이라 16px에서 가장 또렷하다
-        // 바꿔 보려면 kFontFile만 고친다 (예: "fonts/DungGeunMo.ttf"). 파일이 없으면 Windows 기본 "맑은 고딕"으로
-        constexpr const char* kFontFile = "fonts/NeoDunggeunmoPro-Regular.ttf";
+        // 바꿔 보려면 kFontFile만 고친다 (예: "fonts/dunggeunmo.ttf"). 파일이 없으면 Windows 기본 "맑은 고딕"으로
+        constexpr const char* kFontFile = "fonts/neodunggeunmopro-regular.ttf";
         constexpr float kFontSize = 14.0f;   // 16이 도트와 1:1 (가장 또렷), 14는 조금 작게
 
         void SetupKoreanFont()

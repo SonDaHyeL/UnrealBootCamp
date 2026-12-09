@@ -112,7 +112,6 @@ namespace vc::presentation
         };
         // 내려놓는다 (그 자리에서 떨어진다). 놓은 사람 번호를 outIndex로, 할 수 있는 인터랙션을 가까운 순으로
         std::vector<DropTarget> EndCarry(int& outIndex);
-        bool IsCarrying() const { return m_carried >= 0; }
         int GetCarried() const { return m_carried; }
         // 지금 놓으면 할 수 있는 인터랙션 (들고 있는 동안 매 프레임. 대상이 움직여도 그때그때 다시 찾는다)
         std::vector<DropTarget> GetCarryTargets() const;
@@ -203,7 +202,7 @@ namespace vc::presentation
 
         void BuildObjects(const vc::sim::Camp& camp, const StripLayout& layout);
 
-        // ── 건물 · 장식 그림 (파일이 없으면 임시 그림) ──
+        // ── 건물 · 장식 그림 (파일이 없으면 "그림 없음" 표시) ──
         enum class DecorArt { Campfire, Tent, Fence, Wall, WallGate, Tower, TowerFlag, RelicShelf, Torch, Sign, NoticeBoard, Count };
         static constexpr int kDecorArtCount = static_cast<int>(DecorArt::Count);
 

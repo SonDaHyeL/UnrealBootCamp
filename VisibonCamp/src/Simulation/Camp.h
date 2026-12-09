@@ -182,7 +182,6 @@ namespace vc::sim {
 		int GetAffinity(int a, int b) const;                     // 두 사람의 친밀도 (음수 가능)
 		int GetRelationLevel(int a, int b) const;                 // relationLevels의 번호
 		PartyMood GetPartyMood(const std::vector<int>& party) const;
-		int GetPartyBonus(const std::vector<int>& party) const { return GetPartyMood(party).rollBonus; }
 		int GetCompatibility(int a, int b) const;                 // 성격 궁합 (특성끼리, 확률 % 단위. 음수 = 부딪힘)
 		int GetGoodChance(int a, int b, int situation = 0) const; // 두 사람 사이가 좋은 쪽으로 흘러갈 확률 %
 

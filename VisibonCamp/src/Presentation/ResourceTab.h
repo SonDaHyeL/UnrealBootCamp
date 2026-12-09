@@ -12,9 +12,6 @@
 
 namespace vc::presentation
 {
-    // 펼쳤을 때 위로 늘어나는 높이 (px). 이만큼 창을 위로 키워야 잘리지 않는다
-    float ResourceTabExtraHeight();
-
     // 탭의 자리. right = 탭 오른쪽 끝, centerY = 금화 줄(닫힌 탭)의 세로 가운데.
     // 펼치면 아래쪽(금화 줄)은 그대로 두고 위로 늘어난다. 너비는 가장 긴 숫자에 맞춘다 (열고 닫아도 같은 너비)
     SDL_FRect ResourceTabRect(float right, float centerY, const vc::sim::ResourceBag& inventory, bool open);

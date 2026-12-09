@@ -163,7 +163,7 @@
     <ClCompile Include="src\Presentation\BackgroundLayer.cpp" />
     <ClCompile Include="src\Presentation\CampPanel.cpp" />
     <ClCompile Include="src\Presentation\ImGuiLayer.cpp" />
-    <ClCompile Include="src\Presentation\PlaceholderArt.cpp" />
+    <ClCompile Include="src\Presentation\SceneEffects.cpp" />
     <ClCompile Include="src\Presentation\SkyLayer.cpp" />
     <ClCompile Include="src\Presentation\SoundScape.cpp" />
     <ClCompile Include="src\Presentation\MusicPlayer.cpp" />
@@ -186,7 +186,7 @@
     <ClInclude Include="src\Presentation\DisplaySettings.h" />
     <ClInclude Include="src\Presentation\ImGuiLayer.h" />
     <ClInclude Include="src\Presentation\Lighting.h" />
-    <ClInclude Include="src\Presentation\PlaceholderArt.h" />
+    <ClInclude Include="src\Presentation\SceneEffects.h" />
     <ClInclude Include="src\Presentation\RenderConstants.h" />
     <ClInclude Include="src\Presentation\SkyLayer.h" />
     <ClInclude Include="src\Presentation\SoundScape.h" />

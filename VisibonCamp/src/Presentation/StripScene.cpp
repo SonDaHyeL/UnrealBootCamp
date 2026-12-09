@@ -11,7 +11,7 @@
 #include <SDL3_image/SDL_image.h>
 
 #include "Core/Paths.h"
-#include "Presentation/PlaceholderArt.h"
+#include "Presentation/SceneEffects.h"
 #include "Presentation/RenderConstants.h"
 
 namespace vc::presentation
@@ -250,7 +250,7 @@ namespace vc::presentation
                 sheets[pose].Load(renderer, path.c_str(), kSpriteSize, kSpriteSize);
             }
         }
-        LoadObjectArt(renderer, camp.GetData());   // 건물 · 장식 그림 (없으면 임시 그림)
+        LoadObjectArt(renderer, camp.GetData());   // 건물 · 장식 그림 (없으면 "그림 없음" 표시)
 
         // 모험가 배치 + 그림 정하기 (직업은 바뀌지 않으니 여기서 한 번만)
         m_views.clear();
@@ -1028,12 +1028,16 @@ namespace vc::presentation
     {
         static_assert(std::size(kDecorFiles) == kDecorArtCount, "kDecorFiles와 DecorArt의 순서 · 개수를 맞출 것");
 
-        // 파일이 있으면 불러오고, 없으면 조용히 넘어간다 (그 물체는 임시 그림)
+        // 파일이 있으면 불러온다. required인데 없으면 로그 (그 물체는 "그림 없음" 표시로 그려진다)
         // frameW: 한 프레임의 폭 (도트). 높이는 이미지 높이 그대로
-        auto tryLoad = [&](SpriteSheet& sheet, const std::string& relative, int frameW)
+        auto tryLoad = [&](SpriteSheet& sheet, const std::string& relative, int frameW, bool required)
             {
                 const std::string path = vc::core::AssetPath(relative);
-                if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) return;
+                if (!std::filesystem::exists(vc::core::PathFromUtf8(path)))
+                {
+                    if (required) SDL_Log("[장면] 그림 없음: %s", path.c_str());
+                    return;
+                }
                 sheet.Load(renderer, path.c_str(), frameW, 0);
             };
 
@@ -1047,12 +1051,12 @@ namespace vc::presentation
             {
                 const std::string file = level == 1 ? def.id + ".png" : def.id + "_lv" + std::to_string(level) + ".png";
                 levels.push_back(std::make_unique<SpriteSheet>());
-                tryLoad(*levels.back(), "sprites/buildings/" + file, def.artWidth);   // 건물마다 폭이 다르다
+                tryLoad(*levels.back(), "sprites/buildings/" + file, def.artWidth, level == 1);   // 건물마다 폭이 다르다. 단계 그림은 없어도 된다 (아래 단계 그림)
             }
         }
         for (int i = 0; i < kDecorArtCount; ++i)
         {
-            tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i], kSpriteSize);   // 장식은 32도트
+            tryLoad(m_decorSheets[i], std::string("sprites/decor/") + kDecorFiles[i], kSpriteSize, true);   // 장식은 32도트
         }
 
         // 장비 · 전리품 그림: 16 · 32도트 등 크기가 섞여 있어도 같은 크기로 보이게, 투명하지 않은 부분만 잘라 쓴다
@@ -1473,7 +1477,7 @@ namespace vc::presentation
         // 모닥불 (귀환 직후엔 크게 타오름)
         const float flare = (m_flareUntil > appTime) ? static_cast<float>((m_flareUntil - appTime) / kFlareSec) : 0.0f;
 
-        // 진열대의 유물 칸 (임시 그림 · 스프라이트 둘 다 쓴다)
+        // 진열대의 유물 칸 (진열대 그림 위에 얹는다)
         auto relicFound = [&]
             {
                 std::vector<bool> found(camp.GetData().relics.size());
@@ -1499,34 +1503,15 @@ namespace vc::presentation
                 continue;
             }
 
-            // 없으면 임시 그림 (테두리는 차지하는 칸 둘레에 흰 사각형으로)
+            // 그림 파일이 없으면 차지하는 칸에 "그림 없음" 표시 (불러올 때 로그도 남긴다)
+            const SDL_FRect box{ ToScreenX(object.hitRect.x), object.hitRect.y, object.hitRect.w, object.hitRect.h };
+            DrawMissingArt(r, box);
             if (ObjectHighlighted(object))
             {
                 const float s = static_cast<float>(kPixelScale);
-                const SDL_FRect box{ ToScreenX(object.hitRect.x) - s, object.hitRect.y - s,
-                                     object.hitRect.w + 2.0f * s, object.hitRect.h + 2.0f * s };
+                const SDL_FRect border{ box.x - s, box.y - s, box.w + 2.0f * s, box.h + 2.0f * s };
                 SDL_SetRenderDrawColor(r, kHighlightColor.r, kHighlightColor.g, kHighlightColor.b, kHighlightColor.a);
-                SDL_RenderRect(r, &box);
-            }
-            switch (object.kind)
-            {
-            case SceneObject::Kind::Campfire: DrawPlaceholderCampfire(r, x, l.fireBottomY, appTime, flare); break;
-            case SceneObject::Kind::Building: DrawPlaceholderBuilding(r, x, l.fireBottomY, object.facilityIndex, light, fireX); break;
-            case SceneObject::Kind::Tent:     DrawPlaceholderTent(r, x, l.fireBottomY, light, fireX); break;
-            case SceneObject::Kind::Fence:    DrawPlaceholderFence(r, x, l.fireBottomY, light, fireX); break;
-            case SceneObject::Kind::Wall:     DrawPlaceholderWall(r, x, l.fireBottomY, object.variant, light, fireX); break;
-            case SceneObject::Kind::Tower:    DrawPlaceholderTower(r, x, l.fireBottomY, object.variant, light, fireX); break;
-            case SceneObject::Kind::RelicShelf:
-                DrawPlaceholderRelicShelf(r, x, l.fireBottomY, relicFound(), appTime, light, fireX);
-                break;
-            case SceneObject::Kind::NoticeBoard:
-                if (object.variant) DrawPlaceholderNoticeBoard(r, x, l.fireBottomY, light, fireX);
-                else DrawPlaceholderSign(r, x, l.fireBottomY, light, fireX);
-                break;
-            case SceneObject::Kind::Torch:
-                DrawTorchGlow(r, x, l.fireBottomY, light.glow);
-                DrawPlaceholderTorch(r, x, l.fireBottomY, appTime, object.centerX * 0.37f);   // 횃불마다 박자를 어긋나게
-                break;
+                SDL_RenderRect(r, &border);
             }
         }
 

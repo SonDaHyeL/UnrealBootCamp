@@ -48,12 +48,6 @@ namespace vc::data
             { "weapon", EquipSlot::Weapon },{ "armor", EquipSlot::Armor },{ "accessory", EquipSlot::Accessory },
         };
 
-        const std::pair<const char*, NotePage> kPageTable[] = {
-            { "expedition", NotePage::Expedition },{ "equipment", NotePage::Equipment },
-            { "relations",  NotePage::Relations },{ "inventory", NotePage::Inventory },
-            { "journal",    NotePage::Journal },{ "codex",     NotePage::Codex },
-        };
-
         // { "gold": 60, "wood": 10 } → ResourceBag (시설 비용, 장비 비용, 보너스 전리품에 공통 사용)
         ResourceBag ParseBag(const json& j)
         {
@@ -106,16 +100,11 @@ namespace vc::data
                     const json& t = jj.at("tint");
                     for (int c = 0; c < 3; ++c) def.tint[c] = static_cast<std::uint8_t>(std::clamp(t.at(c).get<int>(), 0, 255));
                 }
-                if (jj.contains("sprites"))   // 새 형식: 자세별
                 {
-                    const json& s = jj.at("sprites");
+                    const json& s = jj.at("sprites");   // 자세별 그림 (없는 자세는 걷기 그림으로)
                     def.sprites[static_cast<int>(SpritePose::Walk)] = s.value("walk", std::string{});
                     def.sprites[static_cast<int>(SpritePose::Rest)] = s.value("rest", std::string{});
                     def.sprites[static_cast<int>(SpritePose::Idle)] = s.value("idle", std::string{});
-                }
-                else   // 옛 형식: "sprite" 하나 = 걷기
-                {
-                    def.sprites[static_cast<int>(SpritePose::Walk)] = jj.value("sprite", std::string{});
                 }
                 const json& s = jj.at("stats");
                 def.baseStats = Stats{ s.at("might").get<int>(), s.at("cunning").get<int>(),
@@ -253,12 +242,6 @@ namespace vc::data
                 if (def.artWidth < 8 || def.artWidth > 64)
                 {
                     throw std::runtime_error("시설 " + def.id + "의 artWidth는 8~64");
-                }
-                // 쪽지 내용 (없는 이름이면 예외)
-                if (fj.contains("page"))
-                {
-                    def.page = LookUp(kPageTable, fj.at("page").get<std::string>(), "쪽지(page)");
-                    def.interactive = true;   // 쪽지가 있으면 누를 수 있는 건물
                 }
                 // 세울 쪽 (없으면 왼쪽)
                 const std::string side = fj.value("side", std::string("left"));

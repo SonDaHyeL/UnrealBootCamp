@@ -35,9 +35,6 @@ namespace vc::presentation
         constexpr double kFarFps = 4.0;            // 여러 프레임인 원경 그림의 애니메이션 빠르기 (깃발 펄럭임 등)
         constexpr int kAnyStage = 99;              // maxStage에 쓰면 "그 뒤로 계속"
 
-        // 그림 파일이 없을 때 대신 그릴 것
-        enum class FarFallback { None, OuterCastle, GreatCastle };
-
         // 원경 하나 = 그림 한 장. 지금 캠프 단계가 [minStage, maxStage]이면 보인다.
         // 그림은 assets/sprites/far/에. 바닥(땅선)에 맞춰 세우고, 가운데가 offsetX에 온다
         struct FarArt
@@ -50,48 +47,19 @@ namespace vc::presentation
             float scale;       // 도트 배율 (띠는 3배. 작을수록 멀리)
             Uint8 alpha;       // 흐린 정도 (작을수록 멀리)
             int frameW;        // 프레임 폭 (도트). 0 = 한 장짜리 그림
-            FarFallback fallback;
         };
 
         // 새 원경을 넣으려면 여기에 한 줄 + 그림 파일. 목록 순서대로 그린다 (뒤에 적을수록 앞에 보인다)
         // 예) 작은 마을 단계부터 왼쪽 멀리 마을:
-        //     { "village.png", vc::sim::CampStage::Village, kAnyStage, -650.0f, 0.3f, 2.0f, 130, 0, FarFallback::None },
+        //     { "village.png", vc::sim::CampStage::Village, kAnyStage, -650.0f, 0.3f, 2.0f, 130, 0 },
         constexpr FarArt kFarArts[] = {
             { "village.png", vc::sim::CampStage::Village, kAnyStage,
-            0.0f, 0.3f, 5.0f, 200, 128, FarFallback::None },   // 작은 마을: 모닥불 뒤 가운데 (128×24도트 × 3)
+            0.0f, 0.3f, 5.0f, 200, 128 },   // 작은 마을: 모닥불 뒤 가운데 (128×24도트 × 3)
             { "outer_castle.png", vc::sim::CampStage::OuterCastle, vc::sim::CampStage::OuterCastle,
-              756.0f, 0.4f, 4.75f, 150, 0, FarFallback::OuterCastle },   // 변두리 성: 성의 일부 (32도트 × 3 = 96px)
+              756.0f, 0.4f, 4.75f, 150, 0 },   // 변두리 성: 성의 일부 (32도트 × 3 = 96px)
             // 3배율: 45도트 × 3 = 135px → 띠(90px) 위 머리 공간(48px)까지 솟는다. 머리 공간을 끄면 위가 잘린다
             { "great_castle.png", vc::sim::CampStage::GreatCastle, kAnyStage,
-              790.0f, 0.4f, 3.0f, 150, 128, FarFallback::GreatCastle },   // 거대한 성: 완성 (128폭 4프레임, 깃발)
-        };
-
-        // ── 대체 실루엣 성 (그림이 없을 때) ──
-        constexpr float kFarOffsetX = 700.0f;      // 모닥불에서 오른쪽으로, 실루엣의 기준점 (세계 좌표)
-        constexpr float kFarUnit = 2.0f;           // 실루엣도 2배율
-        constexpr Uint8 kFarAlpha = 150;           // 흐릿하게
-
-        struct FarBlock { float x, y, w, h; };     // 단위: kFarUnit, y는 바닥에서 위로
-
-        // 변두리 성: 성의 일부만 (벽 + 탑 둘)
-        constexpr FarBlock kFarPartial[] = {
-            { 0, 0, 60, 14 },      // 성벽
-            { -6, 0, 12, 26 },     // 왼쪽 탑
-            { 50, 0, 12, 22 },     // 오른쪽 탑 (짓는 중이라 낮다)
-        };
-        // 거대한 성: 성벽 + 탑 넷 + 가운데 본성
-        constexpr FarBlock kFarComplete[] = {
-            { -10, 0, 100, 16 },   // 성벽
-            { -16, 0, 14, 30 },    // 탑
-            { 20, 0, 12, 34 },
-            { 56, 0, 12, 34 },
-            { 92, 0, 14, 30 },
-            { 32, 0, 24, 40 },     // 본성 (가장 높다)
-        };
-        // 깃발 꼭대기가 땅(6px) + 45칸 × 2 = 96px → 띠 높이 안에 딱 들어간다 (넘으면 위가 잘린다)
-        constexpr FarBlock kFarFlag[] = {
-            { 43, 40, 1, 5 },      // 깃대
-            { 44, 42, 6, 3 },      // 깃발
+              790.0f, 0.4f, 3.0f, 150, 128 },   // 거대한 성: 완성 (128폭 4프레임, 깃발)
         };
 
         // ── 별 ──
@@ -230,7 +198,11 @@ namespace vc::presentation
         {
             m_farSheets.push_back(std::make_unique<SpriteSheet>());
             const std::string path = vc::core::AssetPath(std::string("sprites/far/") + art.file);
-            if (!std::filesystem::exists(vc::core::PathFromUtf8(path))) continue;   // 없으면 대체 그림
+            if (!std::filesystem::exists(vc::core::PathFromUtf8(path)))
+            {
+                SDL_Log("[원경] 그림 없음: %s (그 원경은 안 그린다)", path.c_str());
+                continue;
+            }
             m_farSheets.back()->Load(renderer, path.c_str(), art.frameW, 0);
         }
     }
@@ -253,15 +225,7 @@ namespace vc::presentation
             if (campStage < art.minStage || campStage > art.maxStage) continue;
 
             const SpriteSheet* sheet = (i < m_farSheets.size()) ? m_farSheets[i].get() : nullptr;
-            if (!sheet || !sheet->IsLoaded())
-            {
-                // 그림이 없으면 대체 실루엣 (없으면 안 그림)
-                if (art.fallback != FarFallback::None)
-                {
-                    DrawFallbackCastle(r, layout, cameraX, art.parallax, art.fallback == FarFallback::GreatCastle);
-                }
-                continue;
-            }
+            if (!sheet || !sheet->IsLoaded()) continue;   // 그림이 없으면 안 그린다 (불러올 때 로그)
 
             // 패럴랙스: 카메라를 덜 따라간다 → 스크롤할 때 천천히 지나간다
             const float centerX = layout.fireCenterX + art.offsetX - cameraX * art.parallax;
@@ -271,38 +235,6 @@ namespace vc::presentation
             sheet->SetAlpha(art.alpha);
             sheet->Draw(r, frame, std::floor(centerX - w * 0.5f), bottom - h, art.scale, false);
             sheet->SetAlpha(255);
-        }
-    }
-
-    void BackgroundLayer::DrawFallbackCastle(SDL_Renderer* r, const StripLayout& layout, float cameraX,
-        float parallax, bool complete) const
-    {
-        // 패럴랙스: 카메라를 덜 따라간다 → 스크롤할 때 천천히 지나간다
-        const float baseX = layout.fireCenterX + kFarOffsetX - cameraX * parallax;
-        const float bottom = layout.fireBottomY - 6.0f;   // 땅 위
-
-        auto drawBlocks = [&](const FarBlock* blocks, size_t count, SDL_Color color)
-            {
-                const SDL_Color lit = LitColor(color, m_lighting, kFarFromFire, 0.0f);   // 모닥불 빛은 안 받는다 (멀어서) → 시간대 색만
-                SDL_SetRenderDrawColor(r, lit.r, lit.g, lit.b, kFarAlpha);
-                for (size_t i = 0; i < count; ++i)
-                {
-                    const FarBlock& b = blocks[i];
-                    const SDL_FRect rect{ baseX + b.x * kFarUnit, bottom - (b.y + b.h) * kFarUnit,
-                                          b.w * kFarUnit, b.h * kFarUnit };
-                    SDL_RenderFillRect(r, &rect);
-                }
-            };
-
-        const SDL_Color silhouette{ 80, 90, 120, 255 };   // 먼 산처럼 푸르스름한 회색
-        if (complete)
-        {
-            drawBlocks(kFarComplete, std::size(kFarComplete), silhouette);
-            drawBlocks(kFarFlag, std::size(kFarFlag), { 170, 70, 70, 255 });
-        }
-        else
-        {
-            drawBlocks(kFarPartial, std::size(kFarPartial), silhouette);
         }
     }
 

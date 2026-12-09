@@ -50,7 +50,7 @@
     <ClCompile Include="src\Platform\Audio.cpp">
       <Filter>src\Platform</Filter>
     </ClCompile>
-    <ClCompile Include="src\Presentation\PlaceholderArt.cpp">
+    <ClCompile Include="src\Presentation\SceneEffects.cpp">
       <Filter>src\Presentation</Filter>
     </ClCompile>
     <ClCompile Include="src\Simulation\CampSave.cpp" />
@@ -107,7 +107,7 @@
     <ClInclude Include="src\Platform\Audio.h">
       <Filter>src\Platform</Filter>
     </ClInclude>
-    <ClInclude Include="src\Presentation\PlaceholderArt.h">
+    <ClInclude Include="src\Presentation\SceneEffects.h">
       <Filter>src\Presentation</Filter>
     </ClInclude>
     <ClInclude Include="src\Presentation\RenderConstants.h">

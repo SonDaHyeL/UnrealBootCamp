@@ -3,7 +3,7 @@
     {
       "id": "training_ground",
       "name": "훈련장",
-      "page": "equipment",
+      "interactive": true,
       "description": "모든 이벤트 판정 +1",
       "cost": {
         "gold": 12,
@@ -23,7 +23,7 @@
       "id": "cartographer",
       "artWidth": 48,
       "name": "지도 제작소",
-      "page": "expedition",
+      "interactive": true,
       "description": "원정 시간 20% 단축",
       "cost": {
         "gold": 20,
@@ -42,7 +42,7 @@
     {
       "id": "storehouse",
       "name": "보급 창고",
-      "page": "inventory",
+      "interactive": true,
       "description": "원정 금화 +25%",
       "cost": {
         "gold": 16,
@@ -62,7 +62,7 @@
       "id": "war_room",
       "artWidth": 48,
       "name": "작전 회의실",
-      "page": "expedition",
+      "interactive": true,
       "description": "동시 원정 +1",
       "cost": {
         "gold": 30,
@@ -81,7 +81,7 @@
       "id": "drill_yard",
       "artWidth": 48,
       "name": "고급 훈련장",
-      "page": "equipment",
+      "interactive": true,
       "description": "모든 사건 판정 +1",
       "requiredStage": 1,
       "cost": {
@@ -101,7 +101,7 @@
     {
       "id": "merchant_wagon",
       "name": "행상 마차",
-      "page": "equipment",
+      "interactive": true,
       "description": "원정 금화 +25%",
       "requiredStage": 1,
       "cost": {
@@ -122,7 +122,7 @@
       "id": "command_hall",
       "artWidth": 64,
       "name": "작전 본부",
-      "page": "expedition",
+      "interactive": true,
       "description": "동시 원정 +1",
       "requiredStage": 2,
       "cost": {
@@ -142,7 +142,7 @@
       "id": "wall_storehouse",
       "artWidth": 48,
       "name": "성벽 창고",
-      "page": "inventory",
+      "interactive": true,
       "side": "right",
       "flip": true,
       "description": "원정 금화 +25%",
@@ -163,7 +163,7 @@
       "id": "hall_of_heroes",
       "artWidth": 64,
       "name": "영웅의 전당",
-      "page": "relations",
+      "interactive": true,
       "side": "right",
       "description": "모든 사건 판정 +1",
       "requiredStage": 4,
