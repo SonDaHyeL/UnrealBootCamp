@@ -2064,8 +2064,9 @@ namespace vc::presentation
         return action;
     }
 
-    bool DrawSettingsWindow(DisplaySettings& display, float currentHour)
+    SettingsResult DrawSettingsWindow(DisplaySettings& display, float currentHour)
     {
+        static bool s_confirmQuit = false;   // [게임 종료]를 한 번 누르면 확인 줄로 바뀐다
         DrawParchmentBackground();
 
         // 가죽 띠 아래: 제목 + 오른쪽 [접기] (일지 창과 같은 모양)
@@ -2076,12 +2077,36 @@ namespace vc::presentation
         ImGui::SetCursorScreenPos(ImVec2(winPos.x + style.WindowPadding.x, top));
         ImGui::TextColored(kGold, "설정");
         ImGui::SetCursorScreenPos(ImVec2(winPos.x + winW - style.WindowPadding.x - SmallButtonWidth("접기"), top));
-        const bool close = ImGui::SmallButton("접기");
+        SettingsResult result = SettingsResult::None;
+        if (ImGui::SmallButton("접기"))
+        {
+            s_confirmQuit = false;
+            result = SettingsResult::Close;
+        }
 
         ImGui::BeginChild("settings", ImVec2(0.0f, 0.0f));
         DrawDisplayPage(display, currentHour);
+
+        // 게임 종료 (잘못 누르지 않게 한 번 더 묻는다. 진행은 종료할 때 저장된다)
+        ImGui::SeparatorText("게임");
+        if (!s_confirmQuit)
+        {
+            if (ImGui::Button("게임 종료")) s_confirmQuit = true;
+        }
+        else
+        {
+            ImGui::TextColored(kGold, "정말 종료할까요?");
+            ImGui::SameLine();
+            if (ImGui::Button("종료"))
+            {
+                s_confirmQuit = false;
+                result = SettingsResult::Quit;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("취소")) s_confirmQuit = false;
+        }
         ImGui::EndChild();
-        return close;
+        return result;
     }
 
     PanelAction DrawEncounterWindow(const Camp& camp, TimeSec now)

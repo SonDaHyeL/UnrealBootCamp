@@ -1093,7 +1093,12 @@ namespace vc::app
             ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
         if (ImGui::Begin("설정##settings", nullptr, flags))
         {
-            if (presentation::DrawSettingsWindow(m_display, m_background.GetHour())) ToggleSettings();
+            switch (presentation::DrawSettingsWindow(m_display, m_background.GetHour()))
+            {
+            case presentation::SettingsResult::Close: ToggleSettings(); break;
+            case presentation::SettingsResult::Quit:  m_running = false; break;   // ESC · 트레이 [종료]와 같은 길 (루프가 끝나면 저장)
+            case presentation::SettingsResult::None:  break;
+            }
         }
         ImGui::End();
     }

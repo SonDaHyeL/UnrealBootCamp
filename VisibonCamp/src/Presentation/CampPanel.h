@@ -100,8 +100,10 @@ namespace vc::presentation
     PanelAction DrawCampPanel(const vc::sim::Camp& camp, CampPanelState& state, vc::sim::TimeSec now,
         const std::vector<Portrait>& portraits);
 
-    // ── 설정 창 (톱니바퀴 버튼). ImGui::Begin() ~ ImGui::End() 사이에서. 바꾸면 바로 적용 · 저장. [접기]를 누르면 true ──
-    bool DrawSettingsWindow(DisplaySettings& display, float currentHour);
+    // ── 설정 창 (톱니바퀴 버튼). ImGui::Begin() ~ ImGui::End() 사이에서. 바꾸면 바로 적용 · 저장 ──
+    // [접기] → Close, [게임 종료] 확인 → Quit (실제 종료 · 저장은 Game이)
+    enum class SettingsResult { None, Close, Quit };
+    SettingsResult DrawSettingsWindow(DisplaySettings& display, float currentHour);
 
     // ── 모험 일지 창 (큰 책과 따로). ImGui::Begin() ~ ImGui::End() 사이에서. [접기]를 누르면 true ──
     bool DrawJournalWindow(const vc::sim::Camp& camp, CampPanelState& state);
