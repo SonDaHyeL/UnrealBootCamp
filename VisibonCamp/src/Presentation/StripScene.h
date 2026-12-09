@@ -51,6 +51,10 @@ namespace vc::presentation
         // 카메라 (세계 좌표 - m_cameraX = 화면 좌표)
         void ScrollBy(float dx);    // 마우스 휠 (양수 = 오른쪽으로)
         void FocusCampfire();       // 모닥불 쪽으로 돌아가기
+        // 이 모험가를 화면 가운데에 두고 따라간다 (휠 · 모닥불 · StopFollowing으로 풀림). 원정 중이면 그냥 둔다
+        void FollowAdventurer(int index) { m_followAdventurer = index; }
+        void StopFollowing() { m_followAdventurer = -1; }
+        int GetFollowedAdventurer() const { return m_followAdventurer; }
 
         // 스프라이트 불러오기 + 모험가 배치. camp는 세이브 불러오기까지 끝난 상태여야 한다
         void Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, float stripWidth);
@@ -213,6 +217,7 @@ namespace vc::presentation
 
         float m_cameraX = 0.0f;         // 지금 카메라 위치
         float m_cameraTarget = 0.0f;    // 가고 싶은 위치 (휠 · 자동 복귀가 바꾼다)
+        int m_followAdventurer = -1;    // 카메라가 따라가는 모험가 (-1 = 없음)
 
         float m_contentLeft = 0.0f;
         float m_contentRight = 0.0f;

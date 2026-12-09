@@ -48,6 +48,7 @@ namespace vc::presentation
         int contractMercenary = -1;     // 원정 1회 계약할 용병 (모험가 번호)
         int enlistMercenary = -1;       // 정식 동료로 영입할 용병 (모험가 번호)
         int farewellAdventurer = -1;    // 작별할 모험가 (쪽지에서 확인을 받은 뒤)
+        int focusAdventurer = -1;       // 카메라를 이 모험가에게 (큰 책 장비 쪽에서 골랐다)
 
         bool continueAfterEnding = false;   // 엔딩: 계속 키우기
         bool becomeLegend = false;          // 엔딩 · 전설 탭: 전설로 남기기 (확인 후)
@@ -87,6 +88,7 @@ namespace vc::presentation
 
         std::vector<int> openNotes;   // 열린 쪽지 (쪽지 번호 = 시설 번호 또는 AdventurerNoteId, 연 순서)
         int focusNote = -1;           // 다음 프레임에 맨 앞으로 올릴 쪽지
+        int autoNote = -1;            // 큰 책에서 모험가를 골라 저절로 (접힌 채) 연 쪽지. 다른 사람을 고르면 접힌 채면 닫는다
         std::map<int, NoteOptions> noteOptions;   // 쪽지 번호 → 고정 · 접기
     };
 

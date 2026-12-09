@@ -1009,6 +1009,7 @@ namespace vc::app
                 presentation::DrawCampPanel(m_camp, m_panelState, nowSec, MakePortraits(), MakeBuildingArt());
             if (m_panelState.tab != tabBefore) m_audio.Play("note");   // 책갈피(탭) 넘기기 = 쪽지 소리
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
+            if (action.focusAdventurer >= 0) m_scene.FollowAdventurer(action.focusAdventurer);   // 쪽지가 닫히면 멈춘다
             if (action.closePanel)
             {
                 m_panelOpen = false;
@@ -1269,6 +1270,14 @@ namespace vc::app
             });
         // 자리 계산 (따라가기 · 고정 · 화면 밖이면 가장자리 탭)
         m_noteFrames = presentation::LayoutNotes(m_panelState, anchors, layout.width, layout.skyTop);
+
+        // 카메라가 따라가던 모험가의 쪽지가 닫혔으면 (또는 원정을 떠나 닫혔으면) 따라가기를 멈춘다
+        if (const int followed = m_scene.GetFollowedAdventurer(); followed >= 0 &&
+            std::find(m_panelState.openNotes.begin(), m_panelState.openNotes.end(),
+                presentation::AdventurerNoteId(followed)) == m_panelState.openNotes.end())
+        {
+            m_scene.StopFollowing();
+        }
     }
 
     void Game::RememberPopupRects()

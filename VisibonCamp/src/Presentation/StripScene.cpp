@@ -333,6 +333,8 @@ namespace vc::presentation
     {
         if (index < 0 || index >= static_cast<int>(m_views.size())) return;
         const AdventurerView& view = m_views[index];
+        if (m_followAdventurer == index) m_followAdventurer = -1;           // 따라가던 사람이 떠났다
+        else if (m_followAdventurer > index) m_followAdventurer -= 1;      // 뒤 번호는 당겨진다
 
         // 화면에 보이던 사람이면 오른쪽 밖으로 걸어 나가는 그림을 남긴다
         if (view.visual != Visual::Away)
@@ -371,11 +373,13 @@ namespace vc::presentation
     void StripScene::ScrollBy(float dx)
     {
         m_cameraTarget += dx;   // 범위 제한은 Update에서 (캠프 크기를 그때 알 수 있으니까)
+        m_followAdventurer = -1;   // 직접 굴리면 따라가기를 멈춘다
     }
 
     void StripScene::FocusCampfire()
     {
         m_cameraTarget = 0.0f;
+        m_followAdventurer = -1;
     }
 
     void StripScene::Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime)
@@ -624,6 +628,12 @@ namespace vc::presentation
         m_contentRight = contentRight;
         const float minCamera = std::min(0.0f, contentLeft - kEdgeMargin);                   // 왼쪽 끝까지
         const float maxCamera = std::max(0.0f, contentRight + kEdgeMargin - layout.width);   // 오른쪽 끝까지
+        if (m_followAdventurer >= 0 && m_followAdventurer < static_cast<int>(m_views.size()))
+        {
+            const AdventurerView& view = m_views[m_followAdventurer];
+            if (view.visual != Visual::Away)   // 따라가는 사람을 화면 가운데로 (원정 중이면 카메라는 그대로)
+                m_cameraTarget = view.rect.x + view.rect.w * 0.5f - layout.width * 0.5f;
+        }
         m_cameraTarget = std::clamp(m_cameraTarget, minCamera, maxCamera);
         m_cameraX += (m_cameraTarget - m_cameraX) * std::min(1.0f, static_cast<float>(dt) * kCameraFollow);
     }
