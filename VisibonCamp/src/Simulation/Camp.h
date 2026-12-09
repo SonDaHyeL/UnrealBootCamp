@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 #include <cstdint>
+#include <functional>
 
 #include "GameTime.h"
 #include "GameData.h"
@@ -140,6 +141,8 @@ namespace vc::sim {
 		// ── 혼잣말 ──
 		// 이 사람이 지금 할 수 있는 혼잣말 중 하나 (덜 한 것 우선). canWalk = false면 장소가 정해진 것은 빼고. 없으면 -1
 		int PickMonologue(int adventurerIndex, bool canWalk, std::uint32_t random) const;
+		// 그 장소에서 하는 혼잣말만 (모험가를 끌어다 놓았을 때). facility >= 0 = 그 시설, -1 = 모닥불. 없으면 -1
+		int PickMonologueAt(int adventurerIndex, int facility, std::uint32_t random) const;
 		std::string BuildMonologue(int monologueIndex, int adventurerIndex) const;   // {name} 채우기
 		void RecordMonologue(int monologueIndex);                                    // 한 횟수 (저장 안 함, 일지에도 안 남김)
 
@@ -182,6 +185,9 @@ namespace vc::sim {
 
 	private:
 		// ── 도우미 ──
+		// 혼잣말 고르기 공통: allowed가 true인 것 중 이 사람(직업 · 특성)이 할 수 있고 덜 한 것
+		int PickMonologueWhere(int adventurerIndex, std::uint32_t random,
+			const std::function<bool(const MonologueDef&)>& allowed) const;
 		bool IsValidAdventurer(int i) const { return i >= 0 && i < static_cast<int>(m_adventurers.size()); }
 		bool IsValidRegion(int i) const { return i >= 0 && i < static_cast<int>(m_data.regions.size()); }
 		bool IsValidFacility(int i) const { return i >= 0 && i < static_cast<int>(m_data.facilities.size()); }

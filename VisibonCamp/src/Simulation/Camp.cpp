@@ -1260,6 +1260,21 @@ namespace vc::sim
     // ========= 혼잣말 =========
     int Camp::PickMonologue(int adventurerIndex, bool canWalk, std::uint32_t random) const
     {
+        return PickMonologueWhere(adventurerIndex, random,
+            [&](const MonologueDef& def) { return def.place.empty() || canWalk; });
+    }
+
+    int Camp::PickMonologueAt(int adventurerIndex, int facility, std::uint32_t random) const
+    {
+        return PickMonologueWhere(adventurerIndex, random, [&](const MonologueDef& def)
+            {
+                return facility >= 0 ? def.placeFacility == facility : def.place == "campfire";
+            });
+    }
+
+    int Camp::PickMonologueWhere(int adventurerIndex, std::uint32_t random,
+        const std::function<bool(const MonologueDef&)>& allowed) const
+    {
         if (!IsValidAdventurer(adventurerIndex)) return -1;
         const std::string jobId = JobIdOf(adventurerIndex);
 
@@ -1268,7 +1283,7 @@ namespace vc::sim
         for (int i = 0; i < static_cast<int>(m_data.monologues.size()); ++i)
         {
             const MonologueDef& def = m_data.monologues[i];
-            if (!def.place.empty() && !canWalk) continue;
+            if (!allowed(def)) continue;
             if (def.placeFacility >= 0 && !IsBuilt(def.placeFacility)) continue;   // 아직 안 지은 건물
             if (!def.jobs.empty() && std::find(def.jobs.begin(), def.jobs.end(), jobId) == def.jobs.end()) continue;
             if (!def.traits.empty())

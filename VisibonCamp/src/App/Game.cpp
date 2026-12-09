@@ -27,6 +27,7 @@ namespace vc::app
         constexpr int kPanelHeight = 400;       // 기획서: 띠 위로 약 400px
         constexpr float kPanelWidth = 560.0f;
         constexpr float kWheelStepPx = 120.0f;   // 휠 한 칸에 움직이는 거리
+        constexpr float kDragStartPx = 6.0f;     // 모험가를 누른 채 이만큼 움직이면 클릭이 아니라 들어 올리기
         constexpr double kMaxFrameDt = 0.1;     // 숨김 후 복귀 등으로 dt가 튀는 것 방지
         constexpr Uint64 kFullscreenCheckNs = 2 * SDL_NS_PER_SECOND;   // 전체화면 앱 검사 간격 (저전력)
 
@@ -469,6 +470,7 @@ namespace vc::app
             if (m_journalOpen) m_panelState.journalSeenTotal = m_camp.GetJournalTotal();
             m_journalUnread = presentation::CountUnreadJournal(m_camp, m_panelState.journalSeenTotal);
             const SDL_FPoint mouse = GetMouseInWindow();
+            UpdatePress(mouse, appTime);   // 모험가를 누르고 있으면: 클릭인지 끌기인지, 들고 옮기기, 내려놓기
             const SDL_FRect journalButton = JournalButtonRect(layout);
             m_journalHover = SDL_PointInRectFloat(&mouse, &journalButton);
             m_expeditionHover = IsOverExpeditionTab(mouse);
@@ -491,7 +493,7 @@ namespace vc::app
             }
             else
             {
-                m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud, appTime);
+                m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud && !m_press.dragging, appTime);
             }
             UpdateClickThrough(overPanel || overHud, mouse);   // 버튼 · 탭 위에선 클릭을 받는다
 
@@ -632,17 +634,8 @@ namespace vc::app
         }
         else if (hit.kind == StripHit::Kind::Adventurer && hit.canInteract)
         {
-            // 돌아온 모험가 = 주머니 정리, 그 밖엔 그 모험가의 쪽지(장착 · 가방) 열기/닫기
-            if (m_camp.Collect(hit.adventurerIndex))
-            {
-                m_audio.Play("loot", PanForScreenX(point.x));   // 주머니 소리는 그 사람 쪽에서
-            }
-            else
-            {
-                m_panelState.selectedAdventurer = hit.adventurerIndex;   // 큰 책을 열면 이 사람이 골라져 있게
-                presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(hit.adventurerIndex));
-                m_audio.Play("note", PanForScreenX(point.x));
-            }
+            // 누른 순간엔 아직 모른다: 그대로 떼면 클릭(UpdatePress → ClickAdventurer), 끌면 들어 올리기
+            m_press = Press{ true, false, hit.adventurerIndex, point };
         }
         else if (hit.kind == StripHit::Kind::RelicShelf)
         {
@@ -654,6 +647,116 @@ namespace vc::app
             presentation::ToggleNote(m_panelState, hit.facilityIndex);   // 건물 클릭 = 그 건물의 쪽지 열기/닫기
             m_audio.Play("note", PanForScreenX(point.x));
         }
+    }
+
+    void Game::ClickAdventurer(int index, SDL_FPoint point)
+    {
+        // 돌아온 모험가 = 주머니 정리, 그 밖엔 그 모험가의 쪽지(장착 · 가방) 열기/닫기
+        if (m_camp.Collect(index))
+        {
+            m_audio.Play("loot", PanForScreenX(point.x));   // 주머니 소리는 그 사람 쪽에서
+        }
+        else
+        {
+            m_panelState.selectedAdventurer = index;   // 큰 책을 열면 이 사람이 골라져 있게
+            presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(index));
+            m_audio.Play("note", PanForScreenX(point.x));
+        }
+    }
+
+    void Game::UpdatePress(SDL_FPoint mouse, double appTime)
+    {
+        if (!m_press.active) return;
+
+        // 떼었는지는 전역 상태로 본다 (빠른 클릭이면 누르기 · 떼기가 한 프레임 안에 다 지나간다)
+        const bool held = (SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+
+        if (!m_press.dragging)
+        {
+            const float dx = mouse.x - m_press.start.x;
+            const float dy = mouse.y - m_press.start.y;
+            if (held && dx * dx + dy * dy >= kDragStartPx * kDragStartPx && m_scene.BeginCarry(m_press.index, m_press.start))
+            {
+                m_press.dragging = true;
+                m_audio.Play("note", PanForScreenX(mouse.x));
+            }
+        }
+        if (m_press.dragging)
+        {
+            m_scene.MoveCarry(mouse);
+            // 지금 놓으면 할 인터랙션의 대상에 테두리 (가까운 것부터, 실제로 할 수 있는 첫 번째)
+            const int who = m_scene.GetCarried();
+            bool found = false;
+            for (const auto& target : m_scene.GetCarryTargets())
+            {
+                if (who >= 0 && DropInteraction(who, target, appTime, false))
+                {
+                    m_scene.SetDropHighlight(&target);
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) m_scene.SetDropHighlight(nullptr);
+        }
+        if (held) return;
+
+        // 뗐다
+        const Press press = m_press;
+        m_press = Press{};
+        if (!press.dragging)
+        {
+            ClickAdventurer(press.index, press.start);
+            return;
+        }
+
+        // 내려놓기: 놓은 자리에서 가장 가까운 인터랙션부터 해 본다 (못 하는 것은 건너뛴다. 하나도 없으면 그냥 내려놓기)
+        int who = -1;
+        for (const auto& target : m_scene.EndCarry(who))
+        {
+            if (DropInteraction(who, target, appTime, true)) return;
+        }
+    }
+
+    bool Game::DropInteraction(int who, const presentation::StripScene::DropTarget& target, double appTime, bool apply)
+    {
+        using Kind = presentation::StripScene::DropTarget::Kind;
+        const sim::AdventurerState state = m_camp.GetAdventurer(who).state;
+        const bool resting = state == sim::AdventurerState::Resting;   // 가방을 든 사람 · 다친 사람은 이야기하러 가지 않는다
+        const sim::GameData& data = m_camp.GetData();
+
+        switch (target.kind)
+        {
+        case Kind::Adventurer:   // 둘이 대화 (할 이야기가 있고, 둘 다 쉬는 중일 때)
+        {
+            const int partner = target.index;
+            if (!resting || m_camp.GetAdventurer(partner).state != sim::AdventurerState::Resting) return false;
+            const int dialogue = m_camp.PickDialogue(who, partner, apply ? m_rng() : 0u);
+            if (dialogue < 0) return false;
+            if (!apply) return true;
+            m_scene.StartTalk(who, partner, m_camp.BuildDialogue(dialogue, who, partner), data.dialogueLineSec);
+            m_camp.RecordDialogue(dialogue, who, partner);
+            ScheduleNextTalk(appTime);   // 저절로 시작하는 대화는 그만큼 뒤로
+            return true;
+        }
+        case Kind::Building:     // 그 건물을 보고 혼잣말
+        case Kind::Campfire:     // 모닥불을 보고 혼잣말
+        {
+            if (!resting) return false;
+            const bool campfire = target.kind == Kind::Campfire;
+            const int monologue = m_camp.PickMonologueAt(who, campfire ? -1 : target.index, apply ? m_rng() : 0u);
+            if (monologue < 0) return false;
+            if (!apply) return true;
+            m_scene.StartMonologue(who, m_camp.BuildMonologue(monologue, who), campfire ? -1 : target.index,
+                campfire, data.monologueSec, appTime);
+            m_camp.RecordMonologue(monologue);
+            return true;
+        }
+        case Kind::Seat:         // 빈자리에 앉아 쉬기 (다친 사람도)
+            if (!resting && state != sim::AdventurerState::Injured) return false;
+            if (!apply) return true;   // 빈자리인지는 GetCarryTargets가 이미 걸렀다
+            return m_scene.SitOnSeat(who, target.index);
+        }
+        return false;
     }
 
     void Game::SyncPanelHeight()
@@ -710,6 +813,12 @@ namespace vc::app
         // 아무것도 없으면 바탕화면으로. 설정에서 끄면 띠 전체가 클릭을 받는다
         // 목책에서 뒤로 넘긴 클릭: 버튼을 뗄 때까지 투과를 유지한다 (떼는 것도 뒤의 창이 받아야 해서)
         if (m_strip.UpdatePassingClick()) return;
+        // 모험가를 누르고(들고) 있는 동안은 받는다: 빈 곳으로 끌고 가도 떼는 순간을 놓치지 않게
+        if (m_press.active)
+        {
+            m_strip.SetClickThrough(false);
+            return;
+        }
         m_strip.SetClickThrough(m_display.clickThrough && !overPanel && !overScene);
     }
 

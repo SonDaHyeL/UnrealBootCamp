@@ -89,6 +89,8 @@ namespace vc::presentation
         // 110 이상: 모닥불(±48)과 모험가(±48)가 겹치지 않는 거리
         constexpr float kSeatOffsets[] = { -170.0f, -110.0f, 110.0f, 170.0f};
         constexpr int kSeatCount = static_cast<int>(std::size(kSeatOffsets));
+        constexpr SDL_Color kHighlightColor{ 255, 255, 255, 235 };   // 내려놓으면 인터랙션할 대상의 테두리
+        constexpr float kSeatSnap = 30.0f;   // 모험가를 이만큼 안쪽에 내려놓으면 그 자리에 앉힌다 (자리 사이 60px의 절반)
 
         // 모닥불 대화
         constexpr float kTalkHalfGap = 40.0f;          // 마주 선 두 사람의 가운데로부터의 거리 (사이 80px)
@@ -344,6 +346,10 @@ namespace vc::presentation
             if (leaving.sheet) m_departing.push_back(leaving);
         }
 
+        // 들고 있던 사람이면 놓는다 (번호도 당긴다)
+        if (m_carried == index) m_carried = -1;
+        else if (m_carried > index) --m_carried;
+
         // 대화 중이었다면 끝낸다. 뒤 사람들의 번호를 당긴다
         if (m_talk.active && (m_talk.a == index || m_talk.b == index)) m_talk = Talk{};
         if (m_talk.active)
@@ -415,6 +421,14 @@ namespace vc::presentation
             // 모두 같은 범위(모닥불 ± walkRange) 안을 자유롭게 돌아다닌다
             view.walker.minX = layout.fireCenterX - walkRange;
             view.walker.maxX = layout.fireCenterX + walkRange;
+
+            // 들려 있거나 떨어지는 중: 걷기 · 앉기 · 대화 대신 마우스를 따르거나 떨어진다
+            if (i == m_carried && camp.GetAdventurer(i).state == AdventurerState::OnExpedition) m_carried = -1;   // 원정을 떠나면 놓는다
+            if (i == m_carried || view.liftY > 0.0f)
+            {
+                UpdateCarried(view, i == m_carried, dt, appTime);
+                continue;
+            }
             // 원정에서 돌아오거나 새로 온 사람이 설 자리: 모닥불 곁 (모닥불과는 겹치지 않게). 돌아오기 시작하는 순간에만 쓴다
             // (걷는 범위 전체에서 고르면 사람이 많을 때 왼쪽 끝까지 달려가 인사한다)
             float homeX = layout.fireCenterX;
@@ -646,6 +660,176 @@ namespace vc::presentation
         }
     }
 
+    // ───────── 들어 올리기 ─────────
+
+    bool StripScene::BeginCarry(int index, SDL_FPoint point)
+    {
+        if (index < 0 || index >= static_cast<int>(m_views.size())) return false;
+        AdventurerView& view = m_views[index];
+        if (view.visual != Visual::Patrol) return false;   // 원정을 오가는 중엔 안 된다
+
+        // 하던 일은 그만둔다 (대화는 상대도 같이 끝난다)
+        if (IsInTalk(index)) m_talk = Talk{};
+        view.sitting = false;
+        view.seat = -1;
+        view.standing = false;
+        view.hasLookAt = false;
+        view.monologueWalking = false;
+        view.walker.hasTarget = false;
+
+        const SDL_FPoint local = WindowToView(point);
+        m_carryPoint = local;
+        m_grabOffset = SDL_FPoint{ local.x + m_cameraX - view.walker.centerX,
+                                   local.y - (m_layout.fireBottomY - view.liftY) };
+        m_carried = index;
+        return true;
+    }
+
+    void StripScene::MoveCarry(SDL_FPoint point)
+    {
+        m_carryPoint = WindowToView(point);
+    }
+
+    std::vector<StripScene::DropTarget> StripScene::EndCarry(int& outIndex)
+    {
+        outIndex = m_carried;
+        std::vector<DropTarget> targets;
+        if (m_carried < 0) return targets;
+        const int index = m_carried;
+        m_carried = -1;
+
+        m_hasHighlight = false;
+        AdventurerView& view = m_views[index];
+        view.walker.centerX = std::clamp(view.walker.centerX, m_contentLeft, m_contentRight);   // 캠프 밖에 떨어지지 않게
+        return FindDropTargets(index, view.walker.centerX);
+    }
+
+    std::vector<StripScene::DropTarget> StripScene::GetCarryTargets() const
+    {
+        if (m_carried < 0) return {};
+        const float x = std::clamp(m_views[m_carried].walker.centerX, m_contentLeft, m_contentRight);
+        return FindDropTargets(m_carried, x);
+    }
+
+    void StripScene::SetDropHighlight(const DropTarget* target)
+    {
+        m_hasHighlight = (target != nullptr);
+        if (target) m_highlight = *target;
+    }
+
+    bool StripScene::IsHighlighted(DropTarget::Kind kind, int index) const
+    {
+        return m_hasHighlight && m_highlight.kind == kind && m_highlight.index == index;
+    }
+
+    bool StripScene::ObjectHighlighted(const SceneObject& object) const
+    {
+        if (object.kind == SceneObject::Kind::Building) return IsHighlighted(DropTarget::Kind::Building, object.facilityIndex);
+        if (object.kind == SceneObject::Kind::Campfire) return IsHighlighted(DropTarget::Kind::Campfire, -1);
+        return false;
+    }
+
+    std::vector<StripScene::DropTarget> StripScene::FindDropTargets(int index, float x) const
+    {
+        std::vector<DropTarget> targets;
+        const AdventurerView& view = m_views[index];
+        using Kind = DropTarget::Kind;
+
+        // 다른 모험가: 그림 반 칸 안쪽이면 겹친 것으로
+        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
+        {
+            if (i == index || m_views[i].visual != Visual::Patrol || m_views[i].liftY > 0.0f) continue;
+            const float d = std::abs(m_views[i].walker.centerX - x);
+            if (d < kSpriteDrawSize * 0.5f) targets.push_back({ Kind::Adventurer, i, d });
+        }
+
+        // 모닥불 곁 빈자리: 자리 가운데에서 반 칸(자리 사이의 절반) 안쪽
+        for (int seat = 0; seat < kSeatCount; ++seat)
+        {
+            const bool taken = std::any_of(m_views.begin(), m_views.end(),
+                [&](const AdventurerView& v) { return &v != &view && v.seat == seat; });
+            if (taken) continue;
+            const float d = std::abs(m_layout.fireCenterX + kSeatOffsets[seat] - x);
+            if (d < kSeatSnap) targets.push_back({ Kind::Seat, seat, d });
+        }
+
+        // 건물 · 모닥불: 그림이 차지하는 폭 안에 놓았으면
+        for (const SceneObject& object : m_objects)
+        {
+            const bool building = object.kind == SceneObject::Kind::Building;
+            const bool campfire = object.kind == SceneObject::Kind::Campfire;
+            if (!building && !campfire) continue;
+            if (x < object.hitRect.x || x > object.hitRect.x + object.hitRect.w) continue;
+            targets.push_back({ building ? Kind::Building : Kind::Campfire, building ? object.facilityIndex : -1,
+                                std::abs(object.centerX - x) });
+        }
+
+        std::stable_sort(targets.begin(), targets.end(),
+            [](const DropTarget& a, const DropTarget& b) { return a.distance < b.distance; });
+        return targets;
+    }
+
+    bool StripScene::SitOnSeat(int index, int seat)
+    {
+        if (index < 0 || index >= static_cast<int>(m_views.size()) || seat < 0 || seat >= kSeatCount) return false;
+        for (int i = 0; i < static_cast<int>(m_views.size()); ++i)
+        {
+            if (i != index && m_views[i].seat == seat) return false;
+        }
+        AdventurerView& view = m_views[index];
+        if (IsInTalk(index)) m_talk = Talk{};
+        view.standing = false;
+        view.sitting = false;
+        view.monologueWalking = false;
+        view.hasLookAt = false;
+        view.seat = seat;   // 착지하면 이 자리로 걸어가 앉는다 (도착 → 앉기는 평소 쉬기 흐름 그대로)
+        view.walker.WalkTo(m_layout.fireCenterX + kSeatOffsets[seat], view.walker.speed);
+        return true;
+    }
+
+    void StripScene::UpdateCarried(AdventurerView& view, bool carried, double dt, double appTime)
+    {
+        constexpr float kGravity = 2400.0f;   // 떨어지는 가속 (px/s²)
+        const float size = kSpriteDrawSize;
+        if (carried)
+        {
+            view.walker.centerX = m_carryPoint.x + m_cameraX - m_grabOffset.x;
+            const float feetY = m_carryPoint.y - m_grabOffset.y;
+            view.liftY = std::clamp(m_layout.fireBottomY - feetY, 0.0f, m_layout.fireBottomY - size);   // 땅 아래 · 창 위로는 안 나간다
+            view.fallSpeed = 0.0f;
+        }
+        else
+        {
+            view.fallSpeed += kGravity * static_cast<float>(dt);
+            view.liftY -= view.fallSpeed * static_cast<float>(dt);
+            if (view.liftY <= 0.0f)   // 착지
+            {
+                view.liftY = 0.0f;
+                view.fallSpeed = 0.0f;
+                // 내려놓으며 시킨 일(자리 · 혼잣말 · 대화)이 없으면 잠깐 서 있다가 다시 하던 대로
+                const bool hasTask = view.seat >= 0 || view.monologueWalking || view.walker.hasTarget;
+                if (!hasTask)
+                {
+                    view.standing = true;
+                    view.activityUntil = appTime + 1.0;
+                }
+            }
+        }
+
+        // 들린 동안은 서 있는 자세 (애니메이션은 이어서)
+        if (view.pose != vc::sim::SpritePose::Idle)
+        {
+            view.pose = vc::sim::SpritePose::Idle;
+            view.poseTime = 0.0;
+        }
+        else
+        {
+            view.poseTime += dt;
+        }
+
+        view.rect = SDL_FRect{ view.walker.centerX - size * 0.5f, m_layout.fireBottomY - size - view.liftY, size, size };
+    }
+
     // 대화
     std::vector<int> StripScene::GetIdleAdventurers(const vc::sim::Camp& camp, double appTime) const
     {
@@ -654,6 +838,7 @@ namespace vc::presentation
         {
             const AdventurerView& view = m_views[i];
             if (view.visual != Visual::Patrol || view.pendingBubble || IsInTalk(i) || view.monologueWalking) continue;
+            if (i == m_carried || view.liftY > 0.0f) continue;   // 들려 있거나 떨어지는 중
             if (view.bubbleUntil > appTime) continue;   // "다녀왔어요!"가 떠 있으면 대화 말풍선과 겹치므로 제외
             if (camp.GetAdventurer(i).state != AdventurerState::Resting) continue;   // 가방 든 사람은 제외
             idle.push_back(i);
@@ -823,7 +1008,7 @@ namespace vc::presentation
     }
 
     void StripScene::DrawArt(SDL_Renderer* r, const SpriteSheet& sheet, const SceneObject& object,
-        double appTime, const Lighting& light, float fireX) const
+        double appTime, const Lighting& light, float fireX, bool outline) const
     {
         const float s = static_cast<float>(kPixelScale);
         const float screenX = ToScreenX(object.centerX);
@@ -842,7 +1027,27 @@ namespace vc::presentation
         {
             frame += static_cast<int>(std::abs(object.centerX) / 7.0f);   // 횃불마다 박자를 어긋나게 (한꺼번에 깜빡이지 않게)
         }
+        if (outline) sheet.DrawOutline(r, frame, x, y, s, object.flip, kHighlightColor);   // 내려놓으면 여기서 인터랙션
         sheet.Draw(r, frame, x, y, s, object.flip);   // 좌우반전 (성벽 창고 등)
+    }
+
+    void StripScene::DrawSeatMarker(SDL_Renderer* r, float screenX, double appTime) const
+    {
+        // 빈자리 표시: 땅 위 흰 줄 + 그 위에서 까딱이는 아래 화살표
+        const float s = static_cast<float>(kPixelScale);
+        const float ground = m_layout.fireBottomY - 2.0f * s;
+        SDL_SetRenderDrawColor(r, kHighlightColor.r, kHighlightColor.g, kHighlightColor.b, kHighlightColor.a);
+        const SDL_FRect line{ screenX - 6.0f * s, ground, 12.0f * s, s };
+        SDL_RenderFillRect(r, &line);
+
+        const float bob = (std::fmod(appTime, 0.8) < 0.4) ? 0.0f : s;
+        const float top = ground - 14.0f * s + bob;
+        for (int row = 0; row < 3; ++row)   // ▼ (5 → 3 → 1 도트)
+        {
+            const float half = static_cast<float>(2 - row);
+            const SDL_FRect bar{ screenX - (half + 0.5f) * s, top + row * s, (half * 2.0f + 1.0f) * s, s };
+            SDL_RenderFillRect(r, &bar);
+        }
     }
 
     // ───────── 장면 물체 ─────────
@@ -978,10 +1183,11 @@ namespace vc::presentation
 
     void StripScene::UpdateDrawOrder(const vc::sim::Camp& camp)
     {
-        // 층: 0 보통 → 1 대화 중 → 2 가방을 든 사람(클릭 대상). 높을수록 위에 그려진다
+        // 층: 0 보통 → 1 대화 중 → 2 가방을 든 사람(클릭 대상) → 3 들려 있거나 떨어지는 중. 높을수록 위에 그려진다
         auto layerOf = [&](int i)
             {
                 const AdventurerView& view = m_views[i];
+                if (i == m_carried || view.liftY > 0.0f) return 3;
                 if (view.visual == Visual::Patrol && camp.GetAdventurer(i).state == AdventurerState::Returned) return 2;
                 if (m_talk.active && (i == m_talk.a || i == m_talk.b)) return 1;
                 return 0;
@@ -1110,7 +1316,7 @@ namespace vc::presentation
             {
                 if (object.kind == SceneObject::Kind::Campfire) DrawCampfireGlow(r, x, l.fireBottomY, flare);
                 if (object.kind == SceneObject::Kind::Torch) DrawTorchGlow(r, x, l.fireBottomY, light.glow);   // 빛 번짐은 그림 뒤에
-                DrawArt(r, *sheet, object, appTime, light, fireX);
+                DrawArt(r, *sheet, object, appTime, light, fireX, ObjectHighlighted(object));
                 if (object.kind == SceneObject::Kind::RelicShelf)
                 {
                     DrawRelicGems(r, x, l.fireBottomY, relicFound(), appTime, light, fireX);
@@ -1118,7 +1324,15 @@ namespace vc::presentation
                 continue;
             }
 
-            // 없으면 임시 그림
+            // 없으면 임시 그림 (테두리는 차지하는 칸 둘레에 흰 사각형으로)
+            if (ObjectHighlighted(object))
+            {
+                const float s = static_cast<float>(kPixelScale);
+                const SDL_FRect box{ ToScreenX(object.hitRect.x) - s, object.hitRect.y - s,
+                                     object.hitRect.w + 2.0f * s, object.hitRect.h + 2.0f * s };
+                SDL_SetRenderDrawColor(r, kHighlightColor.r, kHighlightColor.g, kHighlightColor.b, kHighlightColor.a);
+                SDL_RenderRect(r, &box);
+            }
             switch (object.kind)
             {
             case SceneObject::Kind::Campfire: DrawPlaceholderCampfire(r, x, l.fireBottomY, appTime, flare); break;
@@ -1135,6 +1349,13 @@ namespace vc::presentation
                 DrawPlaceholderTorch(r, x, l.fireBottomY, appTime, object.centerX * 0.37f);   // 횃불마다 박자를 어긋나게
                 break;
             }
+        }
+
+        // 내려놓으면 앉을 빈자리
+        if (m_hasHighlight && m_highlight.kind == DropTarget::Kind::Seat &&
+            m_highlight.index >= 0 && m_highlight.index < kSeatCount)
+        {
+            DrawSeatMarker(r, ToScreenX(l.fireCenterX + kSeatOffsets[m_highlight.index]), appTime);
         }
 
         // 모험가 + 전리품 가방 (m_drawOrder 순서: 뒤에 있을수록 위에)
@@ -1164,6 +1385,11 @@ namespace vc::presentation
                     frame = static_cast<int>(view.poseTime * fps) % sprite.sheet->GetFrameCount();
                 }
 
+                if (IsHighlighted(DropTarget::Kind::Adventurer, i))   // 내려놓으면 이 사람과 대화
+                {
+                    sprite.sheet->DrawOutline(r, frame, drawX, view.rect.y, static_cast<float>(kPixelScale),
+                        view.walker.IsFacingLeft(), kHighlightColor);
+                }
                 sprite.sheet->Draw(r, frame, drawX, view.rect.y, static_cast<float>(kPixelScale),
                     view.walker.IsFacingLeft());
             }

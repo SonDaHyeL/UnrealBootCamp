@@ -104,6 +104,21 @@ namespace vc::app
         bool IsOverExpeditionTab(SDL_FPoint point) const;   // 원정이 없으면 늘 false
         bool m_expeditionHover = false;
 
+        // ── 모험가 누르기: 그대로 떼면 클릭, 끌면 들어 올려 옮기기 (다른 사람 위에 놓으면 대화) ──
+        struct Press
+        {
+            bool active = false;     // 모험가 위에서 눌렀고 아직 안 뗐다
+            bool dragging = false;   // 끌기 시작해서 들고 있다
+            int index = -1;
+            SDL_FPoint start{};      // 누른 곳 (창 좌표)
+        };
+        Press m_press;
+        void UpdatePress(SDL_FPoint mouse, double appTime);   // 매 프레임
+        void ClickAdventurer(int index, SDL_FPoint point);   // 주머니 정리 또는 쪽지
+        // 내려놓은 사람(who)이 그 대상과 인터랙션 (대화 · 건물/모닥불 혼잣말 · 앉기). 할 수 없으면 false
+        // apply = false면 할 수 있는지만 본다 (들고 있는 동안 테두리 표시용, 아무것도 바꾸지 않음)
+        bool DropInteraction(int who, const presentation::StripScene::DropTarget& target, double appTime, bool apply);
+
         presentation::StripLayout m_layout;     // 마지막 프레임의 배치 (클릭 처리가 쓴다)
         bool m_menuHover = false;               // 마우스가 메뉴 버튼 위에 있나
 

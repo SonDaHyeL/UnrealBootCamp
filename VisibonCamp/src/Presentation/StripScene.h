@@ -88,6 +88,35 @@ namespace vc::presentation
         // placeFacility >= 0: 그 건물 앞으로 / atCampfire: 모닥불 곁으로 걸어가서 말한다. 둘 다 아니면 그 자리에서 바로
         void StartMonologue(int index, std::string text, int placeFacility, bool atCampfire, double showSec, double appTime);
 
+        // ── 모험가 들어 올리기 (끌기). point = 창 좌표 ──
+        // 캠프에 있는 사람만 (원정 중 · 오가는 중은 안 됨). 대화 · 앉기 · 혼잣말은 그만두고 들린 동안 서 있는 자세
+        bool BeginCarry(int index, SDL_FPoint point);
+        void MoveCarry(SDL_FPoint point);
+        // 내려놓으면 할 수 있는 인터랙션 (놓은 자리에서 가까운 순). 실제로 할지 · 무슨 말을 할지는 Game이 정한다
+        struct DropTarget
+        {
+            enum class Kind
+            {
+                Adventurer,   // 다른 모험가와 겹침 → 둘이 대화
+                Building,     // 건물 앞 → 그 건물을 보고 혼잣말
+                Campfire,     // 모닥불 → 불을 보고 혼잣말
+                Seat,         // 모닥불 곁 빈자리 → 앉아 쉬기
+            };
+            Kind kind = Kind::Adventurer;
+            int index = -1;          // 모험가 번호 / 시설 번호 / 자리 번호 (모닥불은 -1)
+            float distance = 0.0f;   // 놓은 곳에서 대상 가운데까지 (세계 px)
+        };
+        // 내려놓는다 (그 자리에서 떨어진다). 놓은 사람 번호를 outIndex로, 할 수 있는 인터랙션을 가까운 순으로
+        std::vector<DropTarget> EndCarry(int& outIndex);
+        bool IsCarrying() const { return m_carried >= 0; }
+        int GetCarried() const { return m_carried; }
+        // 지금 놓으면 할 수 있는 인터랙션 (들고 있는 동안 매 프레임. 대상이 움직여도 그때그때 다시 찾는다)
+        std::vector<DropTarget> GetCarryTargets() const;
+        // 이번에 놓으면 할 인터랙션의 대상에 흰 테두리 (nullptr = 없음)
+        void SetDropHighlight(const DropTarget* target);
+        // 빈자리에 앉힌다 (떨어진 뒤 그 자리로 걸어가 앉는다). 자리가 차 있으면 false
+        bool SitOnSeat(int index, int seat);
+
         // 마우스를 올린 물체의 말풍선 (건물 · 유물 진열대). enabled = false면 끈다 (패널 위 등)
         void UpdateHover(const vc::sim::Camp& camp, SDL_FPoint mouse, bool enabled, double appTime);
         // 오른쪽 위 탭(재화 등) 말풍선: UpdateHover 대신 부른다. anchorRight 왼쪽, centerY에 세로 가운데로 띄운다
@@ -137,6 +166,10 @@ namespace vc::presentation
             double monologueSec = 0.0;
             bool hasLookAt = false;          // 서 있을 때 모닥불 대신 이쪽(lookAtX)을 바라본다 (건물 앞 혼잣말)
             float lookAtX = 0.0f;
+
+            // 들어 올리기: 땅에서 발까지의 높이 (들려 있는 동안 마우스를 따르고, 놓으면 떨어진다)
+            float liftY = 0.0f;
+            float fallSpeed = 0.0f;
         };
 
         // 장면 물체 (Update에서 만든다 → 그리기 · 판정 · 내용 범위가 함께 쓴다)
@@ -165,7 +198,7 @@ namespace vc::presentation
         void LoadObjectArt(SDL_Renderer* renderer, const vc::sim::GameData& data);
         const SpriteSheet* ArtFor(const SceneObject& object) const;   // 이 물체의 그림 (없으면 nullptr)
         void DrawArt(SDL_Renderer* r, const SpriteSheet& sheet, const SceneObject& object,
-            double appTime, const Lighting& light, float fireX) const;
+            double appTime, const Lighting& light, float fireX, bool outline = false) const;
 
         float m_cameraX = 0.0f;         // 지금 카메라 위치
         float m_cameraTarget = 0.0f;    // 가고 싶은 위치 (휠 · 자동 복귀가 바꾼다)
@@ -234,5 +267,17 @@ namespace vc::presentation
         bool IsHoverVisible(double appTime) const;
 
         bool IsInTalk(int index) const { return m_talk.active && (index == m_talk.a || index == m_talk.b); }
+
+        // ── 들어 올리기 ──
+        int m_carried = -1;              // 들고 있는 모험가 (-1 = 없음)
+        SDL_FPoint m_grabOffset{};       // 잡은 곳 - (그림 가운데 x, 발 y). 잡은 자리 그대로 따라오게
+        SDL_FPoint m_carryPoint{};       // 지금 마우스 (장면 화면 좌표)
+        void UpdateCarried(AdventurerView& view, bool carried, double dt, double appTime);
+        std::vector<DropTarget> FindDropTargets(int index, float x) const;   // index 사람을 x에 놓을 때
+        bool m_hasHighlight = false;
+        DropTarget m_highlight;
+        bool IsHighlighted(DropTarget::Kind kind, int index) const;
+        bool ObjectHighlighted(const SceneObject& object) const;   // 건물 · 모닥불
+        void DrawSeatMarker(SDL_Renderer* r, float screenX, double appTime) const;
     };
 }

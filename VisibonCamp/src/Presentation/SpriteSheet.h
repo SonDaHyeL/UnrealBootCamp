@@ -34,8 +34,14 @@ namespace vc::presentation
         // 다음 Draw부터 투명도를 곱한다. 255 = 원래 그대로
         void SetAlpha(Uint8 a) const;
 
+        // 테두리: 그림 모양대로 도트 한 칸 바깥에 color로. 원래 그림보다 "먼저" 그려야 한다 (그림이 안쪽을 덮는다)
+        void DrawOutline(SDL_Renderer* renderer, int frame, float x, float y, float scale, bool flip, SDL_Color color) const;
+
     private:
+        static SDL_Texture* CreateSilhouette(SDL_Renderer* renderer, SDL_Surface* source);   // 보이는 곳 = 흰색
+
         SDL_Texture* m_texture = nullptr;
+        SDL_Texture* m_outline = nullptr;   // 흰 그림자 (DrawOutline)
         int m_frameW = 0;
         int m_frameH = 0;
         int m_frameCount = 0;
