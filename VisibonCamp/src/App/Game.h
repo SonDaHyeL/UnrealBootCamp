@@ -23,6 +23,7 @@
 #include "Presentation/Scene/SkyLayer.h"
 #include "Presentation/Sound/SoundScape.h"
 #include "Presentation/Sound/MusicPlayer.h"
+#include "Presentation/Ui/MusicNotes.h"
 
 #include "Simulation/Camp.h"
 
@@ -104,6 +105,11 @@ namespace vc::app
         platform::Audio m_audio;   // 못 열면 조용히 (게임은 계속)
         presentation::SoundScape m_soundscape;   // 앰비언트: 화면 가운데 기준 거리 · 좌우 · 밤낮
         presentation::MusicPlayer m_music;       // 배경음악: 시간대별 곡, 곡 사이 쉬기, 겹쳐 바꾸기
+        presentation::MusicNotes m_musicNotes;   // 음악이 들리는 동안 플레이 버튼 위로 떠오르는 음표
+        bool m_volumeDragging = false;           // 음량 조절바를 누른 채 끄는 중 (왼쪽 버튼을 떼면 끝)
+        presentation::MusicStatus MakeMusicStatus() const;   // 버튼 줄의 음악 버튼이 보여 줄 상태
+        void HandleMusicButton(presentation::HudButton button);   // [재생/멈춤] [다음 곡] [반복]
+        std::string MusicHoverText(presentation::HudButton button) const;   // 음악 버튼 말풍선 (아니면 빈 문자열)
         presentation::ImGuiLayer m_imgui;
         presentation::StripScene m_scene;
         presentation::ArtDefs m_art;             // 그림 파일 · 색 · 건물 배치 (게임 데이터와 함께 읽는다)

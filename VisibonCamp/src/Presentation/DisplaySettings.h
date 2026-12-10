@@ -46,6 +46,7 @@ namespace vc::presentation {
 		float sfxVolume = 0.7f;
 		float ambientVolume = 0.6f;
 		float musicVolume = 0.4f;
+		bool musicRepeat = false;   // 음악 플레이어 [반복]: 한 곡 반복 (멈춤은 저장하지 않는다: 다시 켜면 나온다)
 
 		bool operator==(const DisplaySettings&) const = default;   // 바뀌었는지 비교 (저장할 때)
 	};

@@ -43,6 +43,7 @@ namespace vc::app
             s.sfxVolume    = j.value("sfxVolume", s.sfxVolume);
             s.ambientVolume = j.value("ambientVolume", s.ambientVolume);
             s.musicVolume  = j.value("musicVolume", s.musicVolume);
+            s.musicRepeat  = j.value("musicRepeat", s.musicRepeat);
         }
         catch (const nlohmann::json::exception& e)   // 값의 타입이 틀림 (손으로 고친 파일 등)
         {
@@ -84,6 +85,7 @@ namespace vc::app
         j["sfxVolume"] = s.sfxVolume;
         j["ambientVolume"] = s.ambientVolume;
         j["musicVolume"] = s.musicVolume;
+        j["musicRepeat"] = s.musicRepeat;
 
         return core::WriteJsonAtomic(path, j);
     }

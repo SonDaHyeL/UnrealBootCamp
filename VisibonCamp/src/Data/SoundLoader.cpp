@@ -64,6 +64,7 @@ namespace vc::data
                 track.file = t.at("file").get<std::string>();
                 track.time = ParseSoundTime(t.value("time", std::string("always")));
                 track.volume = std::clamp(t.value("volume", track.volume), 0.0f, 1.0f);
+                track.title = t.value("title", std::string{});   // 없으면 MusicPlayer가 파일 이름으로
                 def.tracks.push_back(std::move(track));
             }
             return def;

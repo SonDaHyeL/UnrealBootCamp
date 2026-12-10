@@ -299,24 +299,52 @@ namespace vc::app
             // 마우스: 한 번만 계산해서 말풍선과 클릭 통과가 같이 쓴다
             const SDL_FPoint mouse = GetMouseInWindow();
             UpdatePress(mouse, appTime);   // 모험가를 누르고 있으면: 클릭인지 끌기인지, 들고 옮기기, 내려놓기
-            m_hud.Update(layout, m_camp, m_panelState, mouse);   // 버튼 자리 · 안 읽은 일지 · 마우스가 올라간 버튼
+            m_hud.Update(layout, m_camp, m_panelState, mouse, MakeMusicStatus());   // 버튼 자리 · 안 읽은 일지 · 마우스가 올라간 버튼
             const bool overHud = m_hud.IsOverButtons();   // 오른쪽 위 버튼 · 탭들
+            if (m_volumeDragging)
+            {
+                // 음량 조절바 끌기: 왼쪽 버튼을 떼면 끝 (창 밖에서 떼도 알 수 있게 전역 마우스 상태로)
+                const bool held = (SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
+                if (!held || !m_hud.IsVolumeOpen()) m_volumeDragging = false;
+                else m_display.musicVolume = m_hud.VolumeAt(mouse);
+            }
+            {
+                // 음표: 실제로 들리고 음악 줄이 보일 때만 (음소거 · 볼륨 0이면 안 뜬다)
+                // 큰 창이 열려 있으면 음표가 창 아래쪽을 가리니 쉰다 (음악 줄은 그대로)
+                // 진행 바의 지금 자리에서 피어오른다 (진행을 모르면 바 가운데)
+                // 재화 탭을 위로 펼쳤을 때도 (음표가 탭 위로 떠오르지 않게)
+                const bool showNotes = m_hud.IsMusicRowVisible() && !m_hud.AnyWindowOpen() && !m_hud.IsResourcesOpen();
+                const bool audible = !m_display.muted && m_display.masterVolume > 0.0f && m_display.musicVolume > 0.0f &&
+                    showNotes;
+                const SDL_FRect bar = m_hud.GetButtonRect(presentation::HudButton::MusicBar);
+                const float progress = m_music.GetProgress(m_audio);
+                const float headX = bar.x + bar.w * (progress >= 0.0f ? progress : 0.5f);
+                m_musicNotes.Update(dt, audible ? m_music.GetAudibleLevel() : 0.0f, SDL_FPoint{ headX, bar.y });
+                if (!showNotes) m_musicNotes.Clear();
+            }
             const bool overPanel = m_hud.IsOverWindows(mouse, m_camp, m_noteFrames);
             m_overUi = overPanel;   // 다음 프레임의 클릭 · 휠이 쓴다 (ImGui의 WantCaptureMouse는 옛 마우스 위치 기준일 수 있어서)
             sim::Resource hoverResource{};
             float hoverRowX = 0.0f;
             float hoverRowY = 0.0f;
+            const std::string musicHover = overPanel ? std::string{} : MusicHoverText(m_hud.GetHover());
             if (!overPanel && m_hud.ResourceRowAt(mouse, hoverResource, hoverRowX, hoverRowY))
             {
                 // 재화 탭: 올린 줄의 자원 이름과 양
                 m_scene.UpdateHudHover(std::string(sim::GetResourceName(hoverResource)) + " " +
                     std::to_string(m_camp.GetInventory()[hoverResource]), hoverRowX, hoverRowY, appTime);
             }
+            else if (!musicHover.empty())
+            {
+                // 음악 줄: 할 일 + 지금 곡 이름 (음악 줄 왼쪽에: 다른 버튼을 가리지 않게)
+                const SDL_FRect row = m_hud.GetButtonRect(presentation::HudButton::MusicVolume);   // 음악 줄 맨 왼쪽
+                m_scene.UpdateHudHover(musicHover, row.x - 2.0f, row.y + row.h * 0.5f, appTime);
+            }
             else
             {
                 m_scene.UpdateHover(m_camp, mouse, !overPanel && !overHud && !m_press.dragging, appTime);
             }
-            UpdateClickThrough(overPanel || overHud, mouse);   // 버튼 · 탭 위에선 클릭을 받는다
+            UpdateClickThrough(overPanel || overHud || m_volumeDragging, mouse);   // 버튼 · 탭 위에선 클릭을 받는다 (조절바를 끄는 중에도)
 
             Render(world, appTime, nowSec);
 
@@ -359,7 +387,10 @@ namespace vc::app
                     const SDL_FPoint mouse = GetMouseInWindow();
                     ImGui::GetIO().AddMousePosEvent(mouse.x, mouse.y);
                 }
-                m_imgui.ProcessEvent(e);
+                // 버튼 · 음량 조절바 위의 누르기는 ImGui에 안 보낸다 (펼친 조절바가 창 위에 겹칠 수 있어서)
+                const bool onHudButton = e.type == SDL_EVENT_MOUSE_BUTTON_DOWN &&
+                    m_hud.ButtonAt(GetMouseInWindow()) != presentation::HudButton::None;
+                if (!onHudButton) m_imgui.ProcessEvent(e);
             }
 
             switch (e.type)
@@ -386,6 +417,17 @@ namespace vc::app
                 break;
             case SDL_EVENT_MOUSE_WHEEL:
             {
+                // 음량 버튼 · 조절바 위의 휠: 한 칸에 5%씩 (위로 = 크게)
+                const presentation::HudButton overButton = m_hud.ButtonAt(GetMouseInWindow());
+                if (overButton == presentation::HudButton::MusicVolume ||
+                    overButton == presentation::HudButton::MusicVolumeSlider)
+                {
+                    float steps = e.wheel.y;
+                    if (e.wheel.direction == SDL_MOUSEWHEEL_FLIPPED) steps = -steps;
+                    const float volume = m_display.musicVolume + (steps > 0.0f ? 0.05f : steps < 0.0f ? -0.05f : 0.0f);
+                    m_display.musicVolume = std::clamp(std::round(volume * 20.0f) / 20.0f, 0.0f, 1.0f);
+                    break;
+                }
                 if (m_overUi) break;   // 패널 · 쪽지 위의 휠은 ImGui 스크롤
                 // 세로 휠(y)과 가로 휠(x) 둘 다 받는다. 위로 굴리면 왼쪽(시설 쪽)으로
                 float amount = e.wheel.x - e.wheel.y;
@@ -402,8 +444,23 @@ namespace vc::app
     void Game::HandleClick(SDL_FPoint point)
     {
         // 오른쪽 위 버튼 · 탭이 가장 먼저 (모험가 · 쪽지가 겹쳐 있어도 버튼이 이긴다)
-        switch (m_hud.ButtonAt(point))
+        const presentation::HudButton button = m_hud.ButtonAt(point);
+        // 펼친 음량 조절바는 다른 곳을 누르면 접힌다 (누른 것은 그대로 처리)
+        if (m_hud.IsVolumeOpen() && button != presentation::HudButton::MusicVolume &&
+            button != presentation::HudButton::MusicVolumeSlider)
         {
+            m_hud.SetVolumeOpen(false);
+        }
+        switch (button)
+        {
+        case presentation::HudButton::MusicVolume:   // 세로 조절바 펼치기 / 접기
+            m_hud.SetVolumeOpen(!m_hud.IsVolumeOpen());
+            m_audio.Play("note");
+            return;
+        case presentation::HudButton::MusicVolumeSlider:   // 누른 자리로 바로, 그대로 끌면 따라간다 (Run에서)
+            m_volumeDragging = true;
+            m_display.musicVolume = m_hud.VolumeAt(point);
+            return;
         case presentation::HudButton::Menu:     TogglePanel(); return;
         case presentation::HudButton::Settings: ToggleSettings(); return;
         case presentation::HudButton::Journal:  ToggleJournal(); return;
@@ -423,6 +480,13 @@ namespace vc::app
                 if (!m_hud.IsPanelOpen()) TogglePanel();
                 else m_audio.Play("note");   // 열린 책에서 책갈피만 넘긴다
             }
+            return;
+        case presentation::HudButton::MusicPlay:
+        case presentation::HudButton::MusicNext:
+        case presentation::HudButton::MusicRepeat:
+            HandleMusicButton(button);
+            return;
+        case presentation::HudButton::MusicBar:   // 진행 바: 보기만 (클릭은 막는다)
             return;
         case presentation::HudButton::None:
             break;
@@ -584,7 +648,8 @@ namespace vc::app
         // 패널 칸은 늘 열어 둔다 (큰 책 · 쪽지가 없어도). 열고 닫을 때마다 창 높이를 바꾸면
         // 크기가 바뀌는 순간 띠가 깜빡여서. 빈 곳은 투명하고 클릭도 바탕화면으로 통과한다
         // 머리 공간 · 게임 크기만 창 높이를 바꾼다 (설정을 바꿀 때뿐)
-        const int wantPanel = presentation::kHudPanelHeight;
+        // 곡이 있으면 창 칸 아래에 음악 줄 칸을 더한다 (큰 창 → 음악 줄 → 버튼 줄 순으로 붙는다)
+        const int wantPanel = presentation::kHudPanelHeight + (m_music.HasTracks() ? presentation::kMusicRowSpace : 0);
         if (m_strip.GetPanelHeight() != wantPanel) m_strip.SetPanelHeight(wantPanel);
 
         const int wantHeadroom = m_display.headroom ? ScaledPx(kHeadroom) : 0;
@@ -667,6 +732,63 @@ namespace vc::app
         m_audio.SetSfxVolume(m_display.sfxVolume);
         m_audio.SetAmbientVolume(m_display.ambientVolume);
         m_audio.SetMusicVolume(m_display.musicVolume);
+        m_music.SetRepeat(m_display.musicRepeat);
+    }
+
+    // ───────── 음악 플레이어 (버튼 줄) ─────────
+
+    presentation::MusicStatus Game::MakeMusicStatus() const
+    {
+        presentation::MusicStatus status;
+        status.available = m_music.HasTracks();
+        status.paused = m_music.IsPaused();
+        status.repeat = m_display.musicRepeat;
+        status.progress = m_music.GetProgress(m_audio);
+        status.volume = m_display.musicVolume;
+        return status;
+    }
+
+    void Game::HandleMusicButton(presentation::HudButton button)
+    {
+        switch (button)
+        {
+        case presentation::HudButton::MusicPlay:
+            m_music.SetPaused(m_audio, !m_music.IsPaused());
+            if (m_music.IsPaused()) m_musicNotes.Clear();   // 멈추면 떠 있던 음표도 바로 걷는다
+            break;
+        case presentation::HudButton::MusicNext:
+            m_music.Next(m_audio);
+            break;
+        case presentation::HudButton::MusicRepeat:
+            m_display.musicRepeat = !m_display.musicRepeat;   // 설정에 저장된다 (SaveSettingsIfChanged)
+            m_music.SetRepeat(m_display.musicRepeat);
+            break;
+        default:
+            return;
+        }
+        m_audio.Play("note");
+    }
+
+    std::string Game::MusicHoverText(presentation::HudButton button) const
+    {
+        const std::string title = m_music.GetCurrentTitle();
+        switch (button)
+        {
+        case presentation::HudButton::MusicVolume:
+        case presentation::HudButton::MusicVolumeSlider:
+            return "음악 볼륨 " + std::to_string(static_cast<int>(std::lround(m_display.musicVolume * 100.0f))) + "%";
+        case presentation::HudButton::MusicPlay:
+            if (m_music.IsPaused()) return title.empty() ? "재생" : "재생 · " + title;
+            return title.empty() ? "멈춤 (곡 사이 쉬는 중)" : "멈춤 · " + title;
+        case presentation::HudButton::MusicNext:
+            return "다음 곡";
+        case presentation::HudButton::MusicBar:
+            return title.empty() ? "곡 사이 쉬는 중" : title;
+        case presentation::HudButton::MusicRepeat:
+            return m_display.musicRepeat ? "한 곡 반복: 켜짐" : "한 곡 반복: 꺼짐";
+        default:
+            return {};
+        }
     }
 
     float Game::PanForScreenX(float screenX) const
@@ -710,7 +832,7 @@ namespace vc::app
     void Game::SaveSettingsIfChanged(bool force)
     {
         if (m_display == m_savedDisplay) return;
-        if (!force && ImGui::IsAnyItemActive()) return;   // 슬라이더를 끄는 중이면 놓은 뒤에 한 번만
+        if (!force && (ImGui::IsAnyItemActive() || m_volumeDragging)) return;   // 슬라이더 · 음량 조절바를 끄는 중이면 놓은 뒤에 한 번만
 
         if (SaveSettings(m_settingsPath, m_display)) m_savedDisplay = m_display;
         else SDL_Log("[settings] save failed: %s", m_settingsPath.string().c_str());
@@ -780,6 +902,7 @@ namespace vc::app
 
         // 버튼 · 탭: ImGui 밖에서 SDL로 (패널이 닫혀 있어도 ImGui 프레임을 돌리지 않게) · 쪽지보다 위에
         m_hud.DrawButtons(r, m_camp, nowSec);
+        m_musicNotes.Draw(r);   // 음표는 버튼 위, 말풍선 아래
 
         m_imgui.RenderForeground(r);   // 말풍선은 버튼 · 탭보다 위에 (ImGui 프레임이 없었으면 아무것도 안 한다)
         SDL_RenderPresent(r);
@@ -871,6 +994,12 @@ namespace vc::app
 
     void Game::CloseTopWindow()
     {
+        if (m_hud.IsVolumeOpen())   // 펼친 음량 조절바가 가장 위
+        {
+            m_hud.SetVolumeOpen(false);
+            m_volumeDragging = false;
+            return;
+        }
         if (m_camp.IsEndingPending()) return;   // 엔딩은 고를 때까지 닫지 않는다 (Run이 큰 책을 다시 연다)
 
         if (!m_panelState.openNotes.empty())   // 가장 최근에 연 쪽지 (ToggleNote가 끝에 넣는다)

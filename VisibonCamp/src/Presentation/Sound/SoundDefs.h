@@ -53,6 +53,7 @@ namespace vc::presentation
     struct MusicTrackDef
     {
         std::string file;              // assets 기준 경로
+        std::string title;             // 플레이어 말풍선에 보일 곡 이름 (비어 있으면 파일 이름)
         SoundTime time = SoundTime::Always;
         float volume = 1.0f;           // 곡마다 크기 맞추기 (0~1)
     };

@@ -375,6 +375,39 @@ namespace vc::platform
         {
             if (loop.repeat && loop.paused) MIX_PauseTrack(loop.track);
         }
+        // 사용자가 멈춘 음악도 다시 멈춘다
+        for (int i = 0; i < kMusicDeckCount; ++i)
+        {
+            if (m_musicDeckPaused[i] && m_musicDecks[i]) MIX_PauseTrack(m_musicDecks[i]);
+        }
+    }
+
+    void Audio::PauseMusic(int deck)
+    {
+        if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return;
+        if (MIX_TrackPlaying(m_musicDecks[deck])) MIX_PauseTrack(m_musicDecks[deck]);
+        m_musicDeckPaused[deck] = true;
+    }
+
+    float Audio::GetMusicProgress(int deck) const
+    {
+        if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return -1.0f;
+        const int song = m_musicDeckSong[deck];
+        if (song < 0 || song >= static_cast<int>(m_music.size()) || !IsMusicBusy(deck)) return -1.0f;
+        MIX_Track* track = m_musicDecks[deck];
+        const Sint64 durationFrames = MIX_GetAudioDuration(m_music[song]);
+        if (durationFrames <= 0) return -1.0f;   // 길이를 모름 (스트리밍 등)
+        const Sint64 durationMs = MIX_AudioFramesToMS(m_music[song], durationFrames);
+        const Sint64 positionMs = MIX_TrackFramesToMS(track, MIX_GetTrackPlaybackPosition(track));
+        if (durationMs <= 0 || positionMs < 0) return -1.0f;
+        return std::clamp(static_cast<float>(positionMs) / static_cast<float>(durationMs), 0.0f, 1.0f);
+    }
+
+    void Audio::ResumeMusic(int deck)
+    {
+        if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return;
+        m_musicDeckPaused[deck] = false;
+        if (!m_allPaused && MIX_TrackPaused(m_musicDecks[deck])) MIX_ResumeTrack(m_musicDecks[deck]);
     }
 
     int Audio::LoadMusic(const std::string& path)
@@ -404,6 +437,8 @@ namespace vc::platform
         MIX_SetTrackAudio(track, m_music[music]);
         MIX_SetTrackGain(track, 0.0f);   // 크기는 MusicPlayer가 서서히 올린다
         m_musicDeckGain[deck] = 0.0f;
+        m_musicDeckPaused[deck] = false;
+        m_musicDeckSong[deck] = music;
         if (!MIX_PlayTrack(track, 0))
         {
             SDL_Log("[audio] music play failed: %s", SDL_GetError());
@@ -425,6 +460,7 @@ namespace vc::platform
     {
         if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return;
         MIX_StopTrack(m_musicDecks[deck], 0);
+        m_musicDeckPaused[deck] = false;
     }
 
     bool Audio::IsMusicBusy(int deck) const

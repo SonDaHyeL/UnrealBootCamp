@@ -61,7 +61,11 @@ namespace vc::platform
         bool PlayMusic(int deck, int music);                 // 그 덱에서 곡을 처음부터 한 번 (크기 0에서 시작)
         void SetMusicGain(int deck, float gain);             // 0~1, 매 프레임 불러도 됨
         void StopMusic(int deck);
-        bool IsMusicBusy(int deck) const;                    // 아직 곡이 끝나지 않음 (창이 숨어 멈춘 중 포함)
+        bool IsMusicBusy(int deck) const;                    // 아직 곡이 끝나지 않음 (창이 숨어 멈춘 중 · 멈춤 중 포함)
+        // 사용자의 [멈춤]: 그 자리에서 멈췄다가 잇는다. 창을 숨겼다 켜도(ResumeAll) 멈춘 채로 남는다
+        void PauseMusic(int deck);
+        void ResumeMusic(int deck);
+        float GetMusicProgress(int deck) const;              // 그 덱 곡의 진행 0~1 (곡이 없거나 길이를 모르면 -1)
 
         // 버스 볼륨 (0~1). 값이 바뀔 때만 실제로 적용 → 매 프레임 불러도 됨
         void SetMasterVolume(float volume);
@@ -91,6 +95,8 @@ namespace vc::platform
         std::vector<MIX_Audio*> m_music;                        // 곡들 (LoadMusic 순서)
         MIX_Track* m_musicDecks[kMusicDeckCount] = {};
         float m_musicDeckGain[kMusicDeckCount] = { -1.0f, -1.0f };
+        bool m_musicDeckPaused[kMusicDeckCount] = {};           // PauseMusic으로 멈춰 둔 덱
+        int m_musicDeckSong[kMusicDeckCount] = { -1, -1 };      // 덱에 걸린 곡 번호 (진행 바용)
         float m_musicVolume = -1.0f;
 
         static void ApplyPan(MIX_Track* track, float pan);

@@ -108,6 +108,9 @@
     <ClCompile Include="src\Presentation\Ui\ItemIcons.cpp">
       <Filter>src\Presentation\Ui</Filter>
     </ClCompile>
+    <ClCompile Include="src\Presentation\Ui\MusicNotes.cpp">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClCompile>
     <ClCompile Include="src\Presentation\Ui\ImGuiLayer.cpp">
       <Filter>src\Presentation\Ui</Filter>
     </ClCompile>
@@ -225,6 +228,9 @@
       <Filter>src\Presentation\Ui</Filter>
     </ClInclude>
     <ClInclude Include="src\Presentation\Ui\ItemIcons.h">
+      <Filter>src\Presentation\Ui</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Presentation\Ui\MusicNotes.h">
       <Filter>src\Presentation\Ui</Filter>
     </ClInclude>
     <ClInclude Include="src\Presentation\Ui\ImGuiLayer.h">

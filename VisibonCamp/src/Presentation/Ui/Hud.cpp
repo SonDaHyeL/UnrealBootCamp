@@ -1,6 +1,7 @@
 ﻿#include "Presentation/Ui/Hud.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 
 #include <imgui.h>
@@ -51,8 +52,8 @@ namespace vc::presentation
 
         enum class ButtonIcon { Lines, Gear };   // 닫혀 있을 때의 아이콘 (열리면 둘 다 v)
 
-        void DrawMenuButton(SDL_Renderer* r, const SDL_FRect& button, bool open, bool hover,
-            ButtonIcon icon = ButtonIcon::Lines)
+        // 둥근 가죽 버튼 바탕 (메뉴 · 톱니바퀴 · 음악 버튼 공용)
+        void DrawButtonDisc(SDL_Renderer* r, const SDL_FRect& button, bool hover)
         {
             SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
             SDL_SetRenderDrawColor(r, 38, 24, 16, 235);                    // 테두리 (짙은 가죽)
@@ -60,6 +61,179 @@ namespace vc::presentation
             if (hover) SDL_SetRenderDrawColor(r, 124, 82, 50, 245);        // 마우스를 올리면 조금 밝게
             else       SDL_SetRenderDrawColor(r, 96, 62, 38, 235);         // 가죽
             FillDotDisc(r, button, 5.5f);
+        }
+
+        // ── 음악 줄: 메뉴 버튼의 절반 크기 (도트 2px, 지름 11도트 = 22px) ──
+        constexpr float kSmallDot = 2.0f;
+        constexpr int kSmallButtonDots = 11;
+        constexpr float kSmallButtonSize = kSmallDot * kSmallButtonDots;
+        constexpr float kMusicRowGap = 3.0f;     // 음악 줄 안의 사이
+        constexpr float kMusicRowWidth = 225.0f; // 음악 줄 전체 폭 (오른쪽 끝 = 톱니바퀴 오른쪽 끝)
+        constexpr float kVolumeSliderHeight = 90.0f;   // 펼친 음량 조절바 높이
+        constexpr float kVolumeSliderPad = 8.0f;       // 조절바 위아래 끝에서 홈까지
+        constexpr float kMusicRowAbove = 4.0f;   // 버튼 줄과 음악 줄 사이
+
+        void FillSmallDot(SDL_Renderer* r, const SDL_FRect& button, int dx, int dy)
+        {
+            const float cx = button.x + button.w * 0.5f;
+            const float cy = button.y + button.h * 0.5f;
+            const SDL_FRect dot{ cx + (static_cast<float>(dx) - 0.5f) * kSmallDot,
+                cy + (static_cast<float>(dy) - 0.5f) * kSmallDot, kSmallDot, kSmallDot };
+            SDL_RenderFillRect(r, &dot);
+        }
+
+        void FillSmallDisc(SDL_Renderer* r, const SDL_FRect& button, float radius)
+        {
+            const int half = kSmallButtonDots / 2;
+            for (int dy = -half; dy <= half; ++dy)
+                for (int dx = -half; dx <= half; ++dx)
+                    if (static_cast<float>(dx * dx + dy * dy) <= radius * radius) FillSmallDot(r, button, dx, dy);
+        }
+
+        // 7x7 도트 아이콘 ('X' = 칠함), 버튼 가운데
+        using Icon7 = const char* const[7];
+        Icon7 kPlayIcon = {
+            ".X.....",
+            ".XX....",
+            ".XXX...",
+            ".XXXX..",
+            ".XXX...",
+            ".XX....",
+            ".X.....",
+        };
+        Icon7 kPauseIcon = {
+            ".......",
+            ".XX.XX.",
+            ".XX.XX.",
+            ".XX.XX.",
+            ".XX.XX.",
+            ".XX.XX.",
+            ".......",
+        };
+        Icon7 kNextIcon = {
+            "X....X.",
+            "XX...X.",
+            "XXX..X.",
+            "XXXX.X.",
+            "XXX..X.",
+            "XX...X.",
+            "X....X.",
+        };
+        Icon7 kSpeakerIcon = {   // 스피커 + 소리 물결
+            "...X...",
+            "..XX.X.",
+            "XXXX..X",
+            "XXXX..X",
+            "XXXX..X",
+            "..XX.X.",
+            "...X...",
+        };
+        Icon7 kSpeakerOffIcon = {   // 볼륨 0: 물결 대신 x
+            "...X...",
+            "..XX...",
+            "XXXXX.X",
+            "XXXX.X.",
+            "XXXXX.X",
+            "..XX...",
+            "...X...",
+        };
+        Icon7 kRepeatIcon = {   // 위는 오른쪽, 아래는 왼쪽으로 도는 고리
+            "...X...",
+            "XXXXX..",
+            "X..X..X",
+            "X.....X",
+            "X..X..X",
+            "..XXXXX",
+            "...X...",
+        };
+
+        // 음악 버튼: dim = 꺼진 상태 (반복이 꺼져 있을 때 흐리게)
+        void DrawMusicButton(SDL_Renderer* r, const SDL_FRect& button, Icon7& icon, bool hover, bool dim = false)
+        {
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 235);                    // 테두리 (짙은 가죽)
+            FillSmallDisc(r, button, 5.5f);
+            if (hover) SDL_SetRenderDrawColor(r, 124, 82, 50, 245);
+            else       SDL_SetRenderDrawColor(r, 96, 62, 38, 235);
+            FillSmallDisc(r, button, 4.5f);
+
+            if (dim) SDL_SetRenderDrawColor(r, 160, 128, 92, 255);
+            else     SDL_SetRenderDrawColor(r, 240, 220, 170, 255);
+            for (int row = 0; row < 7; ++row)
+                for (int col = 0; col < 7; ++col)
+                    if (icon[row][col] == 'X') FillSmallDot(r, button, col - 3, row - 3);
+        }
+
+        // 음량 조절바의 홈 (위 = 1, 아래 = 0)
+        SDL_FRect VolumeTrack(const SDL_FRect& slider)
+        {
+            const float w = kSmallDot * 4.0f;   // 테두리 포함 8px
+            return SDL_FRect{ std::round(slider.x + (slider.w - w) * 0.5f), slider.y + kVolumeSliderPad,
+                w, slider.h - 2.0f * kVolumeSliderPad };
+        }
+
+        // 펼친 음량 조절바: 가죽 판 + 세로 홈 (아래부터 볼륨만큼 양피지 색) + 가로 손잡이
+        void DrawVolumeSlider(SDL_Renderer* r, const SDL_FRect& slider, float volume, bool hover)
+        {
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 235);
+            SDL_RenderFillRect(r, &slider);
+            const SDL_FRect plate{ slider.x + kSmallDot, slider.y + kSmallDot, slider.w - 2.0f * kSmallDot, slider.h - 2.0f * kSmallDot };
+            if (hover) SDL_SetRenderDrawColor(r, 124, 82, 50, 245);
+            else       SDL_SetRenderDrawColor(r, 96, 62, 38, 235);
+            SDL_RenderFillRect(r, &plate);
+
+            const SDL_FRect track = VolumeTrack(slider);
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 255);
+            SDL_RenderFillRect(r, &track);
+            const SDL_FRect inner{ track.x + kSmallDot, track.y + kSmallDot, track.w - 2.0f * kSmallDot, track.h - 2.0f * kSmallDot };
+            const float filled = std::floor(inner.h * std::clamp(volume, 0.0f, 1.0f) / kSmallDot) * kSmallDot;
+            SDL_SetRenderDrawColor(r, 240, 220, 170, 255);
+            const SDL_FRect fill{ inner.x, inner.y + inner.h - filled, inner.w, filled };
+            SDL_RenderFillRect(r, &fill);
+
+            // 손잡이: 홈보다 양옆으로 한 칸씩 넓은 가로 막대 (테두리 + 양피지)
+            const float knobY = std::round(inner.y + inner.h - filled - kSmallDot);
+            const SDL_FRect knobOutline{ track.x - 2.0f * kSmallDot, knobY - kSmallDot, track.w + 4.0f * kSmallDot, 4.0f * kSmallDot };
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 255);
+            SDL_RenderFillRect(r, &knobOutline);
+            const SDL_FRect knob{ knobOutline.x + kSmallDot, knobOutline.y + kSmallDot, knobOutline.w - 2.0f * kSmallDot, 2.0f * kSmallDot };
+            SDL_SetRenderDrawColor(r, 240, 220, 170, 255);
+            SDL_RenderFillRect(r, &knob);
+        }
+
+        // 진행 바: 가죽 홈 + 양피지 색으로 채운 만큼 + 지금 자리 표시 (progress < 0 = 빈 홈)
+        void DrawMusicBar(SDL_Renderer* r, const SDL_FRect& area, float progress, bool hover)
+        {
+            const float h = kSmallDot * 4.0f;   // 테두리 포함 8px
+            const SDL_FRect outer{ area.x, std::round(area.y + (area.h - h) * 0.5f), area.w, h };
+            const SDL_FRect inner{ outer.x + kSmallDot, outer.y + kSmallDot, outer.w - 2.0f * kSmallDot, outer.h - 2.0f * kSmallDot };
+            SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_BLEND);
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 235);
+            SDL_RenderFillRect(r, &outer);
+            if (hover) SDL_SetRenderDrawColor(r, 124, 82, 50, 245);
+            else       SDL_SetRenderDrawColor(r, 96, 62, 38, 235);
+            SDL_RenderFillRect(r, &inner);
+            if (progress < 0.0f) return;
+
+            // 도트 칸에 맞춰 채운다 (반 칸에 걸쳐 번지지 않게)
+            const float filled = std::floor(inner.w * std::clamp(progress, 0.0f, 1.0f) / kSmallDot) * kSmallDot;
+            SDL_SetRenderDrawColor(r, 240, 220, 170, 255);
+            const SDL_FRect fill{ inner.x, inner.y, filled, inner.h };
+            SDL_RenderFillRect(r, &fill);
+            // 지금 자리: 위아래로 한 칸씩 튀어나온 머리
+            const SDL_FRect head{ inner.x + std::max(0.0f, filled - kSmallDot), outer.y - kSmallDot, kSmallDot, outer.h + 2.0f * kSmallDot };
+            SDL_SetRenderDrawColor(r, 38, 24, 16, 235);
+            const SDL_FRect headOutline{ head.x - kSmallDot, head.y, head.w + 2.0f * kSmallDot, head.h };   // 좌우 테두리
+            SDL_RenderFillRect(r, &headOutline);
+            SDL_SetRenderDrawColor(r, 240, 220, 170, 255);
+            SDL_RenderFillRect(r, &head);
+        }
+
+        void DrawMenuButton(SDL_Renderer* r, const SDL_FRect& button, bool open, bool hover,
+            ButtonIcon icon = ButtonIcon::Lines)
+        {
+            DrawButtonDisc(r, button, hover);
 
             SDL_SetRenderDrawColor(r, 240, 220, 170, 255);                 // 아이콘 (양피지 색)
             if (!open && icon == ButtonIcon::Gear)
@@ -133,7 +307,40 @@ namespace vc::presentation
         b.resources = ResourceTabRect(b.menu.x - kMenuButtonGap, centerY, camp.GetInventory(), m_resourcesOpen);
         b.journal = JournalButtonRect(b.resources.x - kMenuButtonGap, centerY, m_journalUnread);
         b.expedition = ExpeditionTabRect(b.journal.x - kMenuButtonGap, centerY);
+
+        // 음악 줄: 버튼 줄 바로 위, 오른쪽 끝을 톱니바퀴에 맞춘다  [멈춤] [다음 곡] ──진행 바── [반복]
+        if (IsMusicRowVisible())
+        {
+            const float right = b.settings.x + b.settings.w;
+            const float top = b.settings.y - kMusicRowAbove - kSmallButtonSize;
+            const float left = right - kMusicRowWidth;
+            b.musicVolume = SDL_FRect{ left, top, kSmallButtonSize, kSmallButtonSize };
+            if (m_volumeOpen)   // 음량 버튼 바로 위로 펼친다
+                b.musicVolumeSlider = SDL_FRect{ left, top - kMusicRowGap - kVolumeSliderHeight, kSmallButtonSize, kVolumeSliderHeight };
+            b.musicPlay = SDL_FRect{ b.musicVolume.x + kSmallButtonSize + kMusicRowGap, top, kSmallButtonSize, kSmallButtonSize };
+            b.musicNext = SDL_FRect{ b.musicPlay.x + kSmallButtonSize + kMusicRowGap, top, kSmallButtonSize, kSmallButtonSize };
+            b.musicRepeat = SDL_FRect{ right - kSmallButtonSize, top, kSmallButtonSize, kSmallButtonSize };
+            const float barLeft = b.musicNext.x + kSmallButtonSize + kMusicRowGap * 2.0f;
+            const float barRight = b.musicRepeat.x - kMusicRowGap * 2.0f;
+            b.musicBar = SDL_FRect{ barLeft, top, std::max(0.0f, barRight - barLeft), kSmallButtonSize };
+        }
         return b;
+    }
+
+    SDL_FRect Hud::GetButtonRect(HudButton button) const
+    {
+        switch (button)
+        {
+        case HudButton::Menu:        return m_buttons.menu;
+        case HudButton::Settings:    return m_buttons.settings;
+        case HudButton::MusicVolume: return m_buttons.musicVolume;
+        case HudButton::MusicVolumeSlider: return m_buttons.musicVolumeSlider;
+        case HudButton::MusicPlay:   return m_buttons.musicPlay;
+        case HudButton::MusicNext:   return m_buttons.musicNext;
+        case HudButton::MusicBar:    return m_buttons.musicBar;
+        case HudButton::MusicRepeat: return m_buttons.musicRepeat;
+        default:                     return SDL_FRect{};
+        }
     }
 
     SDL_FRect Hud::SettingsRect() const
@@ -169,15 +376,19 @@ namespace vc::presentation
         const float w = kEncounterWidth;
         const float h = kEncounterHeight;
         const float x = std::max(kPanelRightMargin, right - w);
-        const float y = std::max(0.0f, button.y - kJournalGap - h);
+        // 음악 줄이 떠 있으면 그 위로 (일지 버튼 위를 음악 줄이 지나갈 수 있다)
+        const float above = IsMusicRowVisible() ? std::min(button.y, m_buttons.musicPlay.y) : button.y;
+        const float y = std::max(0.0f, above - kJournalGap - h);
         return SDL_FRect{ x, y, w, h };
     }
 
     // ───────── 매 프레임 ─────────
 
-    void Hud::Update(const StripLayout& layout, const vc::sim::Camp& camp, CampPanelState& state, SDL_FPoint mouse)
+    void Hud::Update(const StripLayout& layout, const vc::sim::Camp& camp, CampPanelState& state, SDL_FPoint mouse,
+        const MusicStatus& music)
     {
         m_layout = layout;
+        m_music = music;
         // 일지: 열려 있는 동안 쓰인 줄은 바로 읽은 것으로
         if (m_journalOpen) state.journalSeenTotal = camp.GetJournalTotal();
         m_journalUnread = CountUnreadJournal(camp, state.journalSeenTotal);
@@ -188,13 +399,33 @@ namespace vc::presentation
 
     HudButton Hud::ButtonAt(SDL_FPoint p) const
     {
-        // 메뉴 버튼이 가장 먼저 (모험가 · 쪽지가 겹쳐 있어도 버튼이 이긴다)
+        // 위에 그려진 것부터 (DrawButtons의 반대 순서). 펼친 음량 조절바가 맨 위
+        if (IsVolumeOpen() && Contains(m_buttons.musicVolumeSlider, p)) return HudButton::MusicVolumeSlider;
+        // 메뉴 버튼 · 탭 (모험가 · 쪽지가 겹쳐 있어도 버튼이 이긴다. 위로 펼친 재화 탭은 음악 줄보다 위)
         if (Contains(m_buttons.menu, p)) return HudButton::Menu;
         if (Contains(m_buttons.settings, p)) return HudButton::Settings;
         if (m_hasExpeditions && Contains(m_buttons.expedition, p)) return HudButton::Expedition;
         if (Contains(m_buttons.journal, p)) return HudButton::Journal;
         if (Contains(m_buttons.resources, p)) return HudButton::Resources;
+        if (IsMusicRowVisible())
+        {
+            if (Contains(m_buttons.musicVolume, p)) return HudButton::MusicVolume;
+            if (Contains(m_buttons.musicPlay, p))   return HudButton::MusicPlay;
+            if (Contains(m_buttons.musicNext, p))   return HudButton::MusicNext;
+            if (Contains(m_buttons.musicBar, p))    return HudButton::MusicBar;
+            if (Contains(m_buttons.musicRepeat, p)) return HudButton::MusicRepeat;
+        }
         return HudButton::None;
+    }
+
+    float Hud::VolumeAt(SDL_FPoint p) const
+    {
+        const SDL_FRect track = VolumeTrack(m_buttons.musicVolumeSlider);
+        const float inner = track.h - 2.0f * kSmallDot;
+        if (inner <= 0.0f) return m_music.volume;
+        const float fromBottom = (track.y + track.h - kSmallDot) - p.y;
+        const float v = std::clamp(fromBottom / inner, 0.0f, 1.0f);
+        return std::round(v * 20.0f) / 20.0f;   // 5% 칸으로 (도트 칸과 손잡이가 덜 떨린다)
     }
 
     bool Hud::IsOverWindows(SDL_FPoint mouse, const vc::sim::Camp& camp, const std::vector<PlacedNote>& notes) const
@@ -293,10 +524,23 @@ namespace vc::presentation
     {
         // 그리는 순간의 재화 · 원정으로 다시 잰다 (이번 프레임에 바뀌었을 수 있다)
         const ButtonRects b = MakeButtonRects(camp);
+        // 겹치는 순서 (아래 → 위) = ButtonAt이 판정하는 순서의 반대:
+        // 음악 줄 → 버튼 · 탭 (위로 펼친 재화 탭이 음악 줄을 덮는다) → 펼친 음량 조절바 (맨 위)
+        if (IsMusicRowVisible())
+        {
+            DrawMusicButton(r, b.musicVolume, m_music.volume <= 0.0f ? kSpeakerOffIcon : kSpeakerIcon,
+                m_hover == HudButton::MusicVolume || IsVolumeOpen());
+            DrawMusicButton(r, b.musicPlay, m_music.paused ? kPlayIcon : kPauseIcon, m_hover == HudButton::MusicPlay);
+            DrawMusicButton(r, b.musicNext, kNextIcon, m_hover == HudButton::MusicNext);
+            DrawMusicBar(r, b.musicBar, m_music.progress, m_hover == HudButton::MusicBar);
+            DrawMusicButton(r, b.musicRepeat, kRepeatIcon, m_hover == HudButton::MusicRepeat, !m_music.repeat);
+        }
         DrawMenuButton(r, b.menu, m_panelOpen, m_hover == HudButton::Menu);
         DrawMenuButton(r, b.settings, m_settingsOpen, m_hover == HudButton::Settings, ButtonIcon::Gear);
         DrawResourceTab(r, b.resources, camp.GetInventory(), m_resourcesOpen, m_hover == HudButton::Resources);
         DrawJournalButton(r, b.journal, m_journalUnread, m_journalOpen, m_hover == HudButton::Journal);
         DrawExpeditionTab(r, b.expedition, camp.GetExpeditions(), now, m_hover == HudButton::Expedition);
+        if (IsVolumeOpen())
+            DrawVolumeSlider(r, b.musicVolumeSlider, m_music.volume, m_hover == HudButton::MusicVolumeSlider);
     }
 }
