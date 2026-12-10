@@ -42,6 +42,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="src\App\DevTools.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
     <ClCompile Include="src\App\Game.cpp">
       <Filter>src\App</Filter>
     </ClCompile>
@@ -138,6 +141,9 @@
     <ClCompile Include="src\Simulation\Camp.cpp">
       <Filter>src\Simulation</Filter>
     </ClCompile>
+    <ClCompile Include="src\Simulation\CampDev.cpp">
+      <Filter>src\Simulation</Filter>
+    </ClCompile>
     <ClCompile Include="src\Simulation\CampRelations.cpp">
       <Filter>src\Simulation</Filter>
     </ClCompile>
@@ -155,6 +161,9 @@
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="src\App\DevTools.h">
+      <Filter>src\App</Filter>
+    </ClInclude>
     <ClInclude Include="src\App\Game.h">
       <Filter>src\App</Filter>
     </ClInclude>

@@ -154,6 +154,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="src\App\Game.cpp" />
+    <ClCompile Include="src\App\DevTools.cpp" />
     <ClCompile Include="src\App\MusicLibrary.cpp" />
     <ClCompile Include="src\App\SaveLoad.cpp" />
     <ClCompile Include="src\App\SettingsFile.cpp" />
@@ -185,6 +186,7 @@
     <ClCompile Include="src\Simulation\Inventory.cpp" />
     <ClCompile Include="src\Simulation\KoreanText.cpp" />
     <ClInclude Include="src\App\Game.h" />
+    <ClInclude Include="src\App\DevTools.h" />
     <ClInclude Include="src\App\MusicLibrary.h" />
     <ClInclude Include="src\App\SaveLoad.h" />
     <ClInclude Include="src\App\SettingsFile.h" />
@@ -216,6 +218,7 @@
     <ClInclude Include="src\Simulation\Events.h" />
     <ClInclude Include="src\Simulation\Expedition.h" />
     <ClCompile Include="src\Simulation\Camp.cpp" />
+    <ClCompile Include="src\Simulation\CampDev.cpp" />
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\Platform\StripWindow.cpp" />
     <ClCompile Include="src\Platform\TrayIcon.cpp" />

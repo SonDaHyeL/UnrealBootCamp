@@ -31,6 +31,8 @@
 
 #include "Simulation/Camp.h"
 
+#include "App/DevTools.h"   // 시연 · 테스트용 (test/dev-tools 브랜치)
+
 namespace vc::app
 {
     class Game
@@ -82,6 +84,7 @@ namespace vc::app
 
         // ── 오른쪽 위 버튼 · 탭과 그 창들 (큰 책 · 설정 · 일지 · 만남) ──
         presentation::Hud m_hud;
+        DevTools m_devTools;   // F9 · 트레이 [개발자 도구]
         void TogglePanel();      // 큰 책 열기/닫기 + 소리
         void ToggleSettings();   // 설정 창 열기/닫기 + 소리
         void ToggleJournal();    // 일지 창 열기/닫기 + 소리 (열 때 맨 아래부터)
@@ -163,7 +166,7 @@ namespace vc::app
         void PlaceNotes(const presentation::StripLayout& layout);   // 열린 쪽지의 이번 프레임 자리
         bool AnyUiOpen() const
         {
-            return m_hud.AnyWindowOpen() || !m_panelState.openNotes.empty() || HasEncounter();
+            return m_hud.AnyWindowOpen() || !m_panelState.openNotes.empty() || HasEncounter() || m_devTools.IsOpen();
         }
         bool HasEncounter() const { return !m_camp.GetWanderers().empty(); }   // 원정에서 만난 사람 → 알림창
         const presentation::PanelArt& RefreshPanelArt();   // 얼굴 · 건물 그림을 이번 프레임 것으로 채워 돌려준다
