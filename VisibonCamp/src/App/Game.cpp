@@ -172,7 +172,8 @@ namespace vc::app
         if (m_audio.Init()) LoadSounds(m_audio, m_soundscape, m_music);   // 실패해도 게임은 계속 (소리만 안 난다)
         m_imgui.Init(m_strip.GetWindow(), m_strip.GetRenderer());
         m_scene.Init(m_strip.GetRenderer(), m_camp, m_art, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
-        LoadItemIcons();
+        m_itemIcons.Load(m_strip.GetRenderer(), m_camp.GetData(), m_art);
+        m_panelArt.items = m_itemIcons.GetAll();
         m_background.LoadArt(m_strip.GetRenderer());   // 원경 그림 (없으면 실루엣)
 
         m_startNs = SDL_GetTicksNS();
@@ -202,6 +203,7 @@ namespace vc::app
             m_worldTarget = nullptr;
         }
         m_panelArt = {};   // 그림 텍스처가 지워지기 전에 놓는다
+        m_itemIcons.Destroy();
         m_scene.Destroy();
         m_background.Destroy();
         m_imgui.Shutdown();
@@ -851,26 +853,13 @@ namespace vc::app
         // 모험가가 처음 상태로 돌아갔으니 장면도 처음부터 (그림을 다시 읽는 건 이때 한 번뿐)
         m_panelState = presentation::CampPanelState{};   // 열린 쪽지도 함께 닫힌다
         m_noteFrames.clear();
-        m_panelArt = {};   // 그림 텍스처가 지워지기 전에 놓는다
+        // 얼굴 · 건물 그림은 장면 것이라 장면을 지우기 전에 놓는다 (RefreshPanelArt가 매 프레임 다시 채운다)
+        // 아이템 아이콘은 m_itemIcons 것이라 그대로 둔다 (데이터가 같으니 다시 읽을 필요 없음)
+        m_panelArt.faces.clear();
+        m_panelArt.jobFaces.clear();
+        m_panelArt.buildings.clear();
         m_scene.Destroy();
         m_scene.Init(m_strip.GetRenderer(), m_camp, m_art, static_cast<float>(m_strip.GetWidth()) / m_display.gameScale);
-        LoadItemIcons();
-    }
-
-    void Game::LoadItemIcons()
-    {
-        // 장비 · 전리품 그림 (id → 그림). 그림이 없는 것은 넣지 않는다 → 글자 아이콘
-        // 장면의 그림 번호: [0, 장비 수) = 장비, 그 뒤 = 전리품
-        m_panelArt.items.clear();
-        const sim::GameData& data = m_camp.GetData();
-        const int equipCount = static_cast<int>(data.equipment.size());
-        const int total = equipCount + static_cast<int>(data.lootItems.size());
-        for (int i = 0; i < total; ++i)
-        {
-            presentation::Portrait p;
-            if (!m_scene.GetEquipmentIcon(i, p.texture, p.src)) continue;
-            m_panelArt.items.emplace(i < equipCount ? data.equipment[i].id : data.lootItems[i - equipCount].id, p);
-        }
     }
 
     void Game::ToggleSettings()

@@ -129,7 +129,7 @@ namespace vc::sim {
 		bool Craft(int equipmentIndex);                          // 만들어서 창고에
 		bool Equip(int adventurerIndex, int equipmentIndex);     // 창고 → 장착 (끼던 것은 창고로). 내부에서 MoveItem
 		bool Unequip(int adventurerIndex, int slotIndex);        // 장착 → 창고. 내부에서 MoveItem
-		int GetEquipmentStock(int equipmentIndex) const;         // 창고에 몇 개 (모든 칸 합계)
+		int GetStorageCount(int item) const;                     // 창고에 이 칸 아이템(장비 · 전리품)이 몇 개 (모든 칸 합계)
 		Stats GetEffectiveStats(int adventurerIndex) const;      // 기본 + 장비 + 특성 (0 아래로는 안 내려감)
 
 		// ── 특성 ──

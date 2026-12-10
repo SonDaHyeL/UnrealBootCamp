@@ -1,6 +1,8 @@
 #pragma once
 // 아이템 칸: 캠프 창고 · 모험가 가방 · 장착 칸이 모두 "칸"이고, 칸 사이 이동은 Camp::MoveItem 하나로 한다.
 // 아이템 번호: 장비 = GameData::equipment 번호, 전리품 = kLootItemBase + GameData::lootItems 번호
+// 칸 · 전리품 재료(EquipmentDef::itemCost) · 주울 거리(LootDrop)는 모두 이 번호를 쓴다.
+// 전리품 번호(lootItems 순서)와 오가는 건 GameData(IsLootItem · GetLootItem · FindLootItem)에서만
 
 namespace vc::sim
 {

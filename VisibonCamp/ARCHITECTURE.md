@@ -38,6 +38,7 @@ Core          Paths · SaveFile                    JSON 파일 읽기 · 쓰기,
 - **Data는 SDL을 쓰지 않는다.** 그래서 로그도 직접 남기지 않고, 경고를 목록이나 오류 문자열로 돌려주면 App이 `SDL_Log`로 남겨요.
 - **Presentation의 하위 폴더(Scene · Ui · Sound)는 서로 include하지 않는다.** 공통으로 필요한 건 `Presentation/` 바로 아래(`RenderConstants.h`, `DisplaySettings.h`, `ArtDefs.h`)에 둬요. 서로 이어 주는 건 App(`Game`)이 해요.
 - **모험가를 프레임 너머까지 기억할 땐 id로.** `Camp`의 목록 번호는 누가 빠지면(용병이 떠남 · 작별) 당겨져요. 그래서 패널 상태 · 쪽지 번호 · 누르고 있는 사람은 `AdventurerId`로 들고 있다가 `Camp::FindAdventurer`로 번호를 구해요. 장면은 `StripScene::SyncAdventurers`가 매 프레임 id로 그림 목록을 맞춰요. 그 프레임 안에서 바로 쓰고 버리는 것(`PanelAction`, `Camp` 함수 인자)은 번호 그대로예요.
+- **아이템은 칸 아이템 번호 하나로.** 장비 = 장비 번호, 전리품 = `kLootItemBase` + 전리품 번호 (`Simulation/Item.h`). 창고 · 가방 칸, 전리품 재료(`EquipmentDef::itemCost`), 주울 거리(`LootDrop`)가 모두 이 번호예요. 전리품 번호로 바꾸는 건 `GameData`(`GetLootItem` · `FindLootItem`)만 해요. 세이브와 아이콘 표(`Ui/ItemIcons`)는 문자열 id로 찾아요.
 - **화면은 캠프를 직접 바꾸지 않는다.** 패널에서 누른 것은 `PanelAction`으로 돌려주고, `Game`이 프레임을 다 그린 뒤에 `Camp`에 적용해요 (아래 "한 프레임").
 
 ## 폴더 안내

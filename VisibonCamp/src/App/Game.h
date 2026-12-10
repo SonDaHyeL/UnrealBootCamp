@@ -15,6 +15,7 @@
 
 #include "Presentation/Ui/Panel/CampPanel.h"
 #include "Presentation/Ui/Hud.h"
+#include "Presentation/Ui/ItemIcons.h"
 #include "Presentation/Ui/ImGuiLayer.h"
 #include "Presentation/Scene/StripScene.h"
 #include "Presentation/Scene/BackgroundLayer.h"
@@ -116,7 +117,8 @@ namespace vc::app
         presentation::SkyLayer m_sky;                 // 머리 공간: 해 · 달 · 새
         sim::Camp m_camp;
         presentation::CampPanelState m_panelState;
-        presentation::PanelArt m_panelArt;   // 패널이 빌려 쓰는 장면 그림 (장면을 지우기 전에 비운다)
+        presentation::ItemIcons m_itemIcons;  // 장비 · 전리품 아이콘 (Init에서 한 번. 텍스처 주인)
+        presentation::PanelArt m_panelArt;   // 패널이 빌려 쓰는 그림: 얼굴 · 건물 = 장면, 아이템 = m_itemIcons (주인보다 먼저 비운다)
         std::filesystem::path m_savePath;
 
         bool m_sdlReady = false;      // SDL_Init 성공 (→ SDL_Quit 필요)
@@ -145,7 +147,6 @@ namespace vc::app
             return m_hud.AnyWindowOpen() || !m_panelState.openNotes.empty() || HasEncounter();
         }
         bool HasEncounter() const { return !m_camp.GetWanderers().empty(); }   // 원정에서 만난 사람 → 알림창
-        void LoadItemIcons();                              // 장면이 불러온 장비 · 전리품 그림 → m_panelArt.items (장면 Init 뒤에)
         const presentation::PanelArt& RefreshPanelArt();   // 얼굴 · 건물 그림을 이번 프레임 것으로 채워 돌려준다
 
         std::vector<presentation::PlacedNote> m_noteFrames;   // 매 프레임 다시 계산

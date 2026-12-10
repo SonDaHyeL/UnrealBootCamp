@@ -200,7 +200,7 @@ namespace vc::presentation::panel
         bool DrawEquipmentCard(const Camp& camp, const PanelArt& art, int equipmentIndex, float width, bool selected, PanelAction& action)
         {
             const EquipmentDef& def = camp.GetData().equipment[equipmentIndex];
-            const int stock = camp.GetEquipmentStock(equipmentIndex);
+            const int stock = camp.GetStorageCount(equipmentIndex);   // 장비의 칸 아이템 번호 = 장비 번호
             const int wearers = CountWearers(camp, equipmentIndex);
             const float spacing = ImGui::GetStyle().ItemSpacing.x;
             const float buttonsW = SmallButtonWidth("제작");
@@ -284,7 +284,7 @@ namespace vc::presentation::panel
         {
             constexpr float kBigIcon = 64.0f;
             const EquipmentDef& def = camp.GetData().equipment[equipmentIndex];
-            const int stock = camp.GetEquipmentStock(equipmentIndex);
+            const int stock = camp.GetStorageCount(equipmentIndex);   // 장비의 칸 아이템 번호 = 장비 번호
             const int wearers = CountWearers(camp, equipmentIndex);
             ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -333,12 +333,12 @@ namespace vc::presentation::panel
             {
                 ChipFlow flow(right);
                 CostChips(flow, def.cost, camp.GetInventory());
-                for (const auto& [loot, need] : def.itemCost)   // 전리품 재료 (창고에 있는 것만 센다)
+                for (const auto& [item, need] : def.itemCost)   // 전리품 재료 (창고에 있는 것만 센다)
                 {
-                    const LootItemDef& item = camp.GetData().lootItems[loot];
-                    const int have = camp.GetEquipmentStock(kLootItemBase + loot);
-                    if (flow.Add(item.name + " " + std::to_string(need), have < need ? InkChip(kRed) : InkChip(ImGui::ColorConvertU32ToFloat4(TierColor(item.rarity)))))
-                        ImGui::SetTooltip("%s: 창고에 %d / 필요 %d", item.name.c_str(), have, need);
+                    const LootItemDef& loot = camp.GetData().GetLootItem(item);
+                    const int have = camp.GetStorageCount(item);
+                    if (flow.Add(loot.name + " " + std::to_string(need), have < need ? InkChip(kRed) : InkChip(ImGui::ColorConvertU32ToFloat4(TierColor(loot.rarity)))))
+                        ImGui::SetTooltip("%s: 창고에 %d / 필요 %d", loot.name.c_str(), have, need);
                 }
             }
             const char* blocked = CraftBlockReason(camp, equipmentIndex);

@@ -433,7 +433,7 @@ namespace vc::sim
         std::mt19937_64 rng(expedition.seed ^ 0xC2B2AE3D27D4EB4Full);
         std::uniform_int_distribution<int> percent(1, 100);
         const int chance = m_data.lootRules.findChancePercent;
-        std::vector<int> found;   // 전리품 번호
+        std::vector<int> found;   // 칸 아이템 번호 (LootDrop::item)
         for (const EventResult& r : results)
         {
             if (static_cast<int>(found.size()) >= m_data.lootRules.maxPerExpedition) break;
@@ -453,9 +453,8 @@ namespace vc::sim
         // 넣기: 든 사람 가방 (같은 종류 → 빈 칸) → 창고 → 그래도 없으면 두고 온다
         std::vector<std::string> names;
         int lost = 0;
-        for (int loot : found)
+        for (int item : found)
         {
-            const int item = kLootItemBase + loot;
             bool placed = false;
             if (carrier >= 0)
             {
@@ -482,7 +481,7 @@ namespace vc::sim
                     placed = true;
                 }
             }
-            if (placed) names.push_back(m_data.lootItems[loot].name);
+            if (placed) names.push_back(m_data.GetLootItem(item).name);
             else ++lost;
         }
         m_dirty = true;
@@ -1203,12 +1202,12 @@ namespace vc::sim
         }
         return WithPenalty(total, 0);   // 0 아래로는 안 내려가게만
     }
-    int Camp::GetEquipmentStock(int equipmentIndex) const
+    int Camp::GetStorageCount(int item) const
     {
         int total = 0;
         for (const ItemStack& stack : m_storage)
         {
-            if (stack.item == equipmentIndex && !stack.IsEmpty()) total += stack.count;
+            if (stack.item == item && !stack.IsEmpty()) total += stack.count;
         }
         return total;
     }
@@ -1216,9 +1215,9 @@ namespace vc::sim
     bool Camp::HasCraftItems(int equipmentIndex) const
     {
         if (!IsValidEquipment(equipmentIndex)) return false;
-        for (const auto& [loot, count] : m_data.equipment[equipmentIndex].itemCost)
+        for (const auto& [item, count] : m_data.equipment[equipmentIndex].itemCost)
         {
-            if (GetEquipmentStock(kLootItemBase + loot) < count) return false;   // 창고에 있는 것만
+            if (GetStorageCount(item) < count) return false;   // 창고에 있는 것만
         }
         return true;
     }
@@ -1237,10 +1236,10 @@ namespace vc::sim
         const EquipmentDef& def = m_data.equipment[equipmentIndex];
         m_inventory.Subtract(def.cost);
         std::string used = def.cost.Describe();
-        for (const auto& [loot, count] : def.itemCost)   // 전리품 재료: 덜 찬 칸부터 꺼낸다
+        for (const auto& [item, count] : def.itemCost)   // 전리품 재료: 덜 찬 칸부터 꺼낸다
         {
-            RemoveFromStorage(kLootItemBase + loot, count);
-            used += ", " + m_data.lootItems[loot].name + " " + std::to_string(count);
+            RemoveFromStorage(item, count);
+            used += ", " + m_data.GetLootItem(item).name + " " + std::to_string(count);
         }
         ItemStack& slot = m_storage[FindStorageSlotFor(equipmentIndex)];
         slot.item = equipmentIndex;

@@ -1024,12 +1024,11 @@ namespace vc::presentation::panel
                     if (count > 1) flow.Add(std::to_string(count) + "개 금화 " + std::to_string(loot.price * count), PlainChip());
                 }
                 std::string uses;
-                const int lootIndex = item - kLootItemBase;
                 for (const EquipmentDef& e : defs)
                 {
-                    for (const auto& [l, n] : e.itemCost)
+                    for (const auto& [material, n] : e.itemCost)   // 재료도 칸 아이템 번호
                     {
-                        if (l == lootIndex) { uses += (uses.empty() ? "" : ", ") + e.name; break; }
+                        if (material == item) { uses += (uses.empty() ? "" : ", ") + e.name; break; }
                     }
                 }
                 if (!uses.empty())

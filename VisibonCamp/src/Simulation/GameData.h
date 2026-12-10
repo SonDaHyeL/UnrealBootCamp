@@ -92,7 +92,7 @@ namespace vc::sim
         ResourceBag cost;
         Stats bonus{ 0, 0, 0, 0 };    // Stats의 기본값은 1. 그러므로 0으로 명시해야 한다
         std::string description;      // 제작 탭 상세에 흘러가는 설명 (없으면 빈 글)
-        // 자원 말고 더 드는 전리품 아이템 (전리품 번호, 개수). 창고에 있는 것만 쓴다
+        // 자원 말고 더 드는 전리품 (칸 아이템 번호 = kLootItemBase + 전리품 번호, 개수). 창고에 있는 것만 쓴다
         std::vector<std::pair<int, int>> itemCost;
         int sellPrice = 0;            // 하나 팔 때 받는 금화 (equipment.json "sellPrice", 없으면 제작비 금화의 절반)
     };
@@ -110,7 +110,7 @@ namespace vc::sim
     // 지역에서 주울 수 있는 것 하나 (weight = 뽑힐 비중)
     struct LootDrop
     {
-        int item = -1;       // 전리품 번호
+        int item = -1;       // 칸 아이템 번호 (kLootItemBase + 전리품 번호)
         int weight = 1;
     };
 
@@ -368,8 +368,13 @@ namespace vc::sim
         int FindItem(const std::string& id) const
         {
             if (const int e = FindEquipmentIndex(id); e >= 0) return e;
-            if (const int l = FindLootIndex(id); l >= 0) return kLootItemBase + l;
-            return -1;
+            return FindLootItem(id);
+        }
+        // 전리품 id → 칸 아이템 번호 (장비는 찾지 않는다). 없으면 -1. 전리품 재료 · 주울 거리는 이 번호로 들고 있다
+        int FindLootItem(const std::string& id) const
+        {
+            const int l = FindLootIndex(id);
+            return l >= 0 ? kLootItemBase + l : -1;
         }
         int FindTraitIndex(const std::string& id) const { return FindIndexById(traits, id); }
     };

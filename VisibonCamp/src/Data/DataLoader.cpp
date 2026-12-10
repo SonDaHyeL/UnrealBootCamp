@@ -322,7 +322,7 @@ namespace vc::data
                 if (region < 0) throw std::runtime_error("전리품 drops의 지역을 찾을 수 없음: " + regionId);
                 for (const auto& [itemId, weight] : list.items())
                 {
-                    const int item = data.FindLootIndex(itemId);
+                    const int item = data.FindLootItem(itemId);   // 칸 아이템 번호로 (줍자마자 칸에 넣으니까)
                     if (item < 0) throw std::runtime_error("전리품 drops의 아이템을 찾을 수 없음: " + itemId);
                     data.regionDrops[region].push_back(LootDrop{ item, std::max(1, weight.get<int>()) });
                 }
@@ -347,7 +347,7 @@ namespace vc::data
                 const json itemCost = qj.value("items", json::object());   // 임시값이 아니게 (위 drops와 같은 이유)
                 for (const auto& [itemId, count] : itemCost.items())   // 전리품 재료
                 {
-                    const int item = data.FindLootIndex(itemId);
+                    const int item = data.FindLootItem(itemId);   // 칸 아이템 번호로 (창고 칸과 바로 비교한다)
                     if (item < 0) throw std::runtime_error("장비 " + def.id + "의 재료 아이템을 찾을 수 없음: " + itemId);
                     def.itemCost.emplace_back(item, std::max(1, count.get<int>()));
                 }

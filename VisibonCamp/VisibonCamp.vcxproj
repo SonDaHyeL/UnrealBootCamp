@@ -175,6 +175,7 @@
     <ClCompile Include="src\Presentation\Sound\MusicPlayer.cpp" />
     <ClCompile Include="src\Presentation\Ui\ResourceTab.cpp" />
     <ClCompile Include="src\Presentation\Ui\Hud.cpp" />
+    <ClCompile Include="src\Presentation\Ui\ItemIcons.cpp" />
     <ClCompile Include="src\Presentation\Scene\StripScene.cpp" />
     <ClCompile Include="src\Simulation\CampSave.cpp" />
     <ClCompile Include="src\Simulation\CampRelations.cpp" />
@@ -204,6 +205,7 @@
     <ClInclude Include="src\Presentation\Sound\MusicPlayer.h" />
     <ClInclude Include="src\Presentation\Ui\ResourceTab.h" />
     <ClInclude Include="src\Presentation\Ui\Hud.h" />
+    <ClInclude Include="src\Presentation\Ui\ItemIcons.h" />
     <ClInclude Include="src\Presentation\ArtDefs.h" />
     <ClInclude Include="src\Presentation\Scene\StripScene.h" />
     <ClInclude Include="src\Simulation\Camp.h" />

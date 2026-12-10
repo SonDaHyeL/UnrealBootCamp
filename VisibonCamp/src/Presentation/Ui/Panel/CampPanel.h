@@ -119,7 +119,7 @@ namespace vc::presentation
         SDL_Color tint{ 255, 255, 255, 255 };   // 곱할 색
     };
 
-    // 패널이 쓰는 그림 묶음 (장면이 불러온 텍스처를 빌려 쓴다 → 텍스처가 그대로인 동안 유효)
+    // 패널이 쓰는 그림 묶음 (빌려 쓴다 → 텍스처가 그대로인 동안 유효). 얼굴 · 건물 = 장면, items = ItemIcons
     struct PanelArt
     {
         std::vector<Portrait> faces;      // [모험가 번호] = 얼굴
