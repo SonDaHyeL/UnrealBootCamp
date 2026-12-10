@@ -258,6 +258,12 @@
     <None Include="vcpkg.json" />
     <None Include="vcpkg-configuration.json" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="VisibonCamp.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="assets\logo\visibon.ico" />
+  </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <Import Project="$(_VisibonVcpkgMsbuildDir)vcpkg.targets" Condition="'$(VcpkgTargetsImported)' != 'true' And Exists('$(_VisibonVcpkgMsbuildDir)vcpkg.targets')" />
   <ImportGroup Label="ExtensionTargets">

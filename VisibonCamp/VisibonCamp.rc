@@ -1,0 +1,4 @@
+// Visibon Camp - exe resources (keep this file ASCII: rc.exe reads it with the system code page)
+// The first ICON in the exe is what Explorer, the taskbar and shortcuts show.
+
+1 ICON "assets\\logo\\visibon.ico"
