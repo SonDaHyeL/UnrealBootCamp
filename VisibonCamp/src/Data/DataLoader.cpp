@@ -66,6 +66,14 @@ namespace vc::data
             return *j;
         }
 
+        // 목록 끝에 추가. id가 겹치면 불러오기 실패 (세이브는 id로 저장하므로, 겹치면 엉뚱한 것으로 읽힌다)
+        template <typename T>
+        void AddUnique(std::vector<T>& list, T def, const char* what)
+        {
+            if (FindIndexById(list, def.id) >= 0) throw std::runtime_error(std::string(what) + " id가 겹침: " + def.id);
+            list.push_back(std::move(def));
+        }
+
         // 관계 단계: "friend" 같은 id, 또는 예전처럼 숫자 (낯선 사이 = 0 기준으로 센다) → relationLevels 번호
         int ParseRelationLevel(const GameData& data, const json& v, const std::string& what)
         {
@@ -149,7 +157,7 @@ namespace vc::data
                 r.isBoss = rj.value("boss", false);
                 r.minPartySize = rj.value("minPartySize", 1);
                 r.fixedEvents = rj.value("fixedEvents", std::vector<std::string>{});
-                data.regions.push_back(r);
+                AddUnique(data.regions, r, "지역");
             }
 
             // ── 이벤트 ──
@@ -177,7 +185,7 @@ namespace vc::data
                     }
                 }
                 def.partyCheck = ej.value("partyCheck", false);
-                data.events.push_back(def);
+                AddUnique(data.events, def, "이벤트");
             }
 
             // 지역이 지정된 이벤트만 센다 (모든 지역 공통 이벤트는 특징이 아니므로)
@@ -207,7 +215,7 @@ namespace vc::data
                 {
                     throw std::runtime_error("유물 " + def.id + "의 chance는 1~100");
                 }
-                data.relics.push_back(def);   // 다 채운 뒤에
+                AddUnique(data.relics, def, "유물");   // 다 채운 뒤에
             }
 
             // ── 캠프 단계 (시설보다 먼저: 시설의 requiredStage를 검사하려고) ──
@@ -221,7 +229,7 @@ namespace vc::data
                 def.upgradeCost = ParseBag(sj.value("upgradeCost", json::object()));
                 def.maxAdventurers = sj.value("maxAdventurers", 4);
                 if (def.maxAdventurers < 1) throw std::runtime_error("캠프 단계 " + def.id + "의 maxAdventurers는 1 이상");
-                data.campStages.push_back(def);
+                AddUnique(data.campStages, def, "캠프 단계");
             }
             if (data.campStages.empty()) throw std::runtime_error("캠프 단계가 하나도 없음");
 
@@ -282,7 +290,7 @@ namespace vc::data
                     def.upgrades.push_back(level);
                 }
 
-                data.facilities.push_back(def);   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
+                AddUnique(data.facilities, def, "시설");   // 다 채운 "뒤에" 마지막으로 (지난번 스프라이트 버그 방지!)
                 art.facilities.push_back(facilityArt);
             }
 
@@ -298,7 +306,7 @@ namespace vc::data
                 art.lootIcons.push_back(lj.value("icon", def.id));   // 그림 파일 이름 (없으면 id)
                 def.rarity = std::clamp(lj.value("rarity", 1), 1, 3);
                 def.price = std::max(0, lj.value("price", 1));
-                data.lootItems.push_back(def);
+                AddUnique(data.lootItems, def, "전리품");
             }
             if (const json rules = loot.value("rules", json::object()); !rules.empty())
             {
@@ -343,7 +351,16 @@ namespace vc::data
                     if (item < 0) throw std::runtime_error("장비 " + def.id + "의 재료 아이템을 찾을 수 없음: " + itemId);
                     def.itemCost.emplace_back(item, std::max(1, count.get<int>()));
                 }
-                data.equipment.push_back(def);   // 다 채운 뒤에 마지막으로
+                AddUnique(data.equipment, def, "장비");   // 다 채운 뒤에 마지막으로
+            }
+            // 칸의 아이템은 장비 · 전리품이 한 번호 체계를 나눠 쓰고, 세이브에는 id로 남는다 → 서로 겹치면 안 된다
+            for (const EquipmentDef& e : data.equipment)
+            {
+                if (data.FindLootIndex(e.id) >= 0) throw std::runtime_error("장비와 전리품의 id가 겹침: " + e.id);
+            }
+            if (static_cast<int>(data.equipment.size()) >= kLootItemBase)   // 장비 번호가 전리품 번호 칸까지 오면 구분이 안 된다
+            {
+                throw std::runtime_error("장비가 너무 많음 (" + std::to_string(kLootItemBase) + "개 미만)");
             }
 
             // ── 관계 ──
@@ -558,7 +575,7 @@ namespace vc::data
                 }
                 if (def.lines.empty()) throw std::runtime_error("대화 " + def.id + "에 대사가 없음");
 
-                data.dialogues.push_back(def);   // 다 채운 뒤에
+                AddUnique(data.dialogues, def, "대화");   // 다 채운 뒤에
             }
 
             // ── 혼잣말 (시설 · 직업 · 특성 다음: place · jobs · traits 검사) ──
@@ -595,7 +612,7 @@ namespace vc::data
                 {
                     if (data.FindTraitIndex(traitId) < 0) throw std::runtime_error("혼잣말 " + def.id + "의 traits에 없는 특성: " + traitId);
                 }
-                data.monologues.push_back(def);
+                AddUnique(data.monologues, def, "혼잣말");
             }
 
             // ── 전설 (불씨 · 특전) ──
@@ -624,7 +641,7 @@ namespace vc::data
                 {
                     throw std::runtime_error("특전 " + def.id + "의 costPerLevel · maxLevel은 1 이상");
                 }
-                data.perks.push_back(def);   // 다 채운 뒤에
+                AddUnique(data.perks, def, "전설 특전");   // 다 채운 뒤에
             }
 
             // 지역 검사 + 보스 사건 연결 (지역 · 사건 · 캠프 단계를 다 읽은 뒤라야 할 수 있다)

@@ -25,7 +25,11 @@ namespace vc::platform
 
     std::filesystem::path GetSavePath()
     {
+#ifdef _DEBUG
+        return GetPrefFolder() / "save.debug.json";   // 개발용 45배속 세이브는 따로 (Release 세이브와 섞이지 않게)
+#else
         return GetPrefFolder() / "save.json";
+#endif
     }
 
     std::filesystem::path GetSettingsPath()

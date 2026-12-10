@@ -78,6 +78,7 @@ namespace vc::app
         void TogglePanel();      // 큰 책 열기/닫기 + 소리
         void ToggleSettings();   // 설정 창 열기/닫기 + 소리
         void ToggleJournal();    // 일지 창 열기/닫기 + 소리 (열 때 맨 아래부터)
+        void CloseTopWindow();   // ESC: 위에 떠 있는 것 하나만 닫는다 (쪽지 → 설정 → 일지 → 큰 책). 게임은 끄지 않는다
 
         // ── 모험가 누르기: 그대로 떼면 클릭, 끌면 들어 올려 옮기기 (다른 사람 위에 놓으면 대화) ──
         struct Press

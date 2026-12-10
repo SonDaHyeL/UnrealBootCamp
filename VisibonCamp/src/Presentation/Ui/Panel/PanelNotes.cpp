@@ -734,6 +734,11 @@ namespace vc::presentation
         if (state.selectedAdventurer == index) state.selectedAdventurer = 0;
         else state.selectedAdventurer = shift(state.selectedAdventurer);
 
+        // 가방 다중 선택: 떠난 사람 것이면 지우고, 뒤 사람이면 번호를 당긴다 (안 그러면 다른 사람의 가방이 골라진다)
+        if (state.bagSelectOwner == index) { state.bagSelectOwner = -1; state.bagSelectMask = 0; }
+        else state.bagSelectOwner = shift(state.bagSelectOwner);
+        state.hoverPartyMember = -1;   // 매 프레임 다시 채워진다
+
         std::erase(state.party, index);
         for (int& member : state.party) member = shift(member);
 

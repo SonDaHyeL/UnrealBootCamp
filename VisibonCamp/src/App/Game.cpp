@@ -378,7 +378,8 @@ namespace vc::app
                 m_running = false;
                 break;
             case SDL_EVENT_KEY_DOWN:
-                if (e.key.key == SDLK_ESCAPE) m_running = false;
+                // ESC = 창 하나 닫기 (종료는 설정 창의 [게임 종료] · 트레이 메뉴에서만). 누르고 있어도 한 번만
+                if (e.key.key == SDLK_ESCAPE && !e.key.repeat) CloseTopWindow();
                 break;
                 // 모니터 구성 · 해상도 · 작업 표시줄이 바뀌면 다시 하단에 붙인다
             case SDL_EVENT_DISPLAY_ADDED:
@@ -865,7 +866,22 @@ namespace vc::app
     void Game::ToggleSettings()
     {
         m_hud.SetSettingsOpen(!m_hud.IsSettingsOpen());
+        if (!m_hud.IsSettingsOpen()) m_panelState.confirmQuit = false;   // 다시 열 때 "정말 종료?" 줄이 남아 있지 않게
         m_audio.Play(m_hud.IsSettingsOpen() ? "book_open" : "book_close");
+    }
+
+    void Game::CloseTopWindow()
+    {
+        if (m_camp.IsEndingPending()) return;   // 엔딩은 고를 때까지 닫지 않는다 (Run이 큰 책을 다시 연다)
+
+        if (!m_panelState.openNotes.empty())   // 가장 최근에 연 쪽지 (ToggleNote가 끝에 넣는다)
+        {
+            m_panelState.openNotes.pop_back();   // 옵션 · 따라가기는 PlaceNotes · LayoutNotes가 정리
+            m_audio.Play("note");
+        }
+        else if (m_hud.IsSettingsOpen()) ToggleSettings();
+        else if (m_hud.IsJournalOpen())  ToggleJournal();
+        else if (m_hud.IsPanelOpen())    TogglePanel();
     }
 
     void Game::ToggleJournal()

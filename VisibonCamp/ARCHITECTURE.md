@@ -93,7 +93,7 @@ src/
 | 게임 정의 (직업 · 지역 · 이벤트 · 시설 · 장비 …) | `assets/data/*.json` | `data::LoadGameData` → `GameData` + `ArtDefs`. 틀리면 게임을 시작하지 않는다 |
 | 소리 목록 | `assets/data/sounds.json` | `data::LoadSoundDefs` → `SoundDefs`. 틀린 항목만 빼고 계속 |
 | 그림 · 소리 · 글꼴 | `assets/sprites` · `sounds` · `fonts` | exe 옆에 `assets`가 있으면 그것, 없으면 프로젝트 원본 (`ResolveAssetRoot`) |
-| 세이브 | `%APPDATA%\Visibon\VisibonCamp\save.json` | `Camp::ToJson` · `LoadFromJson` (`CampSave.cpp`), 불러오기는 `app::LoadCampOrBackup` |
+| 세이브 | `%APPDATA%\Visibon\VisibonCamp\save.json` (Debug 빌드는 45배속이라 `save.debug.json`으로 따로) | `Camp::ToJson` · `LoadFromJson` (`CampSave.cpp`), 불러오기는 `app::LoadCampOrBackup` |
 | 설정 | `%APPDATA%\Visibon\VisibonCamp\settings.json` | `app::LoadSettings` · `SaveSettings` |
 
 ### 세이브
