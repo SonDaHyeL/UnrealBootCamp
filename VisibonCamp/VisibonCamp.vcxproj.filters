@@ -310,4 +310,10 @@
     <None Include="assets\data\legacy.json" />
     <None Include="assets\data\relics.json" />
   </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="VisibonCamp.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <Image Include="assets\logo\visibon.ico" />
+  </ItemGroup>
 </Project>
