@@ -65,4 +65,27 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 Filename: "{app}\VisibonCamp 조작법.txt"; Description: "조작법 보기"; Flags: shellexec nowait postinstall skipifsilent unchecked
 
-; 세이브(%APPDATA%\Visibon\VisibonCamp)는 삭제할 때 지우지 않는다
+[Code]
+// 세이브(%APPDATA%\Visibon\VisibonCamp)는 기본으로 남긴다 (다시 설치하면 이어서 하게).
+// 화면이 있는 제거일 때만 마지막에 물어보고, [예]를 고르면 지운다. 기본 버튼은 [아니요] (실수로 지우지 않게)
+// 화면 없는 자동 제거(/SILENT, /VERYSILENT)는 묻지 않고 남긴다.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  SaveDir, CompanyDir: String;
+begin
+  if (CurUninstallStep <> usPostUninstall) or UninstallSilent() then Exit;
+
+  SaveDir := ExpandConstant('{userappdata}\Visibon\VisibonCamp');
+  if not DirExists(SaveDir) then Exit;
+
+  if MsgBox('게임 진행(세이브)과 설정도 지울까요?' + #13#10#13#10 +
+            '[예]   모두 지워요. 되돌릴 수 없어요.' + #13#10 +
+            '[아니요]   남겨 둬요. 다시 설치하면 이어서 할 수 있어요.' + #13#10#13#10 +
+            SaveDir,
+            mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+  begin
+    DelTree(SaveDir, True, True, True);
+    CompanyDir := ExpandConstant('{userappdata}\Visibon');
+    RemoveDir(CompanyDir);   // 비어 있을 때만 지워진다 (다른 Visibon 게임 폴더가 있으면 그대로)
+  end;
+end;
