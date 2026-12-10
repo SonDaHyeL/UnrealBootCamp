@@ -72,6 +72,9 @@
     <ClCompile Include="src\Platform\AppPaths.cpp">
       <Filter>src\Platform</Filter>
     </ClCompile>
+    <ClCompile Include="src\Platform\SingleInstance.cpp">
+      <Filter>src\Platform</Filter>
+    </ClCompile>
     <ClCompile Include="src\Platform\Audio.cpp">
       <Filter>src\Platform</Filter>
     </ClCompile>
@@ -180,6 +183,9 @@
       <Filter>src\Data</Filter>
     </ClInclude>
     <ClInclude Include="src\Platform\AppPaths.h">
+      <Filter>src\Platform</Filter>
+    </ClInclude>
+    <ClInclude Include="src\Platform\SingleInstance.h">
       <Filter>src\Platform</Filter>
     </ClInclude>
     <ClInclude Include="src\Platform\Audio.h">

@@ -160,6 +160,7 @@
     <ClCompile Include="src\App\SaveLoad.cpp" />
     <ClCompile Include="src\App\SettingsFile.cpp" />
     <ClCompile Include="src\Platform\AppPaths.cpp" />
+    <ClCompile Include="src\Platform\SingleInstance.cpp" />
     <ClCompile Include="src\Platform\Audio.cpp" />
     <ClCompile Include="src\Core\Paths.cpp" />
     <ClCompile Include="src\Core\SaveFile.cpp" />
@@ -191,6 +192,7 @@
     <ClInclude Include="src\App\SaveLoad.h" />
     <ClInclude Include="src\App\SettingsFile.h" />
     <ClInclude Include="src\Platform\AppPaths.h" />
+    <ClInclude Include="src\Platform\SingleInstance.h" />
     <ClInclude Include="src\Platform\Audio.h" />
     <ClInclude Include="src\Core\Paths.h" />
     <ClInclude Include="src\Core\SaveFile.h" />

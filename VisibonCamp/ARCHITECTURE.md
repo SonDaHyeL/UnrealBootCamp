@@ -24,7 +24,7 @@ Core          Paths · SaveFile                    JSON 파일 읽기 · 쓰기,
 | `Core/` | JSON 파일 읽기 · 원자적 쓰기, UTF-8 경로 | 표준 라이브러리, nlohmann-json |
 | `Simulation/` | 캠프 · 모험가 · 원정 · 아이템 · 관계 · 세이브 형식. 시각은 유닉스 초라 게임을 꺼도 흐른다 | Core, nlohmann-json (세이브 형식) |
 | `Data/` | json 파일을 읽어 `GameData` · `ArtDefs` · `SoundDefs`를 채운다 | Core, Simulation, Presentation의 정의 헤더 두 개 (아래 참고) |
-| `Platform/` | 투명 띠 창, 트레이 아이콘, SDL3_mixer 소리, 세이브 · 설정 · assets 경로 | SDL, Win32, Core |
+| `Platform/` | 투명 띠 창, 트레이 아이콘, SDL3_mixer 소리, 세이브 · 설정 · assets 경로, 중복 실행 막기 | SDL, Win32, Core |
 | `Presentation/` | 장면 그리기, HUD · 패널 UI, 앰비언트 · 배경음악 | Simulation (읽기), Platform, Core |
 | `App/` | 초기화 · 메인 루프 · 정리, 세이브 불러오기, 설정 파일 | 전부 |
 
@@ -49,7 +49,7 @@ src/
   App/            Game (흐름) · SaveLoad (세이브 불러오기 · 백업) · SettingsFile (settings.json)
   Core/           Paths · SaveFile (ReadJson · WriteJsonAtomic)
   Data/           DataLoader (게임 데이터 + 그림 정의) · SoundLoader (sounds.json)
-  Platform/       StripWindow · TrayIcon · Audio · AppPaths
+  Platform/       StripWindow · TrayIcon · Audio · AppPaths · SingleInstance
   Simulation/     Camp (+ CampSave · CampRelations) · GameData · Adventurer · Expedition · Events
                   Inventory · Item · GameTime · Random · KoreanText
   Presentation/
