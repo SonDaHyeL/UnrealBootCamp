@@ -58,7 +58,95 @@ namespace vc::presentation::panel
         // ─────────────────────────── 설정 창 내용 ───────────────────────────
         // 바꾸면 바로 적용되고 settings.json에 저장된다 (Game이 바뀐 것을 보고 저장)
 
-        void DrawDisplayPage(DisplaySettings& display, float currentHour)
+        // UTF-8 문자열을 고정 크기 칸에 (넘치면 글자 중간에서 자르지 않게 앞 글자까지만)
+        template <std::size_t N>
+        void CopyUtf8(std::array<char, N>& out, const std::string& text)
+        {
+            std::size_t n = std::min(text.size(), N - 1);
+            while (n > 0 && n < text.size() && (static_cast<unsigned char>(text[n]) & 0xC0) == 0x80) --n;   // 이어지는 바이트면 한 글자 앞으로
+            std::copy_n(text.begin(), n, out.begin());
+            out[n] = '\0';
+        }
+
+        // 음악 목록: 기본 (캠프 음악) 또는 내 폴더. 고르면 Game이 그 목록으로 바꾼다
+        void DrawMusicListPage(DisplaySettings& display, CampPanelState& state)
+        {
+            ImGui::SeparatorText("음악 목록");
+            const int count = static_cast<int>(display.musicFolders.size());
+            if (display.musicFolder >= count) display.musicFolder = -1;
+            const char* const kDefaultName = "기본 (캠프 음악)";
+            const char* preview = display.musicFolder < 0 ? kDefaultName : display.musicFolders[display.musicFolder].name.c_str();
+
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::BeginCombo("##musicList", preview))
+            {
+                if (ImGui::Selectable(kDefaultName, display.musicFolder < 0)) display.musicFolder = -1;
+                for (int i = 0; i < count; ++i)
+                {
+                    ImGui::PushID(i);
+                    if (ImGui::Selectable(display.musicFolders[i].name.c_str(), display.musicFolder == i)) display.musicFolder = i;
+                    ImGui::SetItemTooltip("%s", display.musicFolders[i].path.c_str());
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            if (!state.musicNote.empty())
+            {
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", state.musicNote.c_str());
+                ImGui::PopStyleColor();
+            }
+
+            // 고른 폴더: 별명 바꾸기 · 경로 · 목록에서 빼기
+            const int selected = display.musicFolder;
+            if (selected >= 0)
+            {
+                MusicFolder& folder = display.musicFolders[selected];
+                if (state.musicNameFor != selected)   // 다른 폴더를 골랐으면 입력칸을 그 별명으로
+                {
+                    CopyUtf8(state.musicNameBuf, folder.name);
+                    state.musicNameFor = selected;
+                    state.confirmDeleteMusicFolder = false;
+                }
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize("별명").x - ImGui::GetStyle().ItemInnerSpacing.x);
+                if (ImGui::InputText("별명", state.musicNameBuf.data(), state.musicNameBuf.size()) && state.musicNameBuf[0] != '\0')
+                {
+                    folder.name = state.musicNameBuf.data();   // 비우면 그대로 둔다 (이름 없는 목록이 되지 않게)
+                }
+                ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+                ImGui::TextWrapped("%s", folder.path.c_str());
+                ImGui::PopStyleColor();
+            }
+            else
+            {
+                state.musicNameFor = -1;
+            }
+
+            if (ImGui::Button("폴더 추가")) state.pickMusicFolder = true;
+            ImGui::SetItemTooltip("내 컴퓨터의 음악 폴더를 고릅니다 (mp3 · ogg · wav, 하위 폴더 포함)");
+            if (selected >= 0)
+            {
+                ImGui::SameLine();
+                if (!state.confirmDeleteMusicFolder)
+                {
+                    if (ImGui::Button("목록에서 빼기")) state.confirmDeleteMusicFolder = true;
+                }
+                else
+                {
+                    if (ImGui::Button("빼기"))   // 폴더 · 파일은 그대로, 목록에서만 뺀다
+                    {
+                        display.musicFolders.erase(display.musicFolders.begin() + selected);
+                        display.musicFolder = -1;
+                        state.confirmDeleteMusicFolder = false;
+                        state.musicNameFor = -2;
+                    }
+                    ImGui::SameLine();
+                    if (ImGui::Button("취소")) state.confirmDeleteMusicFolder = false;
+                }
+            }
+        }
+
+        void DrawDisplayPage(DisplaySettings& display, CampPanelState& state, float currentHour)
         {
             ImGui::SeparatorText("창");
             // 게임 크기: [-] 1.5x [+] (kGameScales 안에서 한 칸씩. 끝에 닿으면 그쪽 버튼은 흐리게)
@@ -103,6 +191,8 @@ namespace vc::presentation::panel
             volumeSlider("주변 소리", display.ambientVolume);
             ImGui::EndDisabled();
 
+            DrawMusicListPage(display, state);
+
             ImGui::SeparatorText("배경");
             ImGui::Checkbox("조명", &display.lighting);
             ImGui::Checkbox("하늘", &display.sky);
@@ -146,7 +236,7 @@ namespace vc::presentation
         }
 
         ImGui::BeginChild("settings", ImVec2(0.0f, 0.0f));
-        DrawDisplayPage(display, currentHour);
+        DrawDisplayPage(display, state, currentHour);
 
         // 게임 종료 (잘못 누르지 않게 한 번 더 묻는다. 진행은 종료할 때 저장된다)
         ImGui::SeparatorText("게임");

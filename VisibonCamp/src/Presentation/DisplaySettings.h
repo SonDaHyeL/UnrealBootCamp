@@ -3,8 +3,18 @@
 // 설정 (게임 상태가 아니라 "어떻게 보여 줄지"). 패널의 "설정" 탭에서 바꾼다.
 // settings.json에 따로 저장된다 (세이브를 지우거나 전설로 남겨도 설정은 그대로) → App/SettingsFile
 
+#include <string>
+#include <vector>
+
 namespace vc::presentation {
 	constexpr float kMinOpacity = 0.5f;   // 기획서: 투명도 50~100%
+
+	// 내 음악 폴더 하나 (설정 창의 음악 목록에서 고른다)
+	struct MusicFolder {
+		std::string name;   // 별명 (목록에 보이는 이름)
+		std::string path;   // 폴더 경로 (UTF-8)
+		bool operator==(const MusicFolder&) const = default;
+	};
 
 	// 게임 크기 (띠 · 캐릭터 · 건물을 통째로 키우거나 줄인다. 1.0 = 도트 하나 3px). 큰 책 · 버튼 · 글자는 그대로
 	constexpr float kGameScales[] = { 0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f };
@@ -47,6 +57,8 @@ namespace vc::presentation {
 		float ambientVolume = 0.6f;
 		float musicVolume = 0.4f;
 		bool musicRepeat = false;   // 음악 플레이어 [반복]: 한 곡 반복 (멈춤은 저장하지 않는다: 다시 켜면 나온다)
+		std::vector<MusicFolder> musicFolders;   // 내 음악 폴더들
+		int musicFolder = -1;                    // 지금 트는 목록: -1 = 기본 (캠프 음악), 그 밖 = musicFolders 번호
 
 		bool operator==(const DisplaySettings&) const = default;   // 바뀌었는지 비교 (저장할 때)
 	};

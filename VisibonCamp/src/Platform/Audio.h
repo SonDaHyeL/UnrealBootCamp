@@ -57,7 +57,8 @@ namespace vc::platform
 
         // ── 배경음악: 덱(deck) 두 개로 곡을 겹쳐 바꾼다 (크로스페이드). 언제 무엇을 틀지는 MusicPlayer가 정한다 ──
         static constexpr int kMusicDeckCount = 2;
-        int LoadMusic(const std::string& path);              // 반환 = 곡 번호, 파일이 없거나 실패하면 -1
+        int LoadMusic(const std::string& path);              // 반환 = 곡 번호, 파일이 없거나 실패하면 -1 (path = UTF-8 전체 경로)
+        void UnloadMusic(int music);                         // 곡을 닫는다 (그 곡을 틀던 덱은 멈춘다). 번호는 다음 LoadMusic이 다시 쓴다
         bool PlayMusic(int deck, int music);                 // 그 덱에서 곡을 처음부터 한 번 (크기 0에서 시작)
         void SetMusicGain(int deck, float gain);             // 0~1, 매 프레임 불러도 됨
         void StopMusic(int deck);

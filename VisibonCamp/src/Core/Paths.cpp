@@ -8,6 +8,12 @@ namespace vc::core
         return std::filesystem::path(reinterpret_cast<const char8_t*>(utf8.c_str()));
     }
 
+    std::string PathToUtf8(const std::filesystem::path& path)
+    {
+        const std::u8string s = path.u8string();
+        return std::string(s.begin(), s.end());
+    }
+
     namespace
     {
         std::string& AssetRootStorage()

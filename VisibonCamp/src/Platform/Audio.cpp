@@ -393,7 +393,7 @@ namespace vc::platform
     {
         if (!m_mixer || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return -1.0f;
         const int song = m_musicDeckSong[deck];
-        if (song < 0 || song >= static_cast<int>(m_music.size()) || !IsMusicBusy(deck)) return -1.0f;
+        if (song < 0 || song >= static_cast<int>(m_music.size()) || !m_music[song] || !IsMusicBusy(deck)) return -1.0f;
         MIX_Track* track = m_musicDecks[deck];
         const Sint64 durationFrames = MIX_GetAudioDuration(m_music[song]);
         if (durationFrames <= 0) return -1.0f;   // 길이를 모름 (스트리밍 등)
@@ -424,14 +424,38 @@ namespace vc::platform
             SDL_Log("[audio] failed to load music %s: %s", path.c_str(), SDL_GetError());
             return -1;
         }
+        // 닫아 둔 빈 자리가 있으면 거기에 (곡을 틀 때마다 열고 닫으니 목록이 끝없이 늘지 않게)
+        for (int i = 0; i < static_cast<int>(m_music.size()); ++i)
+        {
+            if (!m_music[i])
+            {
+                m_music[i] = music;
+                return i;
+            }
+        }
         m_music.push_back(music);
         return static_cast<int>(m_music.size()) - 1;
+    }
+
+    void Audio::UnloadMusic(int music)
+    {
+        if (music < 0 || music >= static_cast<int>(m_music.size()) || !m_music[music]) return;
+        for (int i = 0; i < kMusicDeckCount; ++i)
+        {
+            if (m_musicDeckSong[i] != music || !m_musicDecks[i]) continue;
+            MIX_StopTrack(m_musicDecks[i], 0);
+            MIX_SetTrackAudio(m_musicDecks[i], nullptr);
+            m_musicDeckSong[i] = -1;
+            m_musicDeckPaused[i] = false;
+        }
+        MIX_DestroyAudio(m_music[music]);
+        m_music[music] = nullptr;
     }
 
     bool Audio::PlayMusic(int deck, int music)
     {
         if (!m_mixer || m_allPaused || deck < 0 || deck >= kMusicDeckCount || !m_musicDecks[deck]) return false;
-        if (music < 0 || music >= static_cast<int>(m_music.size())) return false;
+        if (music < 0 || music >= static_cast<int>(m_music.size()) || !m_music[music]) return false;
 
         MIX_Track* track = m_musicDecks[deck];
         MIX_SetTrackAudio(track, m_music[music]);

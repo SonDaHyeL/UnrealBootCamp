@@ -44,6 +44,21 @@ namespace vc::app
             s.ambientVolume = j.value("ambientVolume", s.ambientVolume);
             s.musicVolume  = j.value("musicVolume", s.musicVolume);
             s.musicRepeat  = j.value("musicRepeat", s.musicRepeat);
+            // 내 음악 폴더 (경로가 빈 것은 버린다)
+            if (const auto it = j.find("musicFolders"); it != j.end() && it->is_array())
+            {
+                for (const nlohmann::json& f : *it)
+                {
+                    if (!f.is_object()) continue;
+                    presentation::MusicFolder folder;
+                    folder.path = f.value("path", std::string{});
+                    folder.name = f.value("name", std::string{});
+                    if (folder.path.empty()) continue;
+                    if (folder.name.empty()) folder.name = folder.path;
+                    s.musicFolders.push_back(std::move(folder));
+                }
+            }
+            s.musicFolder  = j.value("musicFolder", s.musicFolder);
         }
         catch (const nlohmann::json::exception& e)   // 값의 타입이 틀림 (손으로 고친 파일 등)
         {
@@ -59,6 +74,7 @@ namespace vc::app
         s.sfxVolume = std::clamp(s.sfxVolume, 0.0f, 1.0f);
         s.ambientVolume = std::clamp(s.ambientVolume, 0.0f, 1.0f);
         s.musicVolume = std::clamp(s.musicVolume, 0.0f, 1.0f);
+        if (s.musicFolder < -1 || s.musicFolder >= static_cast<int>(s.musicFolders.size())) s.musicFolder = -1;
         return s;
     }
 
@@ -86,6 +102,13 @@ namespace vc::app
         j["ambientVolume"] = s.ambientVolume;
         j["musicVolume"] = s.musicVolume;
         j["musicRepeat"] = s.musicRepeat;
+        nlohmann::json folders = nlohmann::json::array();
+        for (const presentation::MusicFolder& f : s.musicFolders)
+        {
+            folders.push_back({ { "name", f.name }, { "path", f.path } });
+        }
+        j["musicFolders"] = std::move(folders);
+        j["musicFolder"] = s.musicFolder;
 
         return core::WriteJsonAtomic(path, j);
     }

@@ -8,9 +8,9 @@
       "features": [ "png" ]
     },
     {
-      "$comment": "사운드: 여러 소리 섞기 · 볼륨 · 좌우. libvorbis = .ogg 재생 (wav는 기본)",
+      "$comment": "사운드: 여러 소리 섞기 · 볼륨 · 좌우. libvorbis = .ogg, mpg123 = .mp3 (내 음악 폴더) 재생 (wav는 기본)",
       "name": "sdl3-mixer",
-      "features": [ "libvorbis" ]
+      "features": [ "libvorbis", "mpg123" ]
     },
     "nlohmann-json",
     {

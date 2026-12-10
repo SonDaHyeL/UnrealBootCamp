@@ -10,6 +10,7 @@
 #include "Data/DataLoader.h"
 #include "Data/SoundLoader.h"
 #include "Platform/AppPaths.h"
+#include "App/MusicLibrary.h"
 #include "App/SaveLoad.h"
 #include "App/SettingsFile.h"
 
@@ -234,6 +235,7 @@ namespace vc::app
             }
             SyncPanelHeight();
             ApplyWindowSettings();
+            ApplyMusicLibrary();   // 설정 창에서 고른 음악 목록 (기본 · 내 폴더)
             UpdateVisibility(frameStartNs);   // 숨김 검사보다 먼저: 숨어 있는 동안에도 전체화면이 끝났는지 본다
             SaveSettingsIfChanged(false);
 
@@ -347,6 +349,11 @@ namespace vc::app
             UpdateClickThrough(overPanel || overHud || m_volumeDragging, mouse);   // 버튼 · 탭 위에선 클릭을 받는다 (조절바를 끄는 중에도)
 
             Render(world, appTime, nowSec);
+            if (m_panelState.pickMusicFolder)   // 설정 창의 [폴더 추가] (그리기가 끝난 뒤에 창을 연다)
+            {
+                m_panelState.pickMusicFolder = false;
+                OpenMusicFolderDialog();
+            }
 
             // 저장: 이번 프레임에 상태가 바뀌었으면
             if (m_camp.ConsumeDirty()) Save();
@@ -733,6 +740,99 @@ namespace vc::app
         m_audio.SetAmbientVolume(m_display.ambientVolume);
         m_audio.SetMusicVolume(m_display.musicVolume);
         m_music.SetRepeat(m_display.musicRepeat);
+    }
+
+    // ───────── 음악 목록 (설정 창) ─────────
+
+    void Game::ApplyMusicLibrary()
+    {
+        // 폴더 고르기 창에서 고른 폴더 → 목록에 넣고 (이미 있으면 그것을) 바로 고른다
+        std::optional<std::string> picked;
+        {
+            std::lock_guard<std::mutex> lock(m_pickedMutex);
+            picked.swap(m_pickedFolder);
+        }
+        if (picked)
+        {
+            std::vector<presentation::MusicFolder>& folders = m_display.musicFolders;
+            const auto it = std::find_if(folders.begin(), folders.end(),
+                [&](const presentation::MusicFolder& f) { return f.path == *picked; });
+            if (it != folders.end())
+            {
+                m_display.musicFolder = static_cast<int>(it - folders.begin());
+            }
+            else
+            {
+                folders.push_back(presentation::MusicFolder{ FolderDisplayName(*picked), *picked });
+                m_display.musicFolder = static_cast<int>(folders.size()) - 1;
+            }
+        }
+
+        if (!m_audio.IsReady()) return;   // 소리가 꺼진 채면 목록도 바꾸지 않는다
+
+        const int index = m_display.musicFolder;
+        std::string want = (index >= 0 && index < static_cast<int>(m_display.musicFolders.size()))
+            ? m_display.musicFolders[index].path : std::string{};
+        if (want != m_appliedMusicPath)
+        {
+            if (want.empty())
+            {
+                m_music.UseDefault(m_audio);
+                m_panelState.musicNote.clear();
+            }
+            else
+            {
+                constexpr size_t kLimit = 5000;
+                const std::vector<std::string> files = FindMusicFiles(want, kLimit);   // 곡이 아주 많으면 잠깐 걸린다
+                if (files.empty())
+                {
+                    m_panelState.musicNote = std::string("이 폴더에서 틀 수 있는 곡(") + kMusicExtensionsText +
+                        ")을 찾지 못했어요. 기본 음악을 틀게요.";
+                    m_display.musicFolder = -1;
+                    m_music.UseDefault(m_audio);
+                    want.clear();
+                }
+                else
+                {
+                    m_music.UseFolder(m_audio, files);
+                    m_panelState.musicNote = "곡 " + std::to_string(files.size()) + "개" +
+                        (files.size() >= kLimit ? " (앞에서부터 " + std::to_string(kLimit) + "곡까지)" : std::string{});
+                }
+            }
+            m_appliedMusicPath = want;
+        }
+
+        // 폴더의 곡을 하나도 열지 못했다 (지워졌거나 읽을 수 없는 형식) → 기본으로
+        if (m_music.IsUsingFolder() && m_music.AllTracksFailed())
+        {
+            m_panelState.musicNote = "이 폴더의 곡을 재생하지 못했어요. 기본 음악을 틀게요.";
+            m_display.musicFolder = -1;
+            m_music.UseDefault(m_audio);
+            m_appliedMusicPath.clear();
+        }
+    }
+
+    void Game::OpenMusicFolderDialog()
+    {
+        if (m_folderDialogOpen.exchange(true)) return;   // 이미 떠 있다
+        // 처음 보여 줄 곳: 지금 고른 폴더 (없으면 Windows가 정한다)
+        const int index = m_display.musicFolder;
+        const std::string start = (index >= 0 && index < static_cast<int>(m_display.musicFolders.size()))
+            ? m_display.musicFolders[index].path : std::string{};
+        // 창은 항상 위에 떠 있으니, 고르기 창이 그 뒤로 숨지 않게 띠 창을 주인으로 넘긴다
+        SDL_ShowOpenFolderDialog(&Game::OnMusicFolderPicked, this, m_strip.GetWindow(),
+            start.empty() ? nullptr : start.c_str(), false);
+    }
+
+    void SDLCALL Game::OnMusicFolderPicked(void* userdata, const char* const* filelist, int /*filter*/)
+    {
+        Game* game = static_cast<Game*>(userdata);
+        {
+            std::lock_guard<std::mutex> lock(game->m_pickedMutex);
+            if (!filelist) SDL_Log("[music] folder dialog failed: %s", SDL_GetError());
+            else if (filelist[0]) game->m_pickedFolder = std::string(filelist[0]);   // 비어 있으면 취소
+        }
+        game->m_folderDialogOpen = false;
     }
 
     // ───────── 음악 플레이어 (버튼 줄) ─────────

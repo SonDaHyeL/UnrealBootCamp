@@ -2,6 +2,7 @@
 // 패널 UI (ImGui): 모닥불을 누르면 펼쳐지는 큰 책(책갈피 탭) + 건물을 누르면 뜨는 쪽지.
 // 패널은 게임 상태를 "읽기만" 하고, 하고 싶은 행동은 PanelAction으로 돌려준다 (실행 · 세이브는 Game)
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -102,6 +103,13 @@ namespace vc::presentation
         double endingStartTime = -1.0;      // 회상이 시작된 ImGui 시각 (-1 = 아직)
         bool confirmLegend = false;         // "정말 전설로 남길까요?" 단계
         bool confirmQuit = false;           // 설정 창: [게임 종료]를 한 번 눌러 확인 줄이 떠 있다
+
+        // 설정 창: 음악 목록
+        bool pickMusicFolder = false;            // [폴더 추가]를 눌렀다 → Game이 폴더 고르기 창을 연다
+        bool confirmDeleteMusicFolder = false;   // [목록에서 빼기]를 한 번 눌러 확인 줄이 떠 있다
+        int musicNameFor = -2;                   // 별명 입력칸에 지금 들어 있는 폴더 번호 (바뀌면 다시 채운다)
+        std::array<char, 96> musicNameBuf{};     // 별명 입력칸 (UTF-8)
+        std::string musicNote;                   // 음악 목록 아래 안내 (곡 수 · 못 찾음). Game이 채운다
 
         PanelTab tab = PanelTab::Expedition;
 

@@ -3,8 +3,12 @@
 // 게임 전체의 흐름: 초기화 → 메인 루프 → 정리.
 // main.cpp는 이 클래스를 만들고 Init · Run만 부른다. 정리는 소멸자가 한다 (RAII)
 
+#include <atomic>
 #include <filesystem>
+#include <mutex>
+#include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -107,6 +111,15 @@ namespace vc::app
         presentation::MusicPlayer m_music;       // 배경음악: 시간대별 곡, 곡 사이 쉬기, 겹쳐 바꾸기
         presentation::MusicNotes m_musicNotes;   // 음악이 들리는 동안 플레이 버튼 위로 떠오르는 음표
         bool m_volumeDragging = false;           // 음량 조절바를 누른 채 끄는 중 (왼쪽 버튼을 떼면 끝)
+
+        // ── 음악 목록 (설정 창): 기본 또는 내 폴더 ──
+        void ApplyMusicLibrary();        // 매 프레임: 고른 목록이 바뀌었으면 그 목록으로 (폴더를 찾아 곡 목록을 만든다)
+        void OpenMusicFolderDialog();    // [폴더 추가]: Windows 폴더 고르기 창
+        static void SDLCALL OnMusicFolderPicked(void* userdata, const char* const* filelist, int filter);   // 다른 스레드에서 온다
+        std::string m_appliedMusicPath;                // 지금 MusicPlayer에 걸린 목록 (빈 문자열 = 기본)
+        std::mutex m_pickedMutex;
+        std::optional<std::string> m_pickedFolder;     // 폴더 고르기 창에서 고른 폴더 (다음 프레임에 목록에 넣는다)
+        std::atomic<bool> m_folderDialogOpen{ false }; // 고르기 창이 떠 있다 (두 번 열지 않게)
         presentation::MusicStatus MakeMusicStatus() const;   // 버튼 줄의 음악 버튼이 보여 줄 상태
         void HandleMusicButton(presentation::HudButton button);   // [재생/멈춤] [다음 곡] [반복]
         std::string MusicHoverText(presentation::HudButton button) const;   // 음악 버튼 말풍선 (아니면 빈 문자열)

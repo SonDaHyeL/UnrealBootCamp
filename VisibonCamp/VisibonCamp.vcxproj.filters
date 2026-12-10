@@ -45,6 +45,9 @@
     <ClCompile Include="src\App\Game.cpp">
       <Filter>src\App</Filter>
     </ClCompile>
+    <ClCompile Include="src\App\MusicLibrary.cpp">
+      <Filter>src\App</Filter>
+    </ClCompile>
     <ClCompile Include="src\App\SaveLoad.cpp">
       <Filter>src\App</Filter>
     </ClCompile>
@@ -153,6 +156,9 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\App\Game.h">
+      <Filter>src\App</Filter>
+    </ClInclude>
+    <ClInclude Include="src\App\MusicLibrary.h">
       <Filter>src\App</Filter>
     </ClInclude>
     <ClInclude Include="src\App\SaveLoad.h">
