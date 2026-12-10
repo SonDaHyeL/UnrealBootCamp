@@ -1,6 +1,6 @@
 ﻿{
   "candidateCount": 3,
-  "refreshSec": 900,
+  "refreshSec": 1800,
   "rerollGold": 10,
   "hireGold": 30,
   "hireGoldPerExtra": 20,

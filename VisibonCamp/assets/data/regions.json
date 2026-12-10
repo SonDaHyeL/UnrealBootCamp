@@ -3,24 +3,24 @@
     {
       "id": "forest",
       "name": "안개 숲",
-      "durationSec": 300,
+      "durationSec": 900,
       "difficulty": 5,
       "minEvents": 3,
       "maxEvents": 4,
       "specialty": "wood",
-      "baseGold": 5,
+      "baseGold": 15,
       "fatigue": 10
     },
 
     {
       "id": "wolf_hills",
       "name": "늑대 언덕",
-      "durationSec": 420,
+      "durationSec": 1200,
       "difficulty": 6,
       "minEvents": 3,
       "maxEvents": 4,
       "specialty": "leather",
-      "baseGold": 8,
+      "baseGold": 23,
       "fatigue": 12,
       "unlock": {
         "afterRegion": "forest",
@@ -31,12 +31,12 @@
     {
       "id": "mine",
       "name": "버려진 광산",
-      "durationSec": 600,
+      "durationSec": 1800,
       "difficulty": 7,
       "minEvents": 4,
       "maxEvents": 5,
       "specialty": "ore",
-      "baseGold": 15,
+      "baseGold": 45,
       "fatigue": 20,
       "unlock": {
         "afterRegion": "wolf_hills",
@@ -47,12 +47,12 @@
     {
       "id": "whisper_swamp",
       "name": "속삭이는 늪",
-      "durationSec": 720,
+      "durationSec": 2400,
       "difficulty": 8,
       "minEvents": 4,
       "maxEvents": 5,
       "specialty": "mana_shard",
-      "baseGold": 20,
+      "baseGold": 67,
       "fatigue": 22,
       "unlock": {
         "afterRegion": "mine",
@@ -63,12 +63,12 @@
     {
       "id": "castle",
       "name": "고대 성채",
-      "durationSec": 900,
+      "durationSec": 3600,
       "difficulty": 9,
       "minEvents": 5,
       "maxEvents": 6,
       "specialty": "mana_shard",
-      "baseGold": 40,
+      "baseGold": 160,
       "fatigue": 35,
       "unlock": {
         "afterRegion": "whisper_swamp",
@@ -80,12 +80,12 @@
     {
       "id": "frozen_pass",
       "name": "얼어붙은 고개",
-      "durationSec": 1200,
+      "durationSec": 4800,
       "difficulty": 10,
       "minEvents": 5,
       "maxEvents": 6,
       "specialty": "ore",
-      "baseGold": 50,
+      "baseGold": 200,
       "fatigue": 38,
       "unlock": {
         "afterRegion": "castle",
@@ -96,12 +96,12 @@
     {
       "id": "sand_temple",
       "name": "모래 신전",
-      "durationSec": 1500,
+      "durationSec": 6000,
       "difficulty": 11,
       "minEvents": 5,
       "maxEvents": 6,
       "specialty": "mana_shard",
-      "baseGold": 60,
+      "baseGold": 240,
       "fatigue": 40,
       "unlock": {
         "afterRegion": "frozen_pass",
@@ -112,12 +112,12 @@
     {
       "id": "sunken_harbor",
       "name": "가라앉은 항구",
-      "durationSec": 1800,
+      "durationSec": 7200,
       "difficulty": 12,
       "minEvents": 6,
       "maxEvents": 7,
       "specialty": "leather",
-      "baseGold": 80,
+      "baseGold": 320,
       "fatigue": 45,
       "unlock": {
         "afterRegion": "sand_temple",
@@ -129,12 +129,12 @@
     {
       "id": "ember_canyon",
       "name": "불씨 협곡",
-      "durationSec": 2400,
+      "durationSec": 10800,
       "difficulty": 13,
       "minEvents": 6,
       "maxEvents": 7,
       "specialty": "ore",
-      "baseGold": 100,
+      "baseGold": 450,
       "fatigue": 50,
       "unlock": {
         "afterRegion": "sunken_harbor",
@@ -145,12 +145,12 @@
     {
       "id": "dragon_nest",
       "name": "용의 둥지",
-      "durationSec": 3000,
+      "durationSec": 14400,
       "difficulty": 14,
       "minEvents": 6,
       "maxEvents": 6,
       "specialty": "mana_shard",
-      "baseGold": 500,
+      "baseGold": 2400,
       "fatigue": 70,
       "boss": true,
       "minPartySize": 3,
