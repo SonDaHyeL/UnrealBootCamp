@@ -63,6 +63,7 @@ namespace vc::app
         void LimitFrameRate(Uint64 frameStartNs) const;
         void Save() const;
         void StartNewLegend();   // 전설로 남긴 직후: 패널 · 장면 초기화
+        void SyncPresentation(); // Camp의 모험가 목록이 바뀌었을 수 있다 → 장면 · 패널을 모험가 id로 맞춘다
 
         // ── 설정 · 창 ──
         void HandleTrayCommand(Sint32 command);
@@ -85,7 +86,7 @@ namespace vc::app
         {
             bool active = false;     // 모험가 위에서 눌렀고 아직 안 뗐다
             bool dragging = false;   // 끌기 시작해서 들고 있다
-            int index = -1;
+            sim::AdventurerId id = sim::kNoAdventurer;   // 누른 사람 (여러 프레임에 걸치니 id로. 번호는 Camp::FindAdventurer)
             SDL_FPoint start{};      // 누른 곳 (창 좌표)
         };
         Press m_press;

@@ -33,7 +33,7 @@ namespace vc::presentation::panel
         void PeekAdventurer(const Camp& camp, CampPanelState& state, int index, PanelAction& action)
         {
             action.focusAdventurer = index;
-            const int noteId = AdventurerNoteId(index);
+            const int noteId = AdventurerNoteId(camp.GetAdventurerId(index));
             if (state.autoNote >= 0 && state.autoNote != noteId)
             {
                 const auto it = state.noteOptions.find(state.autoNote);
@@ -68,7 +68,7 @@ namespace vc::presentation::panel
                 ImGui::PushID(i);
                 if (ImGui::InvisibleButton("face", ImVec2(kFace, kFace)))
                 {
-                    state.selectedAdventurer = i;
+                    state.selectedAdventurer = a.id;
                     PeekAdventurer(camp, state, i, action);
                 }
                 const ImVec2 p0 = ImGui::GetItemRectMin();
@@ -79,7 +79,7 @@ namespace vc::presentation::panel
                 ImDrawList* dl = ImGui::GetWindowDrawList();
                 DrawFace(dl, i < static_cast<int>(portraits.size()) ? &portraits[i] : nullptr, p0, kFace,
                     a.state == AdventurerState::OnExpedition, a.name);
-                if (state.selectedAdventurer == i)
+                if (state.selectedAdventurer == a.id)
                     dl->AddRect(p0, p1, ImGui::GetColorU32(kGold), 3.0f, 0, 2.0f);
                 else if (hovered)
                     dl->AddRect(p0, p1, IM_COL32(90, 64, 40, 255), 3.0f, 0, 2.0f);
@@ -144,7 +144,7 @@ namespace vc::presentation::panel
             const std::vector<Portrait>& portraits)
         {
             constexpr float kBigFace = 64.0f;
-            const int selected = state.selectedAdventurer;
+            const int selected = SelectedIndex(camp, state);   // 부르는 쪽이 ClampSelectedAdventurer를 먼저 했다
             const Adventurer& adventurer = camp.GetAdventurer(selected);
             const JobDef* job = camp.GetData().FindJob(adventurer.job);
             const bool away = adventurer.state == AdventurerState::OnExpedition;
@@ -714,15 +714,16 @@ namespace vc::presentation::panel
     {
         // 고른 사람이 장비를 못 쓰면(용병) 쓸 수 있는 첫 사람으로
         ClampSelectedAdventurer(camp, state);
-        if (!UsesEquipment(camp, state.selectedAdventurer))
+        if (!UsesEquipment(camp, SelectedIndex(camp, state)))
         {
             for (int i = 0; i < camp.GetAdventurerCount(); ++i)
             {
-                if (UsesEquipment(camp, i)) { state.selectedAdventurer = i; break; }
+                if (UsesEquipment(camp, i)) { state.selectedAdventurer = camp.GetAdventurerId(i); break; }
             }
         }
-        const bool hasUser = UsesEquipment(camp, state.selectedAdventurer);
-        const int compareWith = hasUser ? state.selectedAdventurer : -1;
+        const int selectedIndex = SelectedIndex(camp, state);
+        const bool hasUser = UsesEquipment(camp, selectedIndex);
+        const int compareWith = hasUser ? selectedIndex : -1;
         const float spacing = ImGui::GetStyle().ItemSpacing.x;
         const float leftW = std::floor((ImGui::GetContentRegionAvail().x - spacing) * 0.42f);
         int hoveredItem = -1;   // 이번 프레임에 마우스가 올라간 아이템 (가방 · 창고) → 다음 프레임 미리보기
@@ -749,7 +750,7 @@ namespace vc::presentation::panel
             ImGui::Spacing();
 
             // 가방 n / 6칸 ...... [창고로 (n)] → 칸 (쪽지와 같은 다중 선택 · 오른쪽 클릭 · 두 번 클릭)
-            const int selected = state.selectedAdventurer;
+            const int selected = selectedIndex;
             const GridEvents bag = DrawBagSection(camp, art, state, selected, action, FitColumns(), state.storageFilter);
             if (bag.hovered >= 0) hoveredItem = camp.GetSlot(SlotRef::Bag(selected, bag.hovered)).item;
         }

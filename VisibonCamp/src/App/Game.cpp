@@ -120,7 +120,7 @@ namespace vc::app
                 else if (result == sim::InviteResult::Refused) audio.Play("note");
             }
             if (action.dismissWanderer >= 0) camp.DismissWanderer(action.dismissWanderer);
-            // 작별: 장면 · 쪽지 번호는 다음 프레임에 ConsumeDepartures로 맞춘다 (떠난 용병과 같은 길)
+            // 작별: 장면 · 쪽지는 Game::SyncPresentation이 모험가 id로 맞춘다 (떠난 용병과 같은 길)
             if (action.farewellAdventurer >= 0 && camp.Farewell(action.farewellAdventurer)) audio.Play("note");
             if (action.contractMercenary >= 0 && camp.Contract(action.contractMercenary)) audio.Play("coin");   // 계약금
             if (action.enlistMercenary >= 0 && camp.Enlist(action.enlistMercenary)) audio.Play("recruit");
@@ -252,21 +252,9 @@ namespace vc::app
 
             // 시뮬레이션 → 연출
             const std::vector<int> returned = m_camp.Update(nowSec);
-            for (int index : m_camp.ConsumeDepartures())   // 떠난 용병: 장면 · 패널의 모험가 번호를 먼저 맞춘다
-            {
-                m_scene.OnAdventurerRemoved(index);
-                presentation::OnAdventurerRemoved(m_panelState, index);
-                // 누르고 있던 사람: 떠났으면 누르기를 취소, 뒤 번호면 당긴다 (안 그러면 뗄 때 다른 사람이 눌린다)
-                if (m_press.active)
-                {
-                    if (m_press.index == index)
-                    {
-                        if (m_press.dragging) m_scene.SetDropHighlight(nullptr);   // 장면은 이미 놓았다. 테두리만 지운다
-                        m_press = Press{};
-                    }
-                    else if (m_press.index > index) --m_press.index;
-                }
-            }
+            // 장면 · 패널을 Camp에 맞춘다 (모험가 id로: 떠난 사람은 걸어 나가고 · 쪽지가 닫히고, 새 사람은 걸어 들어온다)
+            // 장면에 번호를 넘기는 것(귀환 · 쪽지 자리 · 누르기)보다 먼저. 누르고 있던 사람은 UpdatePress가 id로 본다
+            SyncPresentation();
             m_scene.OnReturned(returned, appTime);   // (귀환 번호는 떠난 뒤 기준)
             // 귀환 소리: 모닥불이 타오르는 순간 (파티 여럿이 같이 와도 한 번). 용을 처음 쓰러뜨린 귀환이면 팡파르로
             const bool endingNow = m_camp.IsEndingPending();
@@ -450,7 +438,7 @@ namespace vc::app
         else if (hit.kind == StripHit::Kind::Adventurer && hit.canInteract)
         {
             // 누른 순간엔 아직 모른다: 그대로 떼면 클릭(UpdatePress → ClickAdventurer), 끌면 들어 올리기
-            m_press = Press{ true, false, hit.adventurerIndex, point };
+            m_press = Press{ true, false, m_camp.GetAdventurerId(hit.adventurerIndex), point };
         }
         else if (hit.kind == StripHit::Kind::RelicShelf)
         {
@@ -478,8 +466,9 @@ namespace vc::app
         }
         else
         {
-            m_panelState.selectedAdventurer = index;   // 큰 책을 열면 이 사람이 골라져 있게
-            presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(index));
+            const sim::AdventurerId id = m_camp.GetAdventurerId(index);
+            m_panelState.selectedAdventurer = id;   // 큰 책을 열면 이 사람이 골라져 있게
+            presentation::ToggleNote(m_panelState, presentation::AdventurerNoteId(id));
             m_audio.Play("note", PanForScreenX(point.x));
         }
     }
@@ -488,6 +477,15 @@ namespace vc::app
     {
         if (!m_press.active) return;
 
+        // 누른 사람의 지금 번호. 그새 떠났으면 (용병 · 작별) 누르기를 취소한다 (장면은 SyncAdventurers가 이미 놓았다)
+        const int index = m_camp.FindAdventurer(m_press.id);
+        if (index < 0)
+        {
+            if (m_press.dragging) m_scene.SetDropHighlight(nullptr);
+            m_press = Press{};
+            return;
+        }
+
         // 떼었는지는 전역 상태로 본다 (빠른 클릭이면 누르기 · 떼기가 한 프레임 안에 다 지나간다)
         const bool held = (SDL_GetGlobalMouseState(nullptr, nullptr) & SDL_BUTTON_LMASK) != 0;
 
@@ -495,7 +493,7 @@ namespace vc::app
         {
             const float dx = mouse.x - m_press.start.x;
             const float dy = mouse.y - m_press.start.y;
-            if (held && dx * dx + dy * dy >= kDragStartPx * kDragStartPx && m_scene.BeginCarry(m_press.index, m_press.start))
+            if (held && dx * dx + dy * dy >= kDragStartPx * kDragStartPx && m_scene.BeginCarry(index, m_press.start))
             {
                 m_press.dragging = true;
                 m_audio.Play("note", PanForScreenX(mouse.x));
@@ -525,7 +523,7 @@ namespace vc::app
         m_press = Press{};
         if (!press.dragging)
         {
-            ClickAdventurer(press.index, press.start);
+            ClickAdventurer(index, press.start);
             return;
         }
 
@@ -801,7 +799,11 @@ namespace vc::app
 
         for (const presentation::PanelAction& action : hud.actions)
         {
+            // PanelAction의 모험가는 목록 번호다 (그린 프레임 기준). 누가 빠지면(작별) 뒤 사람들의 번호가 당겨지므로,
+            // 같은 프레임에 눌린 나머지 행동은 엉뚱한 사람을 가리킬 수 있다 → 버린다 (한 번 더 누르면 된다)
+            const int countBefore = m_camp.GetAdventurerCount();
             ApplyPanelAction(m_camp, action, nowSec, m_audio);
+            if (m_camp.GetAdventurerCount() < countBefore) break;
             if (action.focusAdventurer >= 0) m_scene.FollowAdventurer(action.focusAdventurer);   // 쪽지가 닫히면 멈춘다
             if (action.closePanel && m_hud.IsPanelOpen())
             {
@@ -815,6 +817,14 @@ namespace vc::app
                 break;   // 패널 상태가 새로 시작됐다: 남은 것(옛 번호)은 버린다
             }
         }
+        // 작별 · 고용 · 합류로 목록이 바뀌었으면 바로 맞춘다 (다음 프레임의 클릭 판정이 Camp와 같은 번호를 쓰게)
+        SyncPresentation();
+    }
+
+    void Game::SyncPresentation()
+    {
+        m_scene.SyncAdventurers(m_camp);
+        presentation::ForgetDepartedAdventurers(m_panelState, m_camp);
     }
 
     void Game::LimitFrameRate(Uint64 frameStartNs) const
@@ -933,10 +943,13 @@ namespace vc::app
             {
                 float x = 0.0f;
                 // 대상이 없으면 닫는다: 안 지어진 건물 · 원정을 떠나 화면 밖으로 나간(또는 없는) 모험가
+                // 모험가 쪽지는 id → 지금 목록 번호 (떠났으면 -1 → 닫힌다)
+                const int adventurer = presentation::IsAdventurerNote(noteId)
+                    ? m_camp.FindAdventurer(presentation::NoteAdventurer(noteId)) : -1;
                 const bool found = presentation::IsRelicShelfNote(noteId) ? m_scene.GetRelicShelfScreenX(x)
                     : presentation::IsNoticeBoardNote(noteId) ? m_scene.GetNoticeBoardScreenX(x)
                     : presentation::IsAdventurerNote(noteId)
-                    ? m_scene.GetAdventurerScreenX(presentation::NoteAdventurer(noteId), x)
+                    ? adventurer >= 0 && m_scene.GetAdventurerScreenX(adventurer, x)
                     : m_scene.GetBuildingScreenX(noteId, x);
                 if (!found) return true;
                 anchors.emplace_back(noteId, x);
@@ -948,7 +961,7 @@ namespace vc::app
         // 카메라가 따라가던 모험가의 쪽지가 닫혔으면 (또는 원정을 떠나 닫혔으면) 따라가기를 멈춘다
         if (const int followed = m_scene.GetFollowedAdventurer(); followed >= 0 &&
             std::find(m_panelState.openNotes.begin(), m_panelState.openNotes.end(),
-                presentation::AdventurerNoteId(followed)) == m_panelState.openNotes.end())
+                presentation::AdventurerNoteId(m_camp.GetAdventurerId(followed))) == m_panelState.openNotes.end())
         {
             m_scene.StopFollowing();
         }

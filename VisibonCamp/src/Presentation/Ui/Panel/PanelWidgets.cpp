@@ -165,13 +165,25 @@ namespace vc::presentation::panel
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(0.0f, ImGui::GetContentRegionAvail().x - width));
     }
 
-    // 고른 모험가 번호가 범위 안에 있게
+    // 고른 모험가가 캠프에 있게 (떠났거나 아직 안 골랐으면 첫 사람으로)
     void ClampSelectedAdventurer(const Camp& camp, CampPanelState& state)
     {
-        if (state.selectedAdventurer < 0 || state.selectedAdventurer >= camp.GetAdventurerCount())
+        if (camp.FindAdventurer(state.selectedAdventurer) < 0) state.selectedAdventurer = camp.GetAdventurerId(0);
+    }
+
+    int SelectedIndex(const Camp& camp, const CampPanelState& state)
+    {
+        return camp.FindAdventurer(state.selectedAdventurer);
+    }
+
+    std::vector<int> PartyIndices(const Camp& camp, const CampPanelState& state)
+    {
+        std::vector<int> indices;
+        for (const AdventurerId id : state.party)
         {
-            state.selectedAdventurer = 0;
+            if (const int index = camp.FindAdventurer(id); index >= 0) indices.push_back(index);
         }
+        return indices;
     }
 
     // 원정 고르기 상태 정리: 잠긴 지역 · 없는 모험가 · 더 이상 쉬는 중이 아닌 파티원
@@ -179,9 +191,10 @@ namespace vc::presentation::panel
     {
         if (!camp.IsRegionUnlocked(state.selectedRegion)) state.selectedRegion = 0;   // 잠긴 지역은 고를 수 없게
         ClampSelectedAdventurer(camp, state);
-        std::erase_if(state.party, [&](int i)   // 방금 출발했거나 돌아와 정리 대기 등
+        std::erase_if(state.party, [&](AdventurerId id)   // 떠났거나, 방금 출발했거나, 돌아와 정리 대기 등
             {
-                if (i < 0 || i >= camp.GetAdventurerCount()) return true;
+                const int i = camp.FindAdventurer(id);
+                if (i < 0) return true;
                 const Adventurer& a = camp.GetAdventurer(i);
                 return a.state != AdventurerState::Resting || (a.mercenary && !a.contracted);
             });

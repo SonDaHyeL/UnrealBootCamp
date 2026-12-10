@@ -61,9 +61,13 @@ namespace vc::presentation
         void Init(SDL_Renderer* renderer, const vc::sim::Camp& camp, const ArtDefs& art, float stripWidth);
         void Destroy();   // 렌더러보다 먼저
 
-        void OnReturned(const std::vector<int>& adventurers, double appTime);   // 귀환 연출 시작
-        // Camp에서 모험가가 빠졌다 (용병이 떠남): 그 그림은 오른쪽 화면 밖으로 걸어 나가고, 뒤 번호는 당겨진다
-        void OnAdventurerRemoved(int index);
+        // 모험가 그림 목록을 Camp 목록과 맞춘다 (모험가 id로). Camp가 바뀐 직후 · 장면 함수에 번호를 넘기기 전에 부른다
+        //  - 새 id: 오른쪽 화면 밖에서 걸어 들어온다 (고용 · 합류 · 용병)
+        //  - 사라진 id: 오른쪽 화면 밖으로 걸어 나간다 (용병이 떠남 · 작별)
+        //  - 남은 사람: 그림 · 자세 그대로 Camp의 새 번호로. 따라가기 · 들기 · 대화 번호도 함께 옮긴다
+        // 바뀐 게 없으면 바로 돌아온다 (Update도 맨 앞에서 부른다)
+        void SyncAdventurers(const vc::sim::Camp& camp);
+        void OnReturned(const std::vector<int>& adventurers, double appTime);   // 귀환 연출 시작 (SyncAdventurers 뒤의 번호)
         void Update(const vc::sim::Camp& camp, const StripLayout& layout, double dt, double appTime);
 
         StripHit HitTest(SDL_FPoint point) const;   // 마지막 Update 기준. point = 창 좌표
@@ -153,6 +157,7 @@ namespace vc::presentation
 
         struct AdventurerView
         {
+            vc::sim::AdventurerId id = vc::sim::kNoAdventurer;   // 어느 모험가의 그림인가 (SyncAdventurers가 맞춘다)
             Walker walker;
             Visual visual = Visual::Patrol;
             SDL_FRect rect{};                                                  // 마지막 Update의 화면 영역
@@ -239,6 +244,8 @@ namespace vc::presentation
 
         // 모험가 그림 하나 추가 (m_views 끝에). walkIn = 화면 밖에서 걸어 들어오기 (새로 고용된 사람)
         void AddView(const vc::sim::GameData& data, const vc::sim::Adventurer& adventurer, float startX, bool walkIn);
+        // 캠프를 떠난 사람의 그림: 화면에 보이던 사람이면 오른쪽 밖으로 걸어 나가는 그림(m_departing)을 남긴다
+        void LeaveScene(const AdventurerView& view);
 
         static void UpdateView(AdventurerView& view, vc::sim::AdventurerState simState,
             double dt, float offscreenX, float homeX);

@@ -266,6 +266,7 @@ namespace vc::presentation
     {
         const int i = static_cast<int>(m_views.size());
         AdventurerView& view = m_views.emplace_back();
+        view.id = adventurer.id;
 
         view.walker.centerX = startX;
         view.walker.speed = 24.0f + 4.0f * (i % 6);   // 속도를 조금씩 달리해 겹치지 않게
@@ -332,13 +333,64 @@ namespace vc::presentation
         }
     }
 
-    void StripScene::OnAdventurerRemoved(int index)
+    void StripScene::SyncAdventurers(const vc::sim::Camp& camp)
     {
-        if (index < 0 || index >= static_cast<int>(m_views.size())) return;
-        const AdventurerView& view = m_views[index];
-        if (m_followAdventurer == index) m_followAdventurer = -1;           // 따라가던 사람이 떠났다
-        else if (m_followAdventurer > index) m_followAdventurer -= 1;      // 뒤 번호는 당겨진다
+        // 빠른 길: 사람 수와 순서(id)가 그대로면 할 일이 없다 (거의 모든 프레임)
+        const int count = camp.GetAdventurerCount();
+        bool same = static_cast<int>(m_views.size()) == count;
+        for (int i = 0; same && i < count; ++i) same = m_views[i].id == camp.GetAdventurer(i).id;
+        if (same) return;
 
+        // Camp 순서대로 다시 늘어놓는다. remap[옛 번호] = 새 번호 (떠났으면 -1)
+        std::vector<AdventurerView> old = std::move(m_views);
+        m_views.clear();
+        std::vector<int> remap(old.size(), -1);
+        const float offscreenX = m_layout.width + kSpriteDrawSize;   // 오른쪽 화면 밖 (지난 Update의 배치)
+        for (int i = 0; i < count; ++i)
+        {
+            const vc::sim::Adventurer& adventurer = camp.GetAdventurer(i);
+            int found = -1;
+            for (int j = 0; j < static_cast<int>(old.size()); ++j)
+            {
+                if (remap[j] < 0 && old[j].id == adventurer.id) { found = j; break; }
+            }
+            if (found >= 0)
+            {
+                remap[found] = i;
+                m_views.push_back(std::move(old[found]));
+            }
+            else   // 새 얼굴 (고용 · 합류 · 용병): 오른쪽 화면 밖에서 걸어 들어온다
+            {
+                AddView(camp.GetData(), adventurer, offscreenX, true);
+                FocusCampfire();
+            }
+        }
+        for (int j = 0; j < static_cast<int>(old.size()); ++j)
+        {
+            if (remap[j] < 0) LeaveScene(old[j]);   // 떠난 사람
+        }
+
+        // 번호로 들고 있던 것들을 새 번호로 (떠난 사람이면 -1)
+        const auto moved = [&](int index) { return index >= 0 && index < static_cast<int>(remap.size()) ? remap[index] : -1; };
+        m_followAdventurer = moved(m_followAdventurer);   // 따라가던 사람이 떠났으면 멈춘다
+        m_carried = moved(m_carried);                     // 들고 있던 사람이 떠났으면 놓는다
+        if (m_talk.active)
+        {
+            m_talk.a = moved(m_talk.a);
+            m_talk.b = moved(m_talk.b);
+            if (m_talk.a < 0 || m_talk.b < 0) m_talk = Talk{};   // 대화하던 사람이 떠났다
+            else for (vc::sim::TalkLine& line : m_talk.lines) line.speaker = moved(line.speaker);
+        }
+        if (m_hasHighlight && m_highlight.kind == DropTarget::Kind::Adventurer)
+        {
+            m_highlight.index = moved(m_highlight.index);
+            if (m_highlight.index < 0) m_hasHighlight = false;
+        }
+        m_drawOrder.clear();   // 다음 Update에서 다시 만든다
+    }
+
+    void StripScene::LeaveScene(const AdventurerView& view)
+    {
         // 화면에 보이던 사람이면 오른쪽 밖으로 걸어 나가는 그림을 남긴다
         if (view.visual != Visual::Away)
         {
@@ -353,24 +405,6 @@ namespace vc::presentation
             //  켜자마자 계약이 끝난 용병이 허공에 떠서 걸어 나가곤 했다)
             if (leaving.sheet) m_departing.push_back(leaving);
         }
-
-        // 들고 있던 사람이면 놓는다 (번호도 당긴다)
-        if (m_carried == index) m_carried = -1;
-        else if (m_carried > index) --m_carried;
-
-        // 대화 중이었다면 끝낸다. 뒤 사람들의 번호를 당긴다
-        if (m_talk.active && (m_talk.a == index || m_talk.b == index)) m_talk = Talk{};
-        if (m_talk.active)
-        {
-            if (m_talk.a > index) --m_talk.a;
-            if (m_talk.b > index) --m_talk.b;
-            for (vc::sim::TalkLine& line : m_talk.lines)
-            {
-                if (line.speaker > index) --line.speaker;
-            }
-        }
-        m_views.erase(m_views.begin() + index);
-        m_drawOrder.clear();   // 다음 Update에서 다시 만든다
     }
 
     void StripScene::ScrollBy(float dx)
@@ -390,6 +424,9 @@ namespace vc::presentation
         m_layout = layout;
         const float offscreenX = layout.width + kSpriteDrawSize;   // 오른쪽 화면 밖
 
+        // 그림 목록을 Camp와 맞춘다 (새로 온 사람은 걸어 들어오고, 떠난 사람은 걸어 나간다). 보통은 Game이 이미 불렀다
+        SyncAdventurers(camp);
+
         // ── 모닥불 대화: 끝났거나 누가 자리를 떴으면 종료 (모험가를 움직이기 전에) ──
         if (m_talk.active)
         {
@@ -404,12 +441,6 @@ namespace vc::presentation
             }
         }
 
-        // 새로 고용된 모험가: 오른쪽 화면 밖에서 걸어 들어온다 (Camp는 목록 끝에 추가한다)
-        while (static_cast<int>(m_views.size()) < camp.GetAdventurerCount())
-        {
-            AddView(camp.GetData(), camp.GetAdventurer(static_cast<int>(m_views.size())), offscreenX, true);
-            FocusCampfire();
-        }
         for (int i = 0; i < static_cast<int>(m_views.size()); ++i)   // 용병 표시 (계약 · 정식 영입으로 바뀐다)
         {
             m_views[i].mercenary = camp.GetAdventurer(i).mercenary;

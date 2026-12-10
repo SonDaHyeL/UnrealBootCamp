@@ -150,8 +150,14 @@ namespace vc::presentation::panel
     // 같은 줄의 오른쪽 끝으로 (뒤에 올 것의 폭 = width)
     void SameLineRight(float width);
 
-    // 고른 모험가 번호가 범위 안에 있게
+    // 고른 모험가가 캠프에 있게 (떠났거나 아직 안 골랐으면 첫 사람으로)
     void ClampSelectedAdventurer(const Camp& camp, CampPanelState& state);
+
+    // 고른 모험가의 지금 목록 번호 (ClampSelectedAdventurer 뒤에는 0 이상)
+    int SelectedIndex(const Camp& camp, const CampPanelState& state);
+
+    // 파티 칸의 id들 → 지금 목록 번호들, 칸 순서대로 (떠난 사람은 빠진다)
+    std::vector<int> PartyIndices(const Camp& camp, const CampPanelState& state);
 
     // 원정 고르기 상태 정리: 잠긴 지역 · 없는 모험가 · 더 이상 쉬는 중이 아닌 파티원
     void SanitizeExpeditionState(const Camp& camp, CampPanelState& state);

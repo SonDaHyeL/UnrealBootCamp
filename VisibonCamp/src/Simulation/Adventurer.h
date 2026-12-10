@@ -4,6 +4,7 @@
 #include <string>
 #include <array>
 #include <vector>
+#include <cstdint>
 #include "Inventory.h"
 #include "Item.h"
 #include "GameTime.h"
@@ -63,7 +64,14 @@ namespace vc::sim {
 		}
 	};
 
+	// 모험가 고유 번호. 목록 번호(index)는 누가 빠지면 당겨지지만, id는 그 사람이 캠프에 있는 동안 바뀌지 않는다
+	// → 다음 프레임까지 사람을 기억해야 하는 곳(화면 · 패널)은 id로 들고 있다가 Camp::FindAdventurer로 번호를 구한다
+	using AdventurerId = std::uint32_t;
+	constexpr AdventurerId kNoAdventurer = 0;          // 없음 (아직 캠프 사람이 아닌 후보 · 만난 사람도 0)
+	constexpr AdventurerId kMaxAdventurerId = 99'999;  // 화면이 쪽지 번호(100000 + id)에 쓰므로 이 아래로
+
 	struct Adventurer {
+		AdventurerId id = kNoAdventurer;   // Camp가 캠프에 들일 때 준다 (세이브에 저장)
 		std::string name;
 		int job = 0;   // GameData::jobs의 번호 (세이브에는 id로)
 		Stats stats;

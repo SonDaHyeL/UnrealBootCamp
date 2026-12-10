@@ -22,18 +22,19 @@ namespace vc::presentation::panel
         {
             const int activeCount = static_cast<int>(camp.GetExpeditions().size());
             const int maxCount = camp.GetMaxExpeditions();
-            const int partySize = static_cast<int>(state.party.size());
+            const std::vector<int> party = PartyIndices(camp, state);   // Camp는 목록 번호로 받는다
+            const int partySize = static_cast<int>(party.size());
             const int minParty = camp.GetRegion(state.selectedRegion).minPartySize;
 
             if (activeCount >= maxCount)
             {
                 TextDisabledWrapped("원정 슬롯이 가득 찼어요. (%d / %d)", activeCount, maxCount);
             }
-            else if (state.party.empty())
+            else if (party.empty())
             {
                 TextDisabledWrapped("함께 떠날 모험가를 파티에 넣으세요. (최대 %d명, 첫 번째가 리더)", kMaxPartySize);
             }
-            else if (std::all_of(state.party.begin(), state.party.end(),
+            else if (std::all_of(party.begin(), party.end(),
                 [&](int i) { return camp.GetAdventurer(i).mercenary; }))
             {
                 TextDisabledWrapped("용병만으로는 떠날 수 없어요. 캠프 동료가 한 명은 함께 가야 해요.");
@@ -44,7 +45,7 @@ namespace vc::presentation::panel
             }
             else
             {
-                const PartyMood mood = camp.GetPartyMood(state.party);
+                const PartyMood mood = camp.GetPartyMood(party);
                 if (mood.rollBonus > 0) ImGui::TextColored(kGreen, "친밀도 보너스: 판정 +%d", mood.rollBonus);
                 if (mood.worstA >= 0)   // 사이 나쁜 사람이 있다: 막지는 않고 알려만 준다 (같이 다녀오면 화해할 수도)
                 {
@@ -59,7 +60,7 @@ namespace vc::presentation::panel
                 if (ImGui::Button("출발!", ImVec2(-FLT_MIN, 0.0f)))
                 {
                     action.startExpedition = true;
-                    action.party = state.party;
+                    action.party = party;   // 이번 프레임에 바로 적용되니 목록 번호로
                     action.regionIndex = state.selectedRegion;
                 }
             }
@@ -312,7 +313,7 @@ namespace vc::presentation::panel
         constexpr const char* kPartyPayload = "VC_PARTY";
         struct PartyDrag
         {
-            int adventurer = -1;
+            AdventurerId adventurer = kNoAdventurer;   // 끄는 동안 여러 프레임에 걸쳐 들고 있으니 id로
             int fromSlot = -1;   // -1 = 목록에서
         };
 
@@ -329,14 +330,14 @@ namespace vc::presentation::panel
             return a.state == AdventurerState::Resting && !(a.mercenary && !a.contracted);
         }
 
-        int PartySlotOf(const CampPanelState& state, int index)
+        int PartySlotOf(const CampPanelState& state, AdventurerId id)
         {
-            const auto it = std::find(state.party.begin(), state.party.end(), index);
+            const auto it = std::find(state.party.begin(), state.party.end(), id);
             return it == state.party.end() ? -1 : static_cast<int>(it - state.party.begin());
         }
 
         // who를 slot번 칸에 놓는다. 이미 파티에 있으면 자리 바꾸기, 칸에 다른 사람이 있으면 그 사람은 목록으로
-        void PlaceInParty(CampPanelState& state, int who, int slot)
+        void PlaceInParty(CampPanelState& state, AdventurerId who, int slot)
         {
             const int from = PartySlotOf(state, who);
             const int size = static_cast<int>(state.party.size());
@@ -368,7 +369,7 @@ namespace vc::presentation::panel
             const float face = 32.0f;
             const float lineH = ImGui::GetTextLineHeight();
             const float rowH = std::max(face, lineH * 2.0f) + 4.0f;
-            const int hover = state.hoverPartyMember;
+            const int hover = camp.FindAdventurer(state.hoverPartyMember);   // 목록 번호 (없으면 -1)
             if (hover >= 0) ImGui::TextColored(kGreen, "%s와(과)의 관계", camp.GetAdventurer(hover).name.c_str());
             else ImGui::TextDisabled("인원 · 끌어서 파티에");
             ImGui::Separator();
@@ -377,24 +378,25 @@ namespace vc::presentation::panel
             {
                 const Adventurer& a = camp.GetAdventurer(i);
                 const JobDef* job = camp.GetData().FindJob(a.job);
+                const AdventurerId id = a.id;
                 const bool available = CanJoinParty(camp, i);
-                const int slot = PartySlotOf(state, i);
+                const int slot = PartySlotOf(state, id);
 
                 ImGui::PushID(i);
                 const ImVec2 rowPos = ImGui::GetCursorScreenPos();
                 const float rowW = ImGui::GetContentRegionAvail().x;
                 if (ImGui::Selectable("##row", hover == i, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(rowW, rowH)))
                 {
-                    state.selectedAdventurer = i;
+                    state.selectedAdventurer = id;
                     if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && available && slot < 0)
                     {
-                        PlaceInParty(state, i, static_cast<int>(state.party.size()));   // 빈 칸에
+                        PlaceInParty(state, id, static_cast<int>(state.party.size()));   // 빈 칸에
                     }
                 }
                 if (ImGui::IsItemHovered() && !DraggedPartyMember()) AdventurerTooltip(camp, i, now);
                 if (available && ImGui::BeginDragDropSource())
                 {
-                    const PartyDrag drag{ i, slot };
+                    const PartyDrag drag{ id, slot };
                     ImGui::SetDragDropPayload(kPartyPayload, &drag, sizeof(drag));
                     DrawDragPreview(camp, portraits, i);
                     ImGui::EndDragDropSource();
@@ -445,18 +447,19 @@ namespace vc::presentation::panel
             }
         }
 
-        // 파티 칸 4개 (세로로). 이번 프레임에 마우스가 올라간 칸의 사람을 돌려준다 (없으면 -1)
-        int DrawPartySlots(const Camp& camp, CampPanelState& state, const std::vector<Portrait>& portraits)
+        // 파티 칸 4개 (세로로). 이번 프레임에 마우스가 올라간 칸의 사람 id를 돌려준다 (없으면 kNoAdventurer)
+        AdventurerId DrawPartySlots(const Camp& camp, CampPanelState& state, const std::vector<Portrait>& portraits)
         {
             const float face = 32.0f;
             const float rowH = face + 4.0f;
             const PartyDrag* dragging = DraggedPartyMember();
-            int hovered = -1;
+            AdventurerId hovered = kNoAdventurer;
             int removeSlot = -1;
 
             for (int k = 0; k < kMaxPartySize; ++k)
             {
-                const int who = k < static_cast<int>(state.party.size()) ? state.party[k] : -1;
+                const AdventurerId whoId = k < static_cast<int>(state.party.size()) ? state.party[k] : kNoAdventurer;
+                const int who = camp.FindAdventurer(whoId);   // 목록 번호 (빈 칸이면 -1)
                 ImGui::PushID(k);
                 ImGui::InvisibleButton("slot", ImVec2(ImGui::GetContentRegionAvail().x, rowH));
                 const ImVec2 p0 = ImGui::GetItemRectMin();
@@ -498,11 +501,11 @@ namespace vc::presentation::panel
                     MarqueeText(dl, ImVec2(textX, textY + lineH), textW, ImGui::GetColorU32(ImGuiCol_TextDisabled),
                         StatsText(camp.GetEffectiveStats(who)));
 
-                    if (itemHovered && !dragging) hovered = who;
+                    if (itemHovered && !dragging) hovered = whoId;
                     if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) removeSlot = k;   // 오른쪽 클릭 = 빼기
                     if (ImGui::BeginDragDropSource())
                     {
-                        const PartyDrag drag{ who, k };
+                        const PartyDrag drag{ whoId, k };
                         ImGui::SetDragDropPayload(kPartyPayload, &drag, sizeof(drag));
                         DrawDragPreview(camp, portraits, who);
                         ImGui::EndDragDropSource();

@@ -37,6 +37,7 @@ Core          Paths · SaveFile                    JSON 파일 읽기 · 쓰기,
 - **Data가 Presentation에서 include해도 되는 건 정의 헤더 두 개뿐이다:** `Presentation/ArtDefs.h`, `Presentation/Sound/SoundDefs.h`. 둘 다 SDL 없는 구조체만 담고 있어요. 이 밖의 Presentation 헤더는 include하지 않아요.
 - **Data는 SDL을 쓰지 않는다.** 그래서 로그도 직접 남기지 않고, 경고를 목록이나 오류 문자열로 돌려주면 App이 `SDL_Log`로 남겨요.
 - **Presentation의 하위 폴더(Scene · Ui · Sound)는 서로 include하지 않는다.** 공통으로 필요한 건 `Presentation/` 바로 아래(`RenderConstants.h`, `DisplaySettings.h`, `ArtDefs.h`)에 둬요. 서로 이어 주는 건 App(`Game`)이 해요.
+- **모험가를 프레임 너머까지 기억할 땐 id로.** `Camp`의 목록 번호는 누가 빠지면(용병이 떠남 · 작별) 당겨져요. 그래서 패널 상태 · 쪽지 번호 · 누르고 있는 사람은 `AdventurerId`로 들고 있다가 `Camp::FindAdventurer`로 번호를 구해요. 장면은 `StripScene::SyncAdventurers`가 매 프레임 id로 그림 목록을 맞춰요. 그 프레임 안에서 바로 쓰고 버리는 것(`PanelAction`, `Camp` 함수 인자)은 번호 그대로예요.
 - **화면은 캠프를 직접 바꾸지 않는다.** 패널에서 누른 것은 `PanelAction`으로 돌려주고, `Game`이 프레임을 다 그린 뒤에 `Camp`에 적용해요 (아래 "한 프레임").
 
 ## 폴더 안내
@@ -73,11 +74,11 @@ src/
 
 1. **이벤트** — 클릭 · 휠 · 키 · 트레이 메뉴 (`HandleEvents`)
 2. **창 상태** — 패널 높이 · 보기 설정 적용 · 전체화면 앱이 있으면 숨기기. 숨어 있으면 여기서 쉬고 다음 프레임으로
-3. **시뮬레이션** — `Camp::Update(지금 시각)` → 돌아온 파티 · 떠난 용병을 장면 · 패널에 알린다
+3. **시뮬레이션** — `Camp::Update(지금 시각)` → 장면 · 패널을 모험가 id로 Camp에 맞추고 (`SyncPresentation`), 돌아온 파티를 장면에 알린다
 4. **연출 갱신** — 장면 · 하늘 · 앰비언트 · 배경음악 · 모닥불 대화 · 쪽지 자리
 5. **입력 판정** — 모험가 누르기 · 끌기, HUD 갱신, 말풍선, 클릭 통과(마우스가 UI 밖이면 클릭이 바탕화면으로 간다)
 6. **그리기** (`Render`) — 배경 → 하늘 → 장면 → (UI가 열려 있을 때만) ImGui 패널 · 쪽지 → HUD 버튼 → 말풍선
-7. **누른 것 적용** (`ApplyHudResult`) — 패널이 돌려준 `PanelAction`을 `Camp`에 적용하고 효과음. 그림까지 다시 만드는 "전설로 남기기"가 있어서 그리기가 끝난 뒤에 해요
+7. **누른 것 적용** (`ApplyHudResult`) — 패널이 돌려준 `PanelAction`을 `Camp`에 적용하고 효과음. 그림까지 다시 만드는 "전설로 남기기"가 있어서 그리기가 끝난 뒤에 해요. 작별로 누가 빠지면 같은 프레임의 남은 행동은 버리고, 끝나면 다시 `SyncPresentation`
 8. **저장** — 이번 프레임에 캠프가 바뀌었으면 (`ConsumeDirty`) 저장
 9. **프레임 제한** — 평소 15fps, 패널이 열려 있으면 30fps (vsync 대신, 저전력)
 

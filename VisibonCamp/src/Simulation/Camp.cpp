@@ -45,6 +45,7 @@ namespace vc::sim
     void Camp::ResetRun()
     {
         m_adventurers.clear();
+        m_nextAdventurerId = 1;   // 화면 · 패널도 새 회차에 처음부터 시작하니 다시 1부터
         m_built.assign(m_data.facilities.size(), false); //처음엔 아무것도 지어있지 않음.
         m_upgrades.assign(m_data.facilities.size(), 0);
         m_storage.assign(kStorageSlotCount, ItemStack{}); //창고 텅 빔
@@ -57,7 +58,6 @@ namespace vc::sim
         m_recruitNews = false;
         m_wanderers.clear();
         m_nextMercenaryAt = 0;       // 첫 Update에서 정한다
-        m_departures.clear();
         m_expeditions.clear();
         m_journal.clear();
         m_inventory.Clear();
@@ -534,6 +534,7 @@ namespace vc::sim
         adventurer.job = job;
         adventurer.stats = def.baseStats;
         adventurer.traits = RollTraits(rng());   // 회차마다 성격이 새로 정해진다
+        adventurer.id = IssueAdventurerId();
         m_adventurers.push_back(adventurer);
         AddJournal(FillToken("{이름이} 모닥불을 피웠다. 여기서부터 시작이다.", "이름", adventurer.name));
     }
@@ -678,6 +679,7 @@ namespace vc::sim
         adventurer.mercenary = false;
         adventurer.contracted = false;
         adventurer.leaveAt = 0;
+        adventurer.id = IssueAdventurerId();   // 후보 · 만난 사람은 아직 id가 없다 (캠프에 들어올 때 받는다)
         m_adventurers.push_back(adventurer);
         GrowAffinity();   // 새 사람은 모두와 낯선 사이
         AddJournal(FillToken("{이름이} 캠프에 합류했다! (", "이름", adventurer.name) + DescribePerson(adventurer) + ")");
@@ -754,6 +756,7 @@ namespace vc::sim
         mercenary.stats += Stats{ bonus, bonus, bonus, bonus };
         mercenary.mercenary = true;
         mercenary.leaveAt = now + m_data.mercenary.staySec;
+        mercenary.id = IssueAdventurerId();   // 정식 영입(Enlist)해도 같은 사람이라 id는 그대로
         m_adventurers.push_back(mercenary);
         GrowAffinity();
         AddJournal(FillToken("용병 {이름이} 모닥불 곁에 자리를 잡았다. (", "이름", mercenary.name) +
@@ -922,15 +925,34 @@ namespace vc::sim
         }
 
         m_adventurers.erase(m_adventurers.begin() + index);
-        m_departures.push_back(index);
         m_dirty = true;
     }
 
-    std::vector<int> Camp::ConsumeDepartures()
+    int Camp::FindAdventurer(AdventurerId id) const
     {
-        std::vector<int> out;
-        out.swap(m_departures);
-        return out;
+        if (id == kNoAdventurer) return -1;
+        for (int i = 0; i < GetAdventurerCount(); ++i)
+        {
+            if (m_adventurers[i].id == id) return i;
+        }
+        return -1;
+    }
+
+    AdventurerId Camp::GetAdventurerId(int index) const
+    {
+        return IsValidAdventurer(index) ? m_adventurers[index].id : kNoAdventurer;
+    }
+
+    AdventurerId Camp::IssueAdventurerId()
+    {
+        if (m_nextAdventurerId != kNoAdventurer && m_nextAdventurerId <= kMaxAdventurerId) return m_nextAdventurerId++;
+
+        // 다 썼다 (회차 안에서 10만 명 가까이 오가야 생긴다): 지금 캠프에 없는 가장 작은 번호를 다시 쓴다
+        for (AdventurerId id = 1; id <= kMaxAdventurerId; ++id)
+        {
+            if (FindAdventurer(id) < 0) return id;
+        }
+        return kNoAdventurer;   // 도달하지 않는다 (캠프 인원은 kMaxAdventurers 안팎)
     }
 
     int Camp::GetRerollCost() const

@@ -80,16 +80,18 @@ namespace vc::presentation
     };
 
     // 프레임을 넘어 기억하는 패널 상태 (큰 책과 쪽지가 함께 쓴다)
+    // ※ 모험가는 목록 번호가 아니라 고유 id로 기억한다 (누가 떠나도 다른 사람을 가리키지 않게).
+    //   쓸 때 Camp::FindAdventurer로 지금 번호를 구한다 (떠났으면 -1)
     struct CampPanelState
     {
-        int selectedAdventurer = 0;
-        std::vector<int> party;    // 파티 칸에 넣은 모험가들 (칸 순서 = 첫 번째가 리더)
-        int hoverPartyMember = -1; // 지난 프레임에 마우스가 올라가 있던 파티 칸의 모험가 (목록에 관계 표시)
+        vc::sim::AdventurerId selectedAdventurer = vc::sim::kNoAdventurer;   // 없으면 그릴 때 첫 사람으로
+        std::vector<vc::sim::AdventurerId> party;    // 파티 칸에 넣은 모험가들 (칸 순서 = 첫 번째가 리더)
+        vc::sim::AdventurerId hoverPartyMember = vc::sim::kNoAdventurer;   // 지난 프레임에 마우스가 올라가 있던 파티 칸의 모험가 (목록에 관계 표시)
         int selectedRegion = 0;
         int equipFilter = -1;      // 장비 목록: -1 = 전체, 아니면 EquipSlot 번호
         int craftSelected = 0;     // 제작 탭에서 고른 장비 (오른쪽 상세)
         int storagePage = 0;       // 창고 탭에서 보고 있는 쪽 (0부터)
-        int bagSelectOwner = -1;   // 가방 다중 선택 (Ctrl+클릭): 누구의 가방인가
+        vc::sim::AdventurerId bagSelectOwner = vc::sim::kNoAdventurer;   // 가방 다중 선택 (Ctrl+클릭): 누구의 가방인가
         unsigned bagSelectMask = 0;     // 고른 가방 칸 (비트 i = i번 칸)
         double craftSelectedAt = 0.0;   // 고른 시각 (ImGui 시간) → 설명 흐르기를 처음부터
         int storageFilter = -1;    // 창고 고르기: -1 = 전체, 아니면 EquipSlot 번호 (나머지는 흐리게)
@@ -146,10 +148,12 @@ namespace vc::presentation
     int CountUnreadJournal(const vc::sim::Camp& camp, std::uint64_t seenTotal);
 
     // ── 쪽지 (건물 · 모험가 · 유물 진열대) ──
-    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지, kRelicShelfNoteId = 유물 진열대,
+    // 쪽지 번호: 0 이상 = 시설 번호, kAdventurerNoteBase 이상 = 모험가 쪽지 (+ 모험가 id), kRelicShelfNoteId = 유물 진열대,
     // kNoticeBoardNoteId = 표지판 · 게시판 (동료 모집)
     constexpr int kAdventurerNoteBase = 100000;
-    inline int AdventurerNoteId(int adventurerIndex) { return kAdventurerNoteBase + adventurerIndex; }
+    static_assert(kAdventurerNoteBase + static_cast<int>(vc::sim::kMaxAdventurerId) < 200000, "모험가 쪽지 번호가 진열대 번호와 겹친다");
+    // 모험가 쪽지는 목록 번호가 아니라 id로 → 누가 떠나도 쪽지 번호 · 창 이름 · 옵션이 그 사람을 따라간다
+    inline int AdventurerNoteId(vc::sim::AdventurerId id) { return kAdventurerNoteBase + static_cast<int>(id); }
     // 유물 진열대 쪽지 (유물 도감). 모험가 번호 칸보다 뒤
     constexpr int kRelicShelfNoteId = 200000;
     inline bool IsAdventurerNote(int noteId) { return noteId >= kAdventurerNoteBase && noteId < kRelicShelfNoteId; }
@@ -157,7 +161,8 @@ namespace vc::presentation
     // 표지판 · 게시판 쪽지 (동료 모집)
     constexpr int kNoticeBoardNoteId = 300000;
     inline bool IsNoticeBoardNote(int noteId) { return noteId == kNoticeBoardNoteId; }
-    inline int NoteAdventurer(int noteId) { return noteId - kAdventurerNoteBase; }
+    // 모험가 쪽지의 모험가 id (목록 번호는 Camp::FindAdventurer로)
+    inline vc::sim::AdventurerId NoteAdventurer(int noteId) { return static_cast<vc::sim::AdventurerId>(noteId - kAdventurerNoteBase); }
 
     struct NoteFrame
     {
@@ -175,8 +180,9 @@ namespace vc::presentation
     std::vector<PlacedNote> LayoutNotes(CampPanelState& state, const std::vector<NoteAnchor>& anchors,
         float screenWidth, float skyTop);
     void ToggleNote(CampPanelState& state, int noteId);   // 열려 있으면 닫고, 아니면 맨 앞에 연다
-    // 모험가가 목록에서 빠졌다 (용병이 떠남): 그 사람의 쪽지 · 파티 체크를 지우고, 뒤 번호를 당긴다
-    void OnAdventurerRemoved(CampPanelState& state, int index);
+    // 캠프를 떠난 사람(용병 · 작별)을 패널 상태에서 지운다: 그 사람의 쪽지 · 파티 칸 · 선택 · 가방 선택.
+    // 남은 사람은 id라 그대로다. 매 프레임 불러도 가볍다
+    void ForgetDepartedAdventurers(CampPanelState& state, const vc::sim::Camp& camp);
 
     // 열린 쪽지들을 각자의 창으로 그린다 (ImGui 프레임 안에서). 눌린 버튼들을 돌려준다
     std::vector<PanelAction> DrawFacilityNotes(const vc::sim::Camp& camp, const PanelArt& art, CampPanelState& state,

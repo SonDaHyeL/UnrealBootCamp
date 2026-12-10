@@ -206,8 +206,12 @@ namespace vc::presentation::panel
         {
             if (IsRelicShelfNote(noteId)) return "유물 진열대";
             if (IsNoticeBoardNote(noteId)) return NoticeBoardName(camp);
-            return IsAdventurerNote(noteId) ? camp.GetAdventurer(NoteAdventurer(noteId)).name
-                                            : camp.GetData().facilities[noteId].name;
+            if (IsAdventurerNote(noteId))
+            {
+                const int index = camp.FindAdventurer(NoteAdventurer(noteId));
+                return index >= 0 ? camp.GetAdventurer(index).name : std::string{};
+            }
+            return camp.GetData().facilities[noteId].name;
         }
 
         // 머리줄: (◀) 제목 부제 (▶) ........ [고정][접기][닫기]
@@ -555,10 +559,11 @@ namespace vc::presentation::panel
         int columns, int filterSlot)
     {
         const bool away = camp.GetAdventurer(index).state == AdventurerState::OnExpedition;
+        const AdventurerId owner = camp.GetAdventurerId(index);   // 선택은 다음 프레임까지 기억하니 id로
 
         // 다중 선택 (Ctrl+클릭): 이 사람 것만, 빈 칸이 된 곳은 빼고, 원정 중이면 풀린다
         // (쪽지가 여러 장 열려 있어도 다른 사람의 선택은 건드리지 않는다: 이 사람 것일 때만 읽고 쓴다)
-        const bool mine = state.bagSelectOwner == index;
+        const bool mine = state.bagSelectOwner == owner;
         unsigned mask = (mine && !away) ? state.bagSelectMask : 0u;
         int bagUsed = 0;
         for (int i = 0; i < kBagSlotCount; ++i)
@@ -594,8 +599,8 @@ namespace vc::presentation::panel
             mask = 0;   // Ctrl 없이 누르면 고른 것을 푼다
 
         // 되돌려 적기: 고른 게 있으면 이 사람 것으로, 없으면 (이 사람 것이었을 때만) 비운다
-        if (mask != 0) { state.bagSelectOwner = index; state.bagSelectMask = mask; }
-        else if (state.bagSelectOwner == index) { state.bagSelectOwner = -1; state.bagSelectMask = 0; }
+        if (mask != 0) { state.bagSelectOwner = owner; state.bagSelectMask = mask; }
+        else if (state.bagSelectOwner == owner) { state.bagSelectOwner = kNoAdventurer; state.bagSelectMask = 0; }
         if (bag.doubleClicked >= 0) QuickEquip(camp, SlotRef::Bag(index, bag.doubleClicked), index, action);
         StashOnRightClick(camp, index, bag, action);
         return bag;
@@ -614,7 +619,8 @@ namespace vc::presentation::panel
             const Adventurer& adventurer = camp.GetAdventurer(adventurerIndex);
             const JobDef* job = camp.GetData().FindJob(adventurer.job);
             const std::string subtitle = (job ? job->name : std::string("?")) + (adventurer.mercenary ? " · 용병" : "");
-            DrawNoteHeader(state, AdventurerNoteId(adventurerIndex), frame, adventurer.name, subtitle.c_str(), action);
+            const int noteId = AdventurerNoteId(adventurer.id);
+            DrawNoteHeader(state, noteId, frame, adventurer.name, subtitle.c_str(), action);
 
             // ── 얼굴 | 상태 · [작별] / 능력치 / 피로 ──
             DrawFace(ImGui::GetWindowDrawList(), adventurerIndex < static_cast<int>(portraits.size()) ? &portraits[adventurerIndex] : nullptr,
@@ -640,7 +646,7 @@ namespace vc::presentation::panel
             DrawMercenaryControls(camp, adventurerIndex, action);   // 용병이면 계약 · 정식 영입
 
             // 쪽 고르기: 소지품 · 관계 (쪽지마다 따로 기억)
-            int& page = state.noteOptions[AdventurerNoteId(adventurerIndex)].page;
+            int& page = state.noteOptions[noteId].page;
             PageSelector(page, { "소지품", "관계" });
 
             ImGui::BeginChild("page", ImVec2(0.0f, 0.0f));
@@ -727,42 +733,22 @@ namespace vc::presentation
         state.focusNote = noteId;   // 새로 연 쪽지는 맨 앞에
     }
 
-    void OnAdventurerRemoved(CampPanelState& state, int index)
+    void ForgetDepartedAdventurers(CampPanelState& state, const Camp& camp)
     {
-        auto shift = [index](int i) { return i > index ? i - 1 : i; };   // 뒤 번호는 하나씩 당겨진다
+        // 패널은 모험가를 id로 기억하니, 남은 사람은 그대로 두고 떠난 사람만 지운다 (번호 당기기 없음)
+        const auto gone = [&](AdventurerId id) { return id != kNoAdventurer && camp.FindAdventurer(id) < 0; };
+        const auto goneNote = [&](int noteId) { return IsAdventurerNote(noteId) && gone(NoteAdventurer(noteId)); };
 
-        if (state.selectedAdventurer == index) state.selectedAdventurer = 0;
-        else state.selectedAdventurer = shift(state.selectedAdventurer);
+        if (gone(state.selectedAdventurer)) state.selectedAdventurer = kNoAdventurer;   // 그릴 때 첫 사람으로
+        if (gone(state.hoverPartyMember)) state.hoverPartyMember = kNoAdventurer;
+        if (gone(state.bagSelectOwner)) { state.bagSelectOwner = kNoAdventurer; state.bagSelectMask = 0; }
+        std::erase_if(state.party, gone);
 
-        // 가방 다중 선택: 떠난 사람 것이면 지우고, 뒤 사람이면 번호를 당긴다 (안 그러면 다른 사람의 가방이 골라진다)
-        if (state.bagSelectOwner == index) { state.bagSelectOwner = -1; state.bagSelectMask = 0; }
-        else state.bagSelectOwner = shift(state.bagSelectOwner);
-        state.hoverPartyMember = -1;   // 매 프레임 다시 채워진다
-
-        std::erase(state.party, index);
-        for (int& member : state.party) member = shift(member);
-
-        // 쪽지: 떠난 사람의 쪽지는 닫고, 뒤 사람들의 쪽지 번호(+ 옵션)를 당긴다
-        const int removedNote = AdventurerNoteId(index);
-        std::erase(state.openNotes, removedNote);
-        state.noteOptions.erase(removedNote);
-        for (int& noteId : state.openNotes)
-        {
-            if (IsAdventurerNote(noteId) && NoteAdventurer(noteId) > index) noteId -= 1;
-        }
-        std::map<int, NoteOptions> options;
-        for (auto& [noteId, option] : state.noteOptions)
-        {
-            const bool moved = IsAdventurerNote(noteId) && NoteAdventurer(noteId) > index;
-            NoteOptions copy = option;
-            if (moved && copy.pinned) copy.placePinned = true;   // 창 이름이 바뀌니 고정 자리로 다시 옮겨 준다
-            options[moved ? noteId - 1 : noteId] = copy;
-        }
-        state.noteOptions = std::move(options);
-        if (state.focusNote == removedNote) state.focusNote = -1;
-        else if (IsAdventurerNote(state.focusNote) && NoteAdventurer(state.focusNote) > index) state.focusNote -= 1;
-        if (state.autoNote == removedNote) state.autoNote = -1;
-        else if (IsAdventurerNote(state.autoNote) && NoteAdventurer(state.autoNote) > index) state.autoNote -= 1;
+        // 떠난 사람의 쪽지는 닫는다 (옵션도 함께)
+        std::erase_if(state.openNotes, goneNote);
+        std::erase_if(state.noteOptions, [&](const auto& entry) { return goneNote(entry.first); });
+        if (goneNote(state.focusNote)) state.focusNote = -1;
+        if (goneNote(state.autoNote)) state.autoNote = -1;
     }
 
     std::vector<PanelAction> DrawFacilityNotes(const Camp& camp, const PanelArt& art, CampPanelState& state,
@@ -779,6 +765,8 @@ namespace vc::presentation
         std::vector<int> closed;   // 그리는 도중엔 목록을 안 건드리고, 다 그린 뒤 닫는다
         for (const auto& [noteId, frame] : notes)
         {
+            // 떠난 사람의 쪽지는 그리지 않는다 (보통은 Game이 먼저 닫지만, 같은 프레임에 떠났을 때를 대비)
+            if (IsAdventurerNote(noteId) && camp.FindAdventurer(NoteAdventurer(noteId)) < 0) continue;
             NoteOptions& options = state.noteOptions[noteId];
 
             // 따라가는 쪽지는 매 프레임 위치를 다시 정한다 → 휠로 스크롤하거나 모험가가 걸으면 따라간다
@@ -795,7 +783,7 @@ namespace vc::presentation
             if (frame.pinned && !frame.folded) noteFlags &= ~ImGuiWindowFlags_NoMove;   // 고정 = 손으로 옮길 수 있다
             if (frame.folded) ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(2.0f, 2.0f));
 
-            // 창 이름 (## 뒤는 화면에 안 나오고 구분용): 시설 id 또는 모험가 번호
+            // 창 이름 (## 뒤는 화면에 안 나오고 구분용): 시설 id 또는 모험가 id (누가 떠나도 바뀌지 않는다)
             const bool adventurerNote = IsAdventurerNote(noteId);
             const bool shelfNote = IsRelicShelfNote(noteId);
             const bool boardNote = IsNoticeBoardNote(noteId);
@@ -813,7 +801,7 @@ namespace vc::presentation
                 {
                     PanelAction action = shelfNote ? DrawRelicShelfNote(camp, state, frame)
                         : boardNote ? DrawNoticeBoardNote(camp, state, now, frame, portraits, jobPortraits)
-                        : adventurerNote ? DrawAdventurerNote(camp, art, state, NoteAdventurer(noteId), now, frame, portraits)
+                        : adventurerNote ? DrawAdventurerNote(camp, art, state, camp.FindAdventurer(NoteAdventurer(noteId)), now, frame, portraits)
                         : DrawFacilityNote(camp, state, noteId, now, frame);
                     if (action.closePanel) closed.push_back(noteId);
                     actions.push_back(std::move(action));

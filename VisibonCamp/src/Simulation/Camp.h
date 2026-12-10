@@ -182,8 +182,7 @@ namespace vc::sim {
 		bool IsBonded(int adventurerIndex) const;       // 정식 동료 누군가와 bondLevel 이상 사이인가
 		bool CanEnlist(int adventurerIndex) const;      // 정식 영입: 용병 + 유대 + 자리 + 금화(고용 비용)
 		bool Enlist(int adventurerIndex);
-		// 이번 Update에서 떠나 목록에서 빠진 모험가 번호 (빠진 순서대로, 각 번호는 그때의 번호). 읽으면 비워진다
-		std::vector<int> ConsumeDepartures();
+		// (떠난 용병 · 작별로 목록에서 빠진 사람은 따로 알리지 않는다: 화면 · 패널이 모험가 id로 스스로 맞춘다)
 
 		// ── 관계 ── (CampRelations.cpp)
 		int GetAffinity(int a, int b) const;                     // 두 사람의 친밀도 (음수 가능)
@@ -228,6 +227,9 @@ namespace vc::sim {
 		// ── 읽기 ──
 		int GetAdventurerCount() const { return static_cast<int>(m_adventurers.size()); }
 		const Adventurer& GetAdventurer(int index) const { return m_adventurers[index]; }
+		// 고유 id ↔ 목록 번호. 목록 번호는 누가 빠지면 당겨지니, 프레임을 넘어 기억할 땐 id로
+		int FindAdventurer(AdventurerId id) const;            // 지금 목록 번호 (떠났거나 kNoAdventurer면 -1)
+		AdventurerId GetAdventurerId(int index) const;        // 범위 밖이면 kNoAdventurer
 		int GetRegionCount() const { return static_cast<int>(m_data.regions.size()); }
 		const Region& GetRegion(int index) const { return m_data.regions[index]; }
 		const std::vector<std::string>& GetJournal() const { return m_journal; }
@@ -269,6 +271,7 @@ namespace vc::sim {
 		void ResetRun();                                       // 회차 데이터만 처음으로 (Init · BecomeLegend가 같이 쓴다)
 		void AddStarter();                                     // 새 게임: 시작 직업 중 하나로 한 명
 		void AddMember(Adventurer adventurer);                 // 정식 동료로 목록 끝에 (고용 · 따라온 사람 맞이)
+		AdventurerId IssueAdventurerId();                      // 캠프에 들어오는 사람에게 줄 새 id
 		std::string DescribePerson(const Adventurer& a) const; // "전사 · 용감한, 책벌레" (일지용)
 		std::vector<std::string> UsedNames() const;            // 모험가 · 후보 · 따라온 사람 이름 (새 얼굴 이름이 안 겹치게)
 		void SpawnMercenary(TimeSec now);                      // 용병 한 명이 캠프에 찾아온다
@@ -317,6 +320,7 @@ namespace vc::sim {
 
 		// ── 회차 상태 (ResetRun이 처음으로 돌린다) ──
 		std::vector<Adventurer> m_adventurers;
+		AdventurerId m_nextAdventurerId = 1;     // 다음에 줄 id (회차마다 1부터)
 		std::vector<Expedition> m_expeditions;   // 진행 중인 원정들 (귀환 시각 순)
 		std::vector<std::string> m_journal;
 		std::uint64_t m_journalTotal = 0;        // 지금까지 쓴 줄 수 (회차가 바뀌어도 계속 센다)
@@ -337,7 +341,6 @@ namespace vc::sim {
 		bool m_recruitNews = false;              // 새 얼굴 · 용병이 오가서 모집 목록이 바뀌었다 (모집 쪽지를 열면 꺼진다)
 		std::vector<Wanderer> m_wanderers;       // 원정에서 따라온 사람들
 		TimeSec m_nextMercenaryAt = 0;           // 다음 용병이 찾아오는 시각 (0 = 아직 안 정함)
-		std::vector<int> m_departures;           // 떠난 모험가 번호 (Game이 ConsumeDepartures로 가져간다)
 
 		bool m_bossDefeated = false;    // 최종 보스를 쓰러뜨렸나
 		bool m_endingPending = false;   // 용을 처음 쓰러뜨렸고 아직 선택 전

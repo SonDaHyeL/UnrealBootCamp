@@ -20,7 +20,9 @@ namespace vc::sim
     {
         using json = nlohmann::json;
 
-        constexpr int kSaveVersion = 9;      // v9: 음수 친밀도 · 관계 시각 (affinity [a, b, 값, lastAt])
+        // v9: 음수 친밀도 · 관계 시각 (affinity [a, b, 값, lastAt])
+        //     + 모험가 "id" · "nextAdventurerId" (없는 옛 v9 세이브는 불러올 때 새로 준다 → 버전은 그대로)
+        constexpr int kSaveVersion = 9;
         constexpr int kMinSaveVersion = 9;   // 이보다 옛 세이브는 읽지 않는다 (Outdated)
 
         // 직업 id → 직업 번호
@@ -138,6 +140,7 @@ namespace vc::sim
         for (const Adventurer& a : m_adventurers)
         {
             json aj;
+            aj["id"] = a.id;
             aj["name"] = a.name;
             aj["job"] = m_data.jobs[a.job].id;
             aj["state"] = static_cast<int>(a.state);
@@ -164,6 +167,7 @@ namespace vc::sim
             adventurers.push_back(aj);
         }
         j["adventurers"] = adventurers;
+        j["nextAdventurerId"] = m_nextAdventurerId;
 
         // 진행 중인 원정들
         json expeditions = json::array();
@@ -262,6 +266,7 @@ namespace vc::sim
             for (const json& aj : j.at("adventurers"))
             {
                 Adventurer a;
+                a.id = aj.value("id", kNoAdventurer);   // 없거나 이상하면 아래 2)에서 새로 준다
                 a.name = aj.at("name").get<std::string>();
                 a.job = JobFromJson(aj.at("job"), m_data);
 
@@ -299,6 +304,7 @@ namespace vc::sim
                 adventurers.push_back(a);
             }
             if (adventurers.empty()) return SaveLoadResult::Failed;
+            const AdventurerId savedNextId = j.value("nextAdventurerId", AdventurerId{ 1 });
 
             std::vector<int> regionClears = CountsFromJson(j.value("regionClears", json::object()), m_data.regions);
 
@@ -450,6 +456,27 @@ namespace vc::sim
 
             // ── 2) 여기까지 예외 없이 왔을 때만 반영 (전부 아니면 전무) ──
             m_adventurers = std::move(adventurers);
+            {
+                // 모험가 id: 다음 id는 저장된 값과 (가장 큰 id + 1) 중 큰 쪽.
+                // id가 없거나(옛 세이브) · 범위 밖이거나 · 앞사람과 겹치면 새로 준다
+                AdventurerId maxId = kNoAdventurer;
+                for (const Adventurer& a : m_adventurers)
+                {
+                    if (a.id <= kMaxAdventurerId) maxId = std::max(maxId, a.id);
+                }
+                m_nextAdventurerId = std::max<AdventurerId>(savedNextId, maxId + 1);
+                for (int i = 0; i < GetAdventurerCount(); ++i)
+                {
+                    Adventurer& a = m_adventurers[i];
+                    const bool duplicate = std::any_of(m_adventurers.begin(), m_adventurers.begin() + i,
+                        [&](const Adventurer& before) { return before.id == a.id; });
+                    if (a.id == kNoAdventurer || a.id > kMaxAdventurerId || duplicate)
+                    {
+                        a.id = IssueAdventurerId();
+                        m_dirty = true;   // 새로 준 id를 저장해 다음에도 같게
+                    }
+                }
+            }
             m_expeditions = std::move(expeditions);
             m_dialogueSeen = std::move(dialogueSeen);
             m_regionClears = std::move(regionClears);
@@ -468,7 +495,6 @@ namespace vc::sim
             m_recruitNews = recruitNews;
             m_wanderers = std::move(wanderers);
             m_nextMercenaryAt = nextMercenaryAt;
-            m_departures.clear();
 
             m_bossDefeated = bossDefeated;
             m_endingPending = endingPending;
