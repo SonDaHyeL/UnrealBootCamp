@@ -210,7 +210,7 @@ namespace vc::sim
         }
         return returned;
     }
-    void Camp::ShiftTimes(TimeSec delta)
+    void Camp::ShiftTimes(TimeSec delta, bool announce)
     {
         if (delta == 0) return;
         // 0은 "아직 없음 · 정하지 않음"이라 옮기지 않는다
@@ -235,7 +235,7 @@ namespace vc::sim
 
         // 시계 동기화 같은 몇 초짜리는 조용히, 크게 바뀌었으면 일지에 남긴다
         constexpr TimeSec kNoticeSec = 60;
-        if (-delta >= kNoticeSec)
+        if (announce && -delta >= kNoticeSec)
         {
             const TimeSec minutes = -delta / 60;
             const std::string amount = minutes >= 60

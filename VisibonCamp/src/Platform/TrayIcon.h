@@ -13,6 +13,7 @@ namespace vc::platform
         {
             kToggleVisible = 1,   // "캠프 보이기"
             kToggleOnTop = 2,     // "항상 위"
+            kToggleDevTools = 3,  // "개발자 도구" (시연 · 테스트용)
         };
 
         TrayIcon() = default;
@@ -34,6 +35,7 @@ namespace vc::platform
         // SDL 콜백은 C 함수 포인터라 멤버 함수를 바로 못 넘김 → static 함수 + userdata(this)
         static void SDLCALL OnToggleVisible(void* userdata, SDL_TrayEntry* entry);
         static void SDLCALL OnToggleOnTop(void* userdata, SDL_TrayEntry* entry);
+        static void SDLCALL OnDevTools(void* userdata, SDL_TrayEntry* entry);
         static void SDLCALL OnQuit(void* userdata, SDL_TrayEntry* entry);
         void PushCommand(Command command) const;
 
