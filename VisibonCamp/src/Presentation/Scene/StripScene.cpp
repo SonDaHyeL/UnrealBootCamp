@@ -252,6 +252,16 @@ namespace vc::presentation
         }
         LoadObjectArt(renderer, camp.GetData());   // 건물 · 장식 그림 (없으면 "그림 없음" 표시)
 
+        // 회차가 바뀌면(전설로 남기기 · 개발자 도구 리셋) 모험가 번호가 처음부터 다시 시작한다
+        // → 옛 번호를 기억하는 상태를 모두 비운다 (남겨 두면 없는 번호를 읽는다)
+        m_talk = Talk{};
+        m_carried = -1;
+        m_followAdventurer = -1;
+        m_hasHighlight = false;
+        m_drawOrder.clear();
+        m_hoverText.clear();
+        m_flareUntil = 0.0;
+
         // 모험가 배치 + 그림 정하기 (직업은 바뀌지 않으니 여기서 한 번만)
         m_views.clear();
         for (int i = 0; i < camp.GetAdventurerCount(); ++i)
@@ -428,14 +438,23 @@ namespace vc::presentation
         // ── 모닥불 대화: 끝났거나 누가 자리를 떴으면 종료 (모험가를 움직이기 전에) ──
         if (m_talk.active)
         {
-            const bool someoneLeft =
-                camp.GetAdventurer(m_talk.a).state != AdventurerState::Resting ||
-                camp.GetAdventurer(m_talk.b).state != AdventurerState::Resting;
-            const bool finished = m_talk.started &&
-                appTime >= m_talk.startTime + m_talk.lineSec * static_cast<double>(m_talk.lines.size());
-            if (someoneLeft || finished)
+            const int count = camp.GetAdventurerCount();
+            const bool outOfRange = m_talk.a < 0 || m_talk.a >= count || m_talk.b < 0 || m_talk.b >= count;
+            if (outOfRange)   // 방어: 대화하던 번호가 없어졌다 (멈추지 않고 대화만 끝낸다)
             {
                 m_talk = Talk{};
+            }
+            else
+            {
+                const bool someoneLeft =
+                    camp.GetAdventurer(m_talk.a).state != AdventurerState::Resting ||
+                    camp.GetAdventurer(m_talk.b).state != AdventurerState::Resting;
+                const bool finished = m_talk.started &&
+                    appTime >= m_talk.startTime + m_talk.lineSec * static_cast<double>(m_talk.lines.size());
+                if (someoneLeft || finished)
+                {
+                    m_talk = Talk{};
+                }
             }
         }
 

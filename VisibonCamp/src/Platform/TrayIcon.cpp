@@ -57,6 +57,9 @@ namespace vc::platform {
 
         SDL_InsertTrayEntryAt(menu, -1, nullptr, SDL_TRAYENTRY_BUTTON);  // 구분선
 
+        SDL_TrayEntry* devTools = SDL_InsertTrayEntryAt(menu, -1, "개발자 도구", SDL_TRAYENTRY_BUTTON);
+        SDL_SetTrayEntryCallback(devTools, &TrayIcon::OnDevTools, this);
+
         SDL_TrayEntry* quit = SDL_InsertTrayEntryAt(menu, -1, "종료", SDL_TRAYENTRY_BUTTON);
         SDL_SetTrayEntryCallback(quit, &TrayIcon::OnQuit, this);
         return true;
@@ -102,6 +105,12 @@ namespace vc::platform {
         self->PushCommand(kToggleOnTop);
     }
 
+
+    // 개발자 도구 열기/닫기 (시연 · 테스트용)
+    void SDLCALL TrayIcon::OnDevTools(void* userdata, SDL_TrayEntry*)
+    {
+        static_cast<TrayIcon*>(userdata)->PushCommand(kToggleDevTools);
+    }
 
     void SDLCALL TrayIcon::OnQuit(void*, SDL_TrayEntry*)
     {
