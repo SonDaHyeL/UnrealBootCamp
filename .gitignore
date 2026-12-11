@@ -1,0 +1,55 @@
+# ===== Unreal Engine =====
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+# Build 폴더는 아이콘/스플래시만 유지
+**/Build/*
+!**/Build/*/
+**/Build/*/**
+!**/Build/**/*.ico
+!**/Build/**/*.png
+Packaged/
+Archive/
+
+# ===== IDE =====
+.vs/
+.vscode/
+.idea/
+*.sln
+*.slnx
+*.suo
+*.user
+*.userprefs
+*.VC.db
+*.VC.opendb
+*.vcxproj
+*.vcxproj.filters
+*.code-workspace
+
+# ===== 빌드 산출물 =====
+*.obj
+*.pdb
+*.ilk
+*.pch
+*.exp
+*.lastbuildstate
+*.dll
+*.lib
+*.exe
+*.apk
+*.ipa
+# 플러그인 서드파티 라이브러리는 유지
+!**/ThirdParty/**
+
+# ===== 이전 C++ / vcpkg 잔재 =====
+x64/
+vcpkg_installed/
+
+# ===== OS / 임시 파일 =====
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.log
+*.bak
