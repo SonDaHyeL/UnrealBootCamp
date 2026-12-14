@@ -9,8 +9,12 @@ DerivedDataCache/
 **/Build/*/**
 !**/Build/**/*.ico
 !**/Build/**/*.png
+# 패키징 제외 목록은 유지
+!**/Build/*/PakBlacklist*.txt
 Packaged/
 Archive/
+# 라이트 빌드 데이터 (에디터에서 다시 빌드 가능)
+*_BuiltData.uasset
 
 # ===== IDE =====
 .vs/
