@@ -1,0 +1,14 @@
+# >>> UnrealSync (자동으로 관리하는 부분이라 고치지 마세요)
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Build/*/FileOpenOrder/
+/.vs/
+/.idea/
+/*.sln
+/*.slnx
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+/Content/
+# <<< UnrealSync
