@@ -1,10 +1,10 @@
 ﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 
-#include "MovePlatformComponent.h"
+#include "C_MovingPlatform.h"
 
 // Sets default values for this component's properties
-UMovePlatformComponent::UMovePlatformComponent()
+UC_MovingPlatform::UC_MovingPlatform()
 {
 	PrimaryComponentTick.bCanEverTick = true;
 }
@@ -12,17 +12,17 @@ UMovePlatformComponent::UMovePlatformComponent()
 
 
 // Called every frame
-void UMovePlatformComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
+void UC_MovingPlatform::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
-	
+
 	ElapsedTime += DeltaTime;
 
 	if (ElapsedTime >= MoveTime) {
 		ElapsedTime -= MoveTime;
 		Direction *= -1.0f;
 	}
-	
+
 	const FVector MoveDir = FVector(XMove, YMove, ZMove).GetSafeNormal(0.0001f);
 
 	const FVector DeltaLocation = Direction * MoveSpeed * DeltaTime * MoveDir;
@@ -30,6 +30,4 @@ void UMovePlatformComponent::TickComponent(float DeltaTime, ELevelTick TickType,
 	if (AActor* Owner = GetOwner()) {
 		Owner->AddActorWorldOffset(DeltaLocation, false, nullptr, ETeleportType::None);
 	}
-
 }
-

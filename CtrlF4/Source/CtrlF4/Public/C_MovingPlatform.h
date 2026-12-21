@@ -4,17 +4,17 @@
 
 #include "CoreMinimal.h"
 #include "Components/ActorComponent.h"
-#include "MovePlatformComponent.generated.h"
+#include "C_MovingPlatform.generated.h"
 
 
 UCLASS( ClassGroup=(Custom), meta=(BlueprintSpawnableComponent) )
-class CTRLF4_API UMovePlatformComponent : public UActorComponent
+class CTRLF4_API UC_MovingPlatform : public UActorComponent
 {
 	GENERATED_BODY()
 
 public:	
 	// Sets default values for this component's properties
-	UMovePlatformComponent();
+	UC_MovingPlatform();
 
 	virtual void TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction) override;
 
